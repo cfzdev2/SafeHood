@@ -62,6 +62,8 @@ const geofire =
 
 const {createClipUploadHandler, savePhoneMotionClip} =
   require("./camera_event_clip");
+const {prepareGrant, checkSource, createIncidentClipHandler} =
+  require("./incident_clip");
 const {createIncidentLiveHandler} = require("./incident_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
 const {createXmCameraApi} = require("./xm_camera");
@@ -821,6 +823,12 @@ async function getIncidentForParticipant(
   };
 }
 
+exports.getIncidentClip = onCall(
+    {region: "europe-central2", concurrency: 4},
+    createIncidentClipHandler({db, getBucket: () => getStorage().bucket(),
+      HttpsError}),
+);
+
 exports.updateIncidentLive = onCall(
     {region: "europe-central2", timeoutSeconds: 10, maxInstances: 4},
     createIncidentLiveHandler({db, Timestamp, HttpsError}),
@@ -1173,6 +1181,10 @@ exports.escalateCameraEvent = onCall(
         );
       }
 
+      const generation = data.attachClip === true ?
+        await prepareGrant(request, initialEvent, eventId,
+            getStorage().bucket(), HttpsError) : null;
+
       const nearbyContext =
           await getNearbyContext(
               uid,
@@ -1319,6 +1331,9 @@ exports.escalateCameraEvent = onCall(
                       camera.name.trim() :
                       "Kamera";
 
+                if (generation) {
+                  checkSource(event, uid, eventId, cameraId, HttpsError);
+                }
                 transaction.set(
                     incidentReference,
                     {
@@ -1338,12 +1353,12 @@ exports.escalateCameraEvent = onCall(
                       expiresAt:
                           expiresAtTimestamp,
                       status: "active",
-                      hasRecording:
-                          Boolean(
-                              event.clipUrl,
-                          ),
-                      recordingDurationSeconds:
-                          null,
+                      hasRecording: Boolean(generation),
+                      eventClipShared: Boolean(generation),
+                      ...(generation ? {eventClipGeneration: generation} : {}),
+                      recordingDurationSeconds: generation &&
+                          Number.isFinite(event.clipDurationMillis) ?
+                        Math.round(event.clipDurationMillis / 1000) : null,
                       participantIds,
                     },
                 );

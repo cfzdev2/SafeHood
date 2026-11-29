@@ -28,6 +28,7 @@ class Incident {
 
   final IncidentStatus status;
 
+  final bool eventClipShared;
   final bool hasRecording;
   final int? recordingDurationSeconds;
 
@@ -44,6 +45,7 @@ class Incident {
     required this.createdAt,
     this.expiresAt,
     required this.status,
+    this.eventClipShared = false,
     required this.hasRecording,
     this.recordingDurationSeconds,
     this.participantIds = const [],
@@ -67,6 +69,7 @@ class Incident {
       'createdAt': createdAt,
       'expiresAt': expiresAt,
       'status': status.name,
+      'eventClipShared': eventClipShared,
       'hasRecording': hasRecording,
       'recordingDurationSeconds':
           recordingDurationSeconds,
@@ -113,6 +116,7 @@ class Incident {
       status: _statusFromString(
         map['status'] as String?,
       ),
+      eventClipShared: map['eventClipShared'] == true,
       hasRecording:
           map['hasRecording'] as bool? ?? false,
       recordingDurationSeconds:

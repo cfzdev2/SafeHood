@@ -6,6 +6,7 @@ import '../data/incident_service.dart';
 import '../domain/incident.dart';
 import 'incident_chat_screen.dart';
 import 'incident_live_panel.dart';
+import 'incident_clip_panel.dart';
 
 class IncidentDetailsScreen
     extends StatefulWidget {
@@ -346,14 +347,20 @@ class _IncidentDetailsScreenState
           if (isActive)
             IncidentLivePanel(key: ValueKey(incident.id), incident: incident)
           else
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Brak dostępnego nagrania'),
+                padding: const EdgeInsets.all(16),
+                child: Text(incident.eventClipShared
+                    ? 'Dostęp do nagrania zakończył się wraz ze zgłoszeniem.'
+                    : 'Brak dostępnego nagrania'),
               ),
             ),
 
-          if (incident.hasRecording &&
+          if (isActive && incident.eventClipShared &&
+              incident.participantIds.contains(_currentUid))
+            IncidentClipPanel(key: ValueKey('clip-${incident.id}-$_currentUid'), incident: incident),
+
+          if (isActive && incident.eventClipShared && incident.hasRecording &&
               incident
                       .recordingDurationSeconds !=
                   null) ...[

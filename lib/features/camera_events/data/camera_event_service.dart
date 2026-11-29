@@ -282,6 +282,7 @@ class CameraEventService {
     required String eventId,
     required String title,
     String description = '',
+    bool attachClip = false,
   }) async {
     _requireUid();
 
@@ -291,6 +292,7 @@ class CameraEventService {
       'eventId': eventId,
       'title': title.trim(),
       'description': description.trim(),
+      if (attachClip) 'attachClip': true,
     });
 
     final data = response.data;

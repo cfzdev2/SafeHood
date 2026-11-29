@@ -7,6 +7,7 @@ const {join} = require("node:path");
 const {createHash, randomUUID} = require("node:crypto");
 const {deleteApp, getApp} = require("firebase-admin/app");
 const {getFirestore, GeoPoint} = require("firebase-admin/firestore");
+const {getStorage} = require("firebase-admin/storage");
 const {getMessaging} = require("firebase-admin/messaging");
 const {initializeTestEnvironment, assertFails} =
   require("@firebase/rules-unit-testing");
@@ -185,4 +186,37 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
   await assertFails(getDoc(incidentRef(signedIn(farId))));
   await assertFails(getDoc(doc(neighbor.firestore(), "cameraEvents", eventId)));
   await assertFails(getBytes(photoFor(neighbor)));
+  const fetchClip = (uid, id) => functions.getIncidentClip.run({
+    auth: {uid, token: {email_verified: true}}, data: {incidentId: id},
+  });
+  await assert.rejects(fetchClip(neighborId, incidentId),
+      {code: "permission-denied"});
+  // A duplicate call cannot silently widen the original consent.
+  await functions.escalateCameraEvent.run({auth: {uid: ownerId,
+    token: {email_verified: true}}, data: {eventId, attachClip: true,
+    title: "Nietypowa aktywność"}});
+  await assert.rejects(fetchClip(neighborId, incidentId),
+      {code: "permission-denied"});
+
+  const event = db.collection("cameraEvents").doc();
+  const clipPath = `users/${ownerId}/cameraEvents/${event.id}/clip.mp4`;
+  const bytes = Buffer.from(readFileSync(join(__dirname,
+      "fixtures/camera_hd_h264.mp4.b64"), "utf8"), "base64");
+  await getStorage().bucket().file(clipPath).save(bytes, {resumable: false,
+    metadata: {contentType: "video/mp4",
+      metadata: {ownerId, cameraId, eventId: event.id}}});
+  await event.set({ownerId, cameraId, status: "new", clipPath});
+  const shared = await functions.escalateCameraEvent.run({
+    auth: {uid: ownerId, token: {email_verified: true}}, data: {
+      eventId: event.id, title: "Nietypowa aktywność", attachClip: true,
+    },
+  });
+  const response = await fetchClip(neighborId, shared.id);
+  assert.deepEqual(Buffer.from(response.mp4Base64, "base64"), bytes);
+  await assertFails(getBytes(ref(neighbor.storage(`gs://${bucket}`), clipPath)));
+  await assert.rejects(fetchClip(farId, shared.id),
+      {code: "permission-denied"});
+  await db.doc(`incidents/${shared.id}`).update({status: "resolved"});
+  await assert.rejects(fetchClip(neighborId, shared.id),
+      {code: "permission-denied"});
 });

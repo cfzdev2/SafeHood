@@ -254,7 +254,9 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) {
-        return const _ReportIncidentDialog();
+        return _ReportIncidentDialog(
+          canAttachClip: event.privateClipPath != null,
+        );
       },
     );
 
@@ -276,6 +278,7 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
         eventId: event.id,
         title: result.title,
         description: result.description,
+        attachClip: result.attachClip,
       );
 
       debugPrint(
@@ -294,8 +297,9 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
                 'utworzone i wysłane '
                 'do osób w pobliżu.';
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
 
       setState(() {
         _processingAction = false;
@@ -460,8 +464,9 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
 
                 const SizedBox(height: 4),
@@ -549,9 +554,7 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
                       '${_formatTime(event.lastOccurredAt)}',
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      _detectionCountLabel(event),
-                    ),
+                    Text(_detectionCountLabel(event)),
                   ],
                 ),
               ),
@@ -649,11 +652,17 @@ class _IncidentFormResult {
   final String title;
   final String description;
 
-  const _IncidentFormResult({required this.title, required this.description});
+  final bool attachClip;
+  const _IncidentFormResult({
+    required this.title,
+    required this.description,
+    required this.attachClip,
+  });
 }
 
 class _ReportIncidentDialog extends StatefulWidget {
-  const _ReportIncidentDialog();
+  final bool canAttachClip;
+  const _ReportIncidentDialog({required this.canAttachClip});
 
   @override
   State<_ReportIncidentDialog> createState() => _ReportIncidentDialogState();
@@ -665,6 +674,7 @@ class _ReportIncidentDialogState extends State<_ReportIncidentDialog> {
   final TextEditingController _descriptionController = TextEditingController();
 
   bool _closing = false;
+  bool _attachClip = false;
 
   @override
   void dispose() {
@@ -697,6 +707,7 @@ class _ReportIncidentDialogState extends State<_ReportIncidentDialog> {
       _IncidentFormResult(
         title: _selectedType,
         description: _descriptionController.text.trim(),
+        attachClip: _attachClip,
       ),
     );
   }
@@ -747,6 +758,20 @@ class _ReportIncidentDialogState extends State<_ReportIncidentDialog> {
                 border: OutlineInputBorder(),
               ),
             ),
+            if (widget.canAttachClip)
+              CheckboxListTile(
+                value: _attachClip,
+                onChanged: _closing
+                    ? null
+                    : (v) => setState(() {
+                        _attachClip = v == true;
+                      }),
+                title: const Text('Dołącz nagranie'),
+                subtitle: const Text(
+                  'Uczestnicy obejrzą tylko ten film, dopóki zgłoszenie jest aktywne.',
+                ),
+                contentPadding: EdgeInsets.zero,
+              ),
           ],
         ),
       ),
