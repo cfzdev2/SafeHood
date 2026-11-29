@@ -6,25 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
-class PushNavigationTarget {
-  final String incidentId;
-  final bool openChat;
-
-  const PushNavigationTarget({
-    required this.incidentId,
-    required this.openChat,
-  });
-}
-
-class CameraEventPushNavigationTarget {
-  final String eventId;
-  final String cameraId;
-
-  const CameraEventPushNavigationTarget({
-    required this.eventId,
-    required this.cameraId,
-  });
-}
+import 'push_tap_inbox.dart';
 
 class PushNotificationService {
   PushNotificationService._();
@@ -39,18 +21,12 @@ class PushNotificationService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  final ValueNotifier<PushNavigationTarget?> pendingNavigation =
-      ValueNotifier<PushNavigationTarget?>(null);
-
-  final ValueNotifier<CameraEventPushNavigationTarget?>
-  pendingCameraEventNavigation =
-      ValueNotifier<CameraEventPushNavigationTarget?>(null);
+  PushTapInbox _taps = PushTapInbox();
+  PushTapInbox get taps => _taps;
 
   StreamSubscription<String>? _fidSubscription;
 
   StreamSubscription<String>? _tokenSubscription;
-
-  StreamSubscription<RemoteMessage>? _openedMessageSubscription;
 
   bool _initialized = false;
 
@@ -73,6 +49,12 @@ class PushNotificationService {
     debugPrint('PUSH: inicjalizacja');
 
     try {
+      unawaited(
+        taps.bind(
+          FirebaseMessaging.onMessageOpenedApp,
+          _messaging.getInitialMessage,
+        ),
+      );
       final settings = await _messaging.requestPermission(
         alert: true,
         badge: true,
@@ -140,28 +122,6 @@ class PushNotificationService {
         },
       );
 
-      _openedMessageSubscription = FirebaseMessaging.onMessageOpenedApp.listen((
-        message,
-      ) {
-        debugPrint(
-          'PUSH OPENED BACKGROUND: '
-          '${message.data}',
-        );
-
-        _handleOpenedMessage(message);
-      });
-
-      final initialMessage = await _messaging.getInitialMessage();
-
-      if (initialMessage != null) {
-        debugPrint(
-          'PUSH OPENED TERMINATED: '
-          '${initialMessage.data}',
-        );
-
-        _handleOpenedMessage(initialMessage);
-      }
-
       debugPrint('PUSH: inicjalizacja zakończona');
     } catch (error, stackTrace) {
       debugPrint('PUSH INIT ERROR: $error');
@@ -179,85 +139,7 @@ class PushNotificationService {
       '${message.data}',
     );
 
-    _handleOpenedMessage(message);
-  }
-
-  void _handleOpenedMessage(RemoteMessage message) {
-    final type = message.data['type']?.trim();
-
-    if (type == 'camera_event') {
-      final eventId = message.data['eventId']?.trim();
-
-      final cameraId = message.data['cameraId']?.trim();
-
-      if (eventId == null || eventId.isEmpty) {
-        debugPrint('PUSH CAMERA EVENT: brak eventId');
-
-        return;
-      }
-
-      if (cameraId == null || cameraId.isEmpty) {
-        debugPrint('PUSH CAMERA EVENT: brak cameraId');
-
-        return;
-      }
-
-      debugPrint(
-        'PUSH CAMERA EVENT: '
-        'otwieram event $eventId',
-      );
-
-      pendingCameraEventNavigation.value = CameraEventPushNavigationTarget(
-        eventId: eventId,
-        cameraId: cameraId,
-      );
-
-      return;
-    }
-
-    final incidentId = message.data['incidentId']?.trim();
-
-    if (incidentId == null || incidentId.isEmpty) {
-      debugPrint('PUSH: brak incidentId');
-
-      return;
-    }
-
-    switch (type) {
-      case 'incident_chat':
-        pendingNavigation.value = PushNavigationTarget(
-          incidentId: incidentId,
-          openChat: true,
-        );
-        break;
-
-      case 'incident':
-      case 'incident_response':
-        pendingNavigation.value = PushNavigationTarget(
-          incidentId: incidentId,
-          openChat: false,
-        );
-        break;
-
-      default:
-        debugPrint('PUSH: nieobsługiwany typ: $type');
-    }
-  }
-
-  void clearPendingNavigation(String incidentId) {
-    final current = pendingNavigation.value;
-
-    if (current?.incidentId == incidentId) {
-      pendingNavigation.value = null;
-    }
-  }
-
-  void clearPendingCameraEventNavigation(String eventId) {
-    final current = pendingCameraEventNavigation.value;
-
-    if (current?.eventId == eventId) {
-      pendingCameraEventNavigation.value = null;
-    }
+    taps.accept(message);
   }
 
   Future<void> registerCurrentDevice({
@@ -367,11 +249,8 @@ class PushNotificationService {
     await _fidSubscription?.cancel();
     await _tokenSubscription?.cancel();
 
-    await _openedMessageSubscription?.cancel();
-
-    pendingNavigation.dispose();
-
-    pendingCameraEventNavigation.dispose();
+    _taps.dispose();
+    _taps = PushTapInbox();
 
     _initialized = false;
   }

@@ -1,10 +1,14 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'push_tap_routes.dart';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../core/services/push_notification_service.dart';
 import '../core/state/app_state.dart';
+import '../core/services/push_tap_inbox.dart';
+import '../features/incidents/presentation/incident_alert_screen.dart';
 import '../features/cameras/data/camera_service.dart';
 import '../features/cameras/data/camera_monitoring_coordinator.dart';
 import '../features/cameras/domain/camera.dart';
@@ -15,8 +19,6 @@ import '../features/camera_events/data/camera_monitoring_service.dart';
 import '../features/community/presentation/community_screen.dart';
 import '../features/incidents/data/incident_service.dart';
 import '../features/incidents/domain/incident.dart';
-import '../features/incidents/presentation/incident_chat_screen.dart';
-import '../features/incidents/presentation/incident_details_screen.dart';
 import '../features/incidents/presentation/incidents_screen.dart';
 import '../features/profile/domain/app_user.dart';
 import '../features/profile/presentation/profile_screen.dart';
@@ -55,7 +57,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Timer? _incidentStatusTimer;
 
-  bool _openingPushTarget = false;
+  final _pushRoutes = PushTapRoutes();
   bool _reportedNoOnvifCameras = false;
   int _cameraSyncVersion = 0;
 
@@ -164,18 +166,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
     });
 
-    _pushNotificationService.pendingNavigation.addListener(
-      _handlePendingNavigation,
-    );
-
-    _pushNotificationService.pendingCameraEventNavigation.addListener(
-      _handlePendingCameraEventNavigation,
-    );
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _handlePendingNavigation();
-      _handlePendingCameraEventNavigation();
-    });
+    _pushNotificationService.taps.addListener(_openPendingTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingTap());
   }
 
   @override
@@ -195,13 +187,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
     unawaited(_cameraMonitoringService.dispose());
 
-    _pushNotificationService.pendingNavigation.removeListener(
-      _handlePendingNavigation,
-    );
-
-    _pushNotificationService.pendingCameraEventNavigation.removeListener(
-      _handlePendingCameraEventNavigation,
-    );
+    _pushNotificationService.taps.removeListener(_openPendingTap);
 
     appState.dispose();
 
@@ -220,224 +206,40 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
-  void _handlePendingNavigation() {
-    final target = _pushNotificationService.pendingNavigation.value;
-
-    if (target == null) {
+  void _openPendingTap() {
+    if (!mounted ||
+        FirebaseAuth.instance.currentUser?.uid != widget.currentUser.id) {
       return;
     }
-
-    if (_openingPushTarget) {
-      return;
-    }
-
-    _openPushTarget(target);
-  }
-
-  void _handlePendingCameraEventNavigation() {
-    final target = _pushNotificationService.pendingCameraEventNavigation.value;
-
-    if (target == null) {
-      return;
-    }
-
-    if (_openingPushTarget) {
-      return;
-    }
-
-    _openCameraEventPushTarget(target);
-  }
-
-  Future<void> _openPushTarget(PushNavigationTarget target) async {
-    if (_openingPushTarget || !mounted) {
-      return;
-    }
-
-    _openingPushTarget = true;
-
-    debugPrint(
-      'PUSH NAV: otwieram incident '
-      '${target.incidentId}, '
-      'chat=${target.openChat}',
+    final target = _pushNotificationService.taps.take();
+    if (target == null) return;
+    final camera = target.destination == PushDestination.cameraEvent;
+    setState(() => selectedIndex = camera ? 0 : 1);
+    final uid = widget.currentUser.id;
+    _pushRoutes.show(
+      Navigator.of(context),
+      target,
+      (_) => StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        initialData: FirebaseAuth.instance.currentUser,
+        builder: (context, snapshot) {
+          if (snapshot.data?.uid != uid) {
+            return Scaffold(
+              appBar: AppBar(),
+              body: const Center(
+                child: Text('To powiadomienie jest niedostępne na tym koncie.'),
+              ),
+            );
+          }
+          if (camera) return CameraEventDetailsScreen(eventId: target.id);
+          return IncidentAlertScreen(
+            incidentId: target.id,
+            uid: uid,
+            openChat: target.destination == PushDestination.chat,
+          );
+        },
+      ),
     );
-
-    try {
-      if (selectedIndex != 1) {
-        setState(() {
-          selectedIndex = 1;
-        });
-
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-
-      final snapshot = await FirebaseFirestore.instance
-          .collection('incidents')
-          .doc(target.incidentId)
-          .get();
-
-      if (!mounted) {
-        return;
-      }
-
-      if (!snapshot.exists) {
-        _pushNotificationService.clearPendingNavigation(target.incidentId);
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Nie znaleziono tego '
-              'zgłoszenia.',
-            ),
-          ),
-        );
-
-        return;
-      }
-
-      final data = snapshot.data();
-
-      if (data == null) {
-        _pushNotificationService.clearPendingNavigation(target.incidentId);
-
-        return;
-      }
-
-      final incident = Incident.fromMap(snapshot.id, data);
-
-      _pushNotificationService.clearPendingNavigation(target.incidentId);
-
-      if (!mounted) {
-        return;
-      }
-
-      if (target.openChat) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => IncidentChatScreen(incident: incident),
-          ),
-        );
-
-        return;
-      }
-
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => IncidentDetailsScreen(incident: incident),
-        ),
-      );
-    } catch (error, stackTrace) {
-      debugPrint('PUSH NAV ERROR: $error');
-
-      debugPrint(
-        'PUSH NAV STACKTRACE: '
-        '$stackTrace',
-      );
-
-      _pushNotificationService.clearPendingNavigation(target.incidentId);
-
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Nie udało się otworzyć '
-            'zgłoszenia: $error',
-          ),
-        ),
-      );
-    } finally {
-      _openingPushTarget = false;
-
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handlePendingNavigation();
-          _handlePendingCameraEventNavigation();
-        });
-      }
-    }
-  }
-
-  Future<void> _openCameraEventPushTarget(
-    CameraEventPushNavigationTarget target,
-  ) async {
-    if (_openingPushTarget || !mounted) {
-      return;
-    }
-
-    _openingPushTarget = true;
-
-    debugPrint(
-      'PUSH NAV CAMERA EVENT: '
-      'otwieram ${target.eventId}, '
-      'camera=${target.cameraId}',
-    );
-
-    try {
-      // Event kamery należy do zakładki Kamery.
-      if (selectedIndex != 0) {
-        setState(() {
-          selectedIndex = 0;
-        });
-
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-
-      if (!mounted) {
-        return;
-      }
-
-      // Czyścimy target zanim otworzymy ekran,
-      // żeby ten sam push nie został otwarty ponownie.
-      _pushNotificationService.clearPendingCameraEventNavigation(
-        target.eventId,
-      );
-
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => CameraEventDetailsScreen(eventId: target.eventId),
-        ),
-      );
-    } catch (error, stackTrace) {
-      debugPrint(
-        'PUSH NAV CAMERA EVENT ERROR: '
-        '$error',
-      );
-
-      debugPrint(
-        'PUSH NAV CAMERA EVENT STACKTRACE: '
-        '$stackTrace',
-      );
-
-      _pushNotificationService.clearPendingCameraEventNavigation(
-        target.eventId,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Nie udało się otworzyć '
-            'wykrycia: $error',
-          ),
-        ),
-      );
-    } finally {
-      _openingPushTarget = false;
-
-      // Gdyby w czasie otwierania przyszła
-      // kolejna nawigacja, sprawdzamy ją ponownie.
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handlePendingNavigation();
-          _handlePendingCameraEventNavigation();
-        });
-      }
-    }
   }
 
   Widget _buildIncidentsIcon({

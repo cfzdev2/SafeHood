@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'core/services/push_notification_service.dart';
+import 'core/services/push_tap_inbox.dart';
 import 'features/cameras/presentation/local_camera_setup_screen.dart';
 import 'firebase_options.dart';
 
@@ -82,24 +83,6 @@ String? _normalizedPushText(Object? value) {
   return normalized;
 }
 
-bool _canOpenPush(RemoteMessage message) {
-  final type = _normalizedPushText(message.data['type']);
-
-  switch (type) {
-    case 'camera_event':
-      return _normalizedPushText(message.data['eventId']) != null &&
-          _normalizedPushText(message.data['cameraId']) != null;
-
-    case 'incident':
-    case 'incident_chat':
-    case 'incident_response':
-      return _normalizedPushText(message.data['incidentId']) != null;
-
-    default:
-      return false;
-  }
-}
-
 void _showForegroundPush(RemoteMessage message) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final messenger = rootScaffoldMessengerKey.currentState;
@@ -119,7 +102,7 @@ void _showForegroundPush(RemoteMessage message) {
 
     final body = _normalizedPushText(message.notification?.body);
 
-    final canOpen = _canOpenPush(message);
+    final canOpen = PushTarget.parse(message.data) != null;
 
     messenger.removeCurrentSnackBar();
 
