@@ -175,6 +175,50 @@ void main() {
     expect(h.controller.detailsFor(events).label, 'Monitoring niepotwierdzony');
   });
 
+  test(
+    'a phone retry absorbs its failed availability check but not a working Bridge',
+    () async {
+      final h = Harness();
+      addTearDown(h.controller.dispose);
+      await h.controller.updateCameras([enabled]);
+      h.state.value = const CameraBackgroundMotionStatus(
+        cameraId: 'robot',
+        phase: 'reconnecting',
+      );
+
+      final missing = h.controller.detailsFor(
+        enabled,
+        phoneAvailability: CameraAvailability.offline,
+      );
+      expect(missing.status, AutomaticMonitoringStatus.unavailable);
+      expect(missing.includesPhoneAvailability, isTrue);
+      expect(missing.detail, contains('ponawia próby w tle'));
+      final returning = h.controller.detailsFor(
+        enabled,
+        phoneAvailability: CameraAvailability.online,
+      );
+      expect(returning.status, AutomaticMonitoringStatus.connecting);
+      expect(returning.includesPhoneAvailability, isFalse);
+      expect(h.started, ['robot']);
+      expect(h.stopped, isEmpty);
+
+      await h.controller.updateBridges([h.bridge]);
+      final bridged = enabled.copyWith(
+        bridgeId: 'bridge',
+        bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+        bridgeMonitoringSource: 'events',
+        bridgeMonitoringUpdatedAt: h.now,
+      );
+      await h.controller.updateCameras([bridged]);
+      final independent = h.controller.detailsFor(
+        bridged,
+        phoneAvailability: CameraAvailability.offline,
+      );
+      expect(independent.status, AutomaticMonitoringStatus.independent);
+      expect(independent.includesPhoneAvailability, isFalse);
+    },
+  );
+
   test('an online Bridge cannot validate an old camera status', () {
     final h = Harness();
     addTearDown(h.controller.dispose);

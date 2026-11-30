@@ -48,11 +48,17 @@ bool hasIndependentCameraMonitoring(
         BridgeCameraMonitoring.active;
 
 class CameraMonitoringDetails {
-  const CameraMonitoringDetails(this.status, {this.label, this.detail});
+  const CameraMonitoringDetails(
+    this.status, {
+    this.label,
+    this.detail,
+    this.includesPhoneAvailability = false,
+  });
 
   final AutomaticMonitoringStatus status;
   final String? label;
   final String? detail;
+  final bool includesPhoneAvailability;
 
   String get message => detail ?? status.message;
 }
@@ -175,7 +181,10 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
 
   String messageFor(Camera camera) => detailsFor(camera).message;
 
-  CameraMonitoringDetails detailsFor(Camera camera) {
+  CameraMonitoringDetails detailsFor(
+    Camera camera, {
+    CameraAvailability phoneAvailability = CameraAvailability.unknown,
+  }) {
     camera =
         _cameras.where((item) => item.id == camera.id).firstOrNull ?? camera;
     if (!cameraMotionIsEnabled(camera)) {
@@ -226,15 +235,26 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
           );
         case 'starting':
         case 'reconnecting':
+          if (phoneAvailability == CameraAvailability.offline) {
+            return const CameraMonitoringDetails(
+              AutomaticMonitoringStatus.unavailable,
+              label: 'Monitoring czeka na kamerę',
+              detail:
+                  'Telefon nie ma połączenia z kamerą. SafeHood ponawia próby w tle.',
+              includesPhoneAvailability: true,
+            );
+          }
           return const CameraMonitoringDetails(
             AutomaticMonitoringStatus.connecting,
             label: 'Telefon łączy się z kamerą',
           );
         case 'wifiLost':
-          return const CameraMonitoringDetails(
+          return CameraMonitoringDetails(
             AutomaticMonitoringStatus.unavailable,
             label: 'Oczekiwanie na Wi-Fi kamery',
             detail: 'Telefon czeka na Wi-Fi kamery, żeby wznowić wykrywanie.',
+            includesPhoneAvailability:
+                phoneAvailability == CameraAvailability.offline,
           );
       }
     }

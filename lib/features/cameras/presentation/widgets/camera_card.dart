@@ -18,6 +18,7 @@ class CameraCard extends StatelessWidget {
   final CameraCardStatus? status;
   final String? monitoringLabel;
   final String? monitoringDetail;
+  final bool showAvailability;
   final VoidCallback? onTap;
 
   const CameraCard({
@@ -27,6 +28,7 @@ class CameraCard extends StatelessWidget {
     this.status,
     this.monitoringLabel,
     this.monitoringDetail,
+    this.showAvailability = true,
     this.onTap,
   });
 
@@ -107,11 +109,12 @@ class CameraCard extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _buildStatusChip(
-                          context,
-                          label: availabilityLabel,
-                          color: availabilityColor,
-                        ),
+                        if (showAvailability)
+                          _buildStatusChip(
+                            context,
+                            label: availabilityLabel,
+                            color: availabilityColor,
+                          ),
                         _buildStatusChip(
                           context,
                           label:

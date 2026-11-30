@@ -353,7 +353,10 @@ class _CamerasScreenState extends State<CamerasScreen>
                 listenable: CameraMonitoringCoordinator.instance,
                 builder: (context, child) {
                   final monitoring = camera.usesLocalConnection
-                      ? CameraMonitoringCoordinator.instance.detailsFor(camera)
+                      ? CameraMonitoringCoordinator.instance.detailsFor(
+                          camera,
+                          phoneAvailability: availability,
+                        )
                       : null;
                   return CameraCard(
                     camera: camera,
@@ -361,6 +364,8 @@ class _CamerasScreenState extends State<CamerasScreen>
                     status: _cameraStatus(camera, bridges, monitoring?.status),
                     monitoringLabel: monitoring?.label,
                     monitoringDetail: monitoring?.detail,
+                    showAvailability:
+                        monitoring?.includesPhoneAvailability != true,
                     onTap: () => _openCamera(context, camera),
                   );
                 },
