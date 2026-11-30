@@ -63,6 +63,10 @@ Wdrożone elementy:
   uruchamiane dopiero odbiorniki. Równoczesne żądania nie tworzą kilku
   buforów tej samej kamery. Błędy rozróżniają brak dostępu, brak obrazu
   i brak połączenia odbiornika z kamerą.
+- Karta lokalnej kamery oddziela połączenie z telefonu od monitoringu.
+  Sam heartbeat Bridge’a nie daje aktywnego stanu kamery. Odbiornik ONVIF
+  potwierdza monitoring dopiero po poprawnym odczycie zdarzeń; poprawna,
+  pusta odpowiedź wystarcza, gdy przed kamerą nic się nie dzieje.
 - Kreator zachowuje identyfikator ONVIF. Po zmianie IP Bridge szuka wyłącznie
   tego samego UUID, sprawdza odpowiedź ONVIF i zapisuje nowy adres z kontrolą
   poprzedniego. Z tej ścieżki korzysta odbiornik ruchu i sesja analizy AI,

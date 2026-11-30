@@ -121,6 +121,60 @@ void main() {
     },
   );
 
+  test('Bridge can be online without a confirmed camera receiver', () async {
+    final h = Harness();
+    addTearDown(h.controller.dispose);
+    await h.controller.updateBridges([h.bridge]);
+    final camera = enabled.copyWith(
+      liveMotionEnabled: false,
+      bridgeId: 'bridge',
+      bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.reconnecting,
+      bridgeMonitoringReason: 'stream_unavailable',
+      bridgeMonitoringUpdatedAt: h.now,
+    );
+    await h.controller.updateCameras([camera]);
+    expect(h.controller.detailsFor(camera).label, 'Bridge nie dostaje obrazu');
+    expect(
+      h.controller.statusFor(camera),
+      AutomaticMonitoringStatus.unavailable,
+    );
+
+    final onlyHeartbeat = camera.copyWith(
+      bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+      bridgeMonitoringSource: 'none',
+    );
+    await h.controller.updateCameras([onlyHeartbeat]);
+    expect(
+      h.controller.statusFor(onlyHeartbeat),
+      AutomaticMonitoringStatus.unavailable,
+    );
+
+    final events = camera.copyWith(
+      bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+      bridgeMonitoringSource: 'events',
+      bridgeMonitoringReason: 'receiving_events',
+    );
+    await h.controller.updateCameras([events]);
+    expect(
+      h.controller.statusFor(events),
+      AutomaticMonitoringStatus.independent,
+    );
+    expect(
+      h.controller.messageFor(events),
+      contains('Podgląd jest sprawdzany osobno'),
+    );
+
+    h.now = h.now.add(const Duration(seconds: 91));
+    await h.controller.updateBridges([
+      h.bridge,
+    ]); // The process checks in, but this camera doesn't.
+    expect(
+      h.controller.statusFor(events),
+      AutomaticMonitoringStatus.unavailable,
+    );
+    expect(h.controller.detailsFor(events).label, 'Monitoring niepotwierdzony');
+  });
+
   test('an online Bridge cannot validate an old camera status', () {
     final h = Harness();
     addTearDown(h.controller.dispose);

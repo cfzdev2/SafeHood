@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../bridges/domain/bridge_status.dart';
 import '../domain/camera.dart';
+import '../domain/bridge_camera_monitoring.dart';
 import 'camera_background_motion.dart';
 import 'camera_service.dart';
 
@@ -30,34 +31,30 @@ bool cameraMotionIsEnabled(Camera camera) =>
     (camera.connectionType == CameraConnectionType.onvif &&
         camera.motionDetectionEnabled);
 
+bool _hasConfirmedManufacturerMonitoring(Camera camera, DateTime now) =>
+    camera.xmMonitoringStatus == 'confirmed' &&
+    camera.xmMonitoringConfirmedAt != null &&
+    !camera.xmMonitoringConfirmedAt!.isAfter(
+      now.add(const Duration(seconds: 5)),
+    );
+
 bool hasIndependentCameraMonitoring(
   Camera camera,
   Iterable<BridgeStatus> bridges,
   DateTime now,
-) {
-  // Backend-only state, set after a scoped manufacturer callback. SDK setup
-  // alone stays "subscribed" and does not switch off the working phone fallback.
-  if (camera.xmMonitoringStatus == 'confirmed' &&
-      camera.xmMonitoringConfirmedAt != null &&
-      !camera.xmMonitoringConfirmedAt!.isAfter(
-        now.add(const Duration(seconds: 5)),
-      )) {
-    return true;
-  }
-  if (camera.monitoringMode != CameraMonitoringMode.bridge ||
-      camera.bridgeId == null ||
-      camera.bridgeMonitoringStatus != CameraMonitoringRuntimeStatus.online) {
-    return false;
-  }
-  final checkedAt = camera.bridgeMonitoringUpdatedAt;
-  if (checkedAt == null) return false;
-  final age = now.difference(checkedAt);
-  if (age < const Duration(seconds: -5) || age > const Duration(seconds: 90)) {
-    return false;
-  }
-  return bridges.any(
-    (bridge) => bridge.id == camera.bridgeId && bridge.isOnlineAt(now),
-  );
+) =>
+    _hasConfirmedManufacturerMonitoring(camera, now) ||
+    bridgeCameraMonitoring(camera, bridges, now) ==
+        BridgeCameraMonitoring.active;
+
+class CameraMonitoringDetails {
+  const CameraMonitoringDetails(this.status, {this.label, this.detail});
+
+  final AutomaticMonitoringStatus status;
+  final String? label;
+  final String? detail;
+
+  String get message => detail ?? status.message;
 }
 
 /// One saved motion preference drives both independent and phone receivers.
@@ -173,66 +170,82 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     ]);
   }
 
-  AutomaticMonitoringStatus statusFor(Camera camera) {
+  AutomaticMonitoringStatus statusFor(Camera camera) =>
+      detailsFor(camera).status;
+
+  String messageFor(Camera camera) => detailsFor(camera).message;
+
+  CameraMonitoringDetails detailsFor(Camera camera) {
     camera =
         _cameras.where((item) => item.id == camera.id).firstOrNull ?? camera;
-    if (!cameraMotionIsEnabled(camera)) return AutomaticMonitoringStatus.off;
-    if (hasIndependentCameraMonitoring(camera, _bridges, _now())) {
-      return AutomaticMonitoringStatus.independent;
+    if (!cameraMotionIsEnabled(camera)) {
+      return const CameraMonitoringDetails(AutomaticMonitoringStatus.off);
     }
+
+    final now = _now();
+    if (_hasConfirmedManufacturerMonitoring(camera, now)) {
+      return const CameraMonitoringDetails(
+        AutomaticMonitoringStatus.independent,
+        label: 'Monitoring przez producenta',
+        detail: 'Alarmy docierają przez usługę producenta, także bez telefonu.',
+      );
+    }
+    final bridge = bridgeCameraMonitoring(camera, _bridges, now);
+    if (bridge == BridgeCameraMonitoring.active) {
+      return CameraMonitoringDetails(
+        AutomaticMonitoringStatus.independent,
+        label: bridge.label,
+        detail: switch (camera.bridgeMonitoringSource) {
+          'frames' => 'Bridge odbiera obraz i wykrywa z niego ruch.',
+          'events' =>
+            'Bridge ma połączenie ze zdarzeniami kamery. Podgląd jest sprawdzany osobno.',
+          'events_and_frames' =>
+            'Bridge odbiera obraz i ma połączenie ze zdarzeniami kamery.',
+          _ => null,
+        },
+      );
+    }
+
     final phone = phoneStatus.value;
     if (phone.cameraId == camera.id) {
-      if (phone.phase == 'watching' ||
-          phone.phase == 'preview' ||
-          phone.phase == 'awaitingNativeAlarm' ||
-          phone.phase == 'nativeWatching') {
-        return AutomaticMonitoringStatus.phone;
-      }
-      if (phone.phase == 'starting' || phone.phase == 'reconnecting') {
-        return AutomaticMonitoringStatus.connecting;
+      switch (phone.phase) {
+        case 'watching':
+        case 'preview':
+          return const CameraMonitoringDetails(AutomaticMonitoringStatus.phone);
+        case 'awaitingNativeAlarm':
+          return const CameraMonitoringDetails(
+            AutomaticMonitoringStatus.phone,
+            detail:
+                'Telefon odbiera obraz i czeka na pierwszy alarm ruchu z kamery.',
+          );
+        case 'nativeWatching':
+          return const CameraMonitoringDetails(
+            AutomaticMonitoringStatus.phone,
+            detail:
+                'Kamera wykrywa ruch, a telefon przekazuje jej alarmy do SafeHood.',
+          );
+        case 'starting':
+        case 'reconnecting':
+          return const CameraMonitoringDetails(
+            AutomaticMonitoringStatus.connecting,
+            label: 'Telefon łączy się z kamerą',
+          );
+        case 'wifiLost':
+          return const CameraMonitoringDetails(
+            AutomaticMonitoringStatus.unavailable,
+            label: 'Oczekiwanie na Wi-Fi kamery',
+            detail: 'Telefon czeka na Wi-Fi kamery, żeby wznowić wykrywanie.',
+          );
       }
     }
-    return AutomaticMonitoringStatus.unavailable;
-  }
 
-  String messageFor(Camera camera) {
-    camera =
-        _cameras.where((item) => item.id == camera.id).firstOrNull ?? camera;
-    final status = statusFor(camera);
-    if (status == AutomaticMonitoringStatus.independent &&
-        camera.xmMonitoringStatus == 'confirmed') {
-      return 'Alarmy kamery docierają do SafeHood przez usługę producenta, '
-          'niezależnie od telefonu. Dostępność obrazu jest sprawdzana osobno.';
-    }
-    if (status == AutomaticMonitoringStatus.phone &&
-        phoneStatus.value.cameraId == camera.id &&
-        phoneStatus.value.phase == 'awaitingNativeAlarm') {
-      return 'Telefon odbiera obraz i czeka na pierwszy alarm ruchu z kamery.';
-    }
-    if (status == AutomaticMonitoringStatus.phone &&
-        phoneStatus.value.cameraId == camera.id &&
-        phoneStatus.value.phase == 'nativeWatching') {
-      return 'Kamera wykrywa ruch. Telefon przekazuje jej alarmy do SafeHood. '
-          'Powiadomienia niezależne od telefonu wymagają połączenia z usługą kamery.';
-    }
-    if (status == AutomaticMonitoringStatus.off ||
-        status == AutomaticMonitoringStatus.independent) {
-      return status.message;
-    }
-    final phone = phoneStatus.value;
-    if (phone.cameraId == camera.id && phone.phase == 'wifiLost') {
-      return 'Telefon czeka na Wi-Fi kamery, żeby wznowić wykrywanie.';
-    }
-    final reason = switch (camera.bridgeMonitoringReason) {
-      'camera_auth_required' =>
-        'Odbiornik potrzebuje poprawnego loginu i hasła kamery.',
-      'camera_unreachable' =>
-        'Odbiornik nie może połączyć się z kamerą w domowej sieci.',
-      'stream_unavailable' =>
-        'Odbiornik nie dostaje obrazu z kamery i ponawia połączenie.',
-      _ => null,
-    };
-    return reason == null ? status.message : '${status.message} $reason';
+    return CameraMonitoringDetails(
+      bridge.isConnecting
+          ? AutomaticMonitoringStatus.connecting
+          : AutomaticMonitoringStatus.unavailable,
+      label: bridge.label,
+      detail: bridge.detail,
+    );
   }
 
   void _phoneChanged() {

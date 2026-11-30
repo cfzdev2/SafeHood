@@ -60,4 +60,14 @@ function parseOnvifEvents(xml, now = new Date()) {
   return events;
 }
 
-module.exports = {parseOnvifEvents};
+function isOnvifPullReply(xml) {
+  // A quiet camera may return an empty PullMessagesResponse. A SOAP Fault or
+  // a generic HTTP 200 page cannot confirm that the subscription works.
+  const clean = xml.replace(/<!--[\s\S]*?-->/g, '');
+  const body = /<(?:[\w.-]+:)?Body\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?Body\s*>/.exec(clean)?.[1]?.trim();
+  if (!body) return false;
+  return /^<(?:[\w.-]+:)?PullMessagesResponse(?:\s[^<>]*)?\/>$/.test(body) ||
+    /^<((?:[\w.-]+:)?PullMessagesResponse)(?:\s[^<>]*)?>[\s\S]*<\/\1\s*>$/.test(body);
+}
+
+module.exports = {parseOnvifEvents, isOnvifPullReply};

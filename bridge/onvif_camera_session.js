@@ -1,6 +1,6 @@
 'use strict';
 
-const {parseOnvifEvents} = require('./onvif_event_parser');
+const {parseOnvifEvents, isOnvifPullReply} = require('./onvif_event_parser');
 const {orderOnvifDetections} = require('./camera_alert_priority');
 
 const RECONNECT_DELAYS_MS = [
@@ -470,15 +470,9 @@ class OnvifCameraSession {
     const pullPointUrl =
       new URL(pullPointValue);
 
-    this.reconnectAttempt = 0;
-
         console.log(
       `[BRIDGE ONVIF][${this.camera.id}] ` +
       `PullPoint = ${pullPointUrl}`,
-    );
-
-    await this.reportStatus(
-      'online',
     );
 
     while (this.running) {
@@ -495,6 +489,12 @@ class OnvifCameraSession {
       ) {
         return;
       }
+
+      if (!isOnvifPullReply(responseXml)) {
+        throw new Error('Kamera nie potwierdziła odczytu zdarzeń ONVIF.');
+      }
+      this.reconnectAttempt = 0;
+      await this.reportStatus('online');
 
       for (const detection of orderOnvifDetections(parseOnvifEvents(responseXml))) {
         if (!this.running) return;

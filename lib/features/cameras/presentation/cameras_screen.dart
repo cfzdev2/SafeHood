@@ -12,6 +12,7 @@ import '../data/camera_monitoring_coordinator.dart';
 import '../data/local_camera_registration.dart';
 import '../data/local_camera_store.dart';
 import '../domain/camera.dart';
+import '../domain/bridge_camera_monitoring.dart';
 import 'add_camera_screen.dart';
 import 'camera_details_screen.dart';
 import 'local_camera_setup_screen.dart';
@@ -350,14 +351,19 @@ class _CamerasScreenState extends State<CamerasScreen>
               enabled: checkAvailability,
               builder: (context, availability) => ListenableBuilder(
                 listenable: CameraMonitoringCoordinator.instance,
-                builder: (context, child) => CameraCard(
-                  camera: camera,
-                  availability: availability,
-                  status: _cameraStatus(camera, bridges, availability),
-                  onTap: () {
-                    _openCamera(context, camera);
-                  },
-                ),
+                builder: (context, child) {
+                  final monitoring = camera.usesLocalConnection
+                      ? CameraMonitoringCoordinator.instance.detailsFor(camera)
+                      : null;
+                  return CameraCard(
+                    camera: camera,
+                    availability: availability,
+                    status: _cameraStatus(camera, bridges, monitoring?.status),
+                    monitoringLabel: monitoring?.label,
+                    monitoringDetail: monitoring?.detail,
+                    onTap: () => _openCamera(context, camera),
+                  );
+                },
               ),
             );
           },
@@ -369,10 +375,10 @@ class _CamerasScreenState extends State<CamerasScreen>
   CameraCardStatus _cameraStatus(
     Camera camera,
     List<BridgeStatus> bridges,
-    CameraAvailability availability,
+    AutomaticMonitoringStatus? localStatus,
   ) {
-    if (camera.usesLocalConnection) {
-      return switch (CameraMonitoringCoordinator.instance.statusFor(camera)) {
+    if (localStatus != null) {
+      return switch (localStatus) {
         AutomaticMonitoringStatus.off => CameraCardStatus.monitoringDisabled,
         AutomaticMonitoringStatus.connecting =>
           CameraCardStatus.monitoringConnecting,
@@ -405,36 +411,13 @@ class _CamerasScreenState extends State<CamerasScreen>
       return CameraCardStatus.monitoringUnavailable;
     }
 
-    final bridgeId = camera.bridgeId;
-
-    if (bridgeId == null) {
-      return CameraCardStatus.bridgeOffline;
-    }
-
-    BridgeStatus? assignedBridge;
-
-    for (final bridge in bridges) {
-      if (bridge.id == bridgeId) {
-        assignedBridge = bridge;
-        break;
-      }
-    }
-
-    if (assignedBridge == null || !assignedBridge.isOnlineAt(DateTime.now())) {
-      return CameraCardStatus.bridgeOffline;
-    }
-
-    switch (camera.bridgeMonitoringStatus) {
-      case CameraMonitoringRuntimeStatus.online:
-        return CameraCardStatus.monitoringActive;
-
-      case CameraMonitoringRuntimeStatus.connecting:
-      case CameraMonitoringRuntimeStatus.reconnecting:
-        return CameraCardStatus.monitoringConnecting;
-
-      case CameraMonitoringRuntimeStatus.offline:
-      case CameraMonitoringRuntimeStatus.unknown:
-        return CameraCardStatus.monitoringUnavailable;
-    }
+    return switch (bridgeCameraMonitoring(camera, bridges, DateTime.now())) {
+      BridgeCameraMonitoring.active => CameraCardStatus.monitoringActive,
+      BridgeCameraMonitoring.connecting ||
+      BridgeCameraMonitoring.reconnecting =>
+        CameraCardStatus.monitoringConnecting,
+      BridgeCameraMonitoring.bridgeOffline => CameraCardStatus.bridgeOffline,
+      _ => CameraCardStatus.monitoringUnavailable,
+    };
   }
 }

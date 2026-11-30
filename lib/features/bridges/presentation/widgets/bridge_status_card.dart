@@ -144,20 +144,7 @@ class _BridgeStatusCardState extends State<BridgeStatusCard> {
         '${age.inHours} godz. temu';
   }
 
-  String _cameraCountLabel(int count) {
-    if (count == 1) {
-      return '1 aktywna kamera';
-    }
-
-    final lastDigit = count % 10;
-    final lastTwoDigits = count % 100;
-
-    if (lastDigit >= 2 &&
-        lastDigit <= 4 &&
-        (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-      return '$count aktywne kamery';
-    }
-
-    return '$count aktywnych kamer';
-  }
+  String _cameraCountLabel(int count) => count > 0
+      ? 'Monitoring kamer: $count'
+      : 'Brak potwierdzonego monitoringu kamer';
 }

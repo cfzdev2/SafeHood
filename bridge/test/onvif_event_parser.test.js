@@ -1,6 +1,6 @@
 'use strict';
 
-const {deepEqual} = require('node:assert/strict');
+const {deepEqual, rejects} = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const test = require('node:test');
@@ -13,4 +13,42 @@ test('ONVIF separates alarms in one pull and ignores false or initial states', (
     ['person', '2026-11-30T10:00:03.000Z'],
     ['vehicle', '2026-11-30T10:00:04.000Z'],
   ]);
+});
+
+test('subscription is not online until a valid pull reply, including a quiet camera', async () => {
+  const {OnvifCameraSession} = require('../onvif_camera_session');
+  const xml = (body) => `<s:Envelope><s:Body>${body}</s:Body></s:Envelope>`;
+  const capabilities = xml('<GetCapabilitiesResponse><Events><XAddr>http://192.168.1.9/onvif/events</XAddr></Events></GetCapabilitiesResponse>');
+  const subscription = xml('<CreatePullPointSubscriptionResponse><SubscriptionReference><Address>http://192.168.1.9/pull</Address></SubscriptionReference></CreatePullPointSubscriptionResponse>');
+  const validEmpty = xml('<tev:PullMessagesResponse />');
+  const fault = xml('<s:Fault><s:Detail><tev:PullMessagesResponse /></s:Detail></s:Fault>');
+
+  for (const reply of [fault, validEmpty]) {
+    const statuses = [];
+    const session = new OnvifCameraSession({
+      camera: {id: 'camera', ipAddress: '192.168.1.9'},
+      onDetection: () => { throw new Error('No detection in an empty reply'); },
+      onStatusChanged: (_, status) => statuses.push(status),
+    });
+    let requests = 0;
+    session.running = true;
+    session.sendSoap = async () => {
+      requests++;
+      if (requests === 1) return capabilities;
+      if (requests === 2) return subscription;
+      if (requests === 3) {
+        deepEqual(statuses, []);
+        return reply;
+      }
+      session.running = false;
+      return null;
+    };
+    if (reply === validEmpty) {
+      await session.connectAndPoll();
+      deepEqual(statuses, ['online']);
+    } else {
+      await rejects(session.connectAndPoll(), /nie potwierdziła/);
+      deepEqual(statuses, []);
+    }
+  }
 });

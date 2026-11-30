@@ -16,6 +16,8 @@ class CameraCard extends StatelessWidget {
   final Camera camera;
   final CameraAvailability availability;
   final CameraCardStatus? status;
+  final String? monitoringLabel;
+  final String? monitoringDetail;
   final VoidCallback? onTap;
 
   const CameraCard({
@@ -23,6 +25,8 @@ class CameraCard extends StatelessWidget {
     required this.camera,
     required this.availability,
     this.status,
+    this.monitoringLabel,
+    this.monitoringDetail,
     this.onTap,
   });
 
@@ -38,12 +42,19 @@ class CameraCard extends StatelessWidget {
 
     final monitoringColor = _statusColor(context, effectiveStatus);
 
+    final local = camera.usesLocalConnection;
     final (availabilityLabel, availabilityColor) = switch (availability) {
-      CameraAvailability.checking => ('Sprawdzanie kamery…', Colors.blue),
-      CameraAvailability.online => ('Kamera online', Colors.green),
-      CameraAvailability.offline => ('Kamera offline', theme.colorScheme.error),
+      CameraAvailability.checking => ('Sprawdzam połączenie…', Colors.blue),
+      CameraAvailability.online => (
+        local ? 'Dostępna z telefonu' : 'Kamera online',
+        Colors.green,
+      ),
+      CameraAvailability.offline => (
+        local ? 'Brak połączenia z telefonu' : 'Kamera offline',
+        theme.colorScheme.error,
+      ),
       CameraAvailability.unknown => (
-        'Brak statusu kamery',
+        local ? 'Brak sprawdzenia z telefonu' : 'Brak statusu kamery',
         theme.colorScheme.outline,
       ),
     };
@@ -103,11 +114,21 @@ class CameraCard extends StatelessWidget {
                         ),
                         _buildStatusChip(
                           context,
-                          label: _statusLabel(effectiveStatus),
+                          label:
+                              monitoringLabel ?? _statusLabel(effectiveStatus),
                           color: monitoringColor,
                         ),
                       ],
                     ),
+                    if (monitoringDetail case final detail?) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -145,10 +166,12 @@ class CameraCard extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

@@ -1065,7 +1065,11 @@ function startSession(camera) {
   });
   const motion = camera.frameMotionEnabled === true ? new BackgroundMotionSession({
     camera, onDetection: ingestDetection, resolve: resolveMonitoredCamera,
-    onReason: (reason) => { frameReason = reason; },
+    onReason: (reason) => {
+      if (frameReason === reason) return;
+      frameReason = reason;
+      if (frameStatus === 'reconnecting' && reason !== 'receiving_frames') report();
+    },
     createSource: ({input, onFrame, onExit}) => frameCache.motionSource(
       camera.id, input, {onFrame, onExit},
       () => recordingManager.syncCamera(camera.id, input, true)),

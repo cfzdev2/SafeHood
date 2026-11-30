@@ -39,35 +39,35 @@ void main() {
     );
 
     await tester.pumpWidget(screen(enabled: true));
-    expect(find.text('Sprawdzanie kamery…'), findsOneWidget);
-    expect(find.text('Kamera online'), findsNothing);
+    expect(find.text('Sprawdzam połączenie…'), findsOneWidget);
+    expect(find.text('Dostępna z telefonu'), findsNothing);
 
     checks.single.complete(CameraAvailability.online);
     await tester.pumpAndSettle();
-    expect(find.text('Kamera online'), findsOneWidget);
+    expect(find.text('Dostępna z telefonu'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 10));
     checks[1].complete(CameraAvailability.offline);
     await tester.pumpAndSettle();
-    expect(find.text('Kamera offline'), findsOneWidget);
-    expect(find.text('Kamera online'), findsNothing);
+    expect(find.text('Brak połączenia z telefonu'), findsOneWidget);
+    expect(find.text('Dostępna z telefonu'), findsNothing);
 
     await tester.pump(const Duration(seconds: 10));
     checks[2].complete(CameraAvailability.online);
     await tester.pumpAndSettle();
-    expect(find.text('Kamera online'), findsOneWidget);
+    expect(find.text('Dostępna z telefonu'), findsOneWidget);
 
     await tester.pumpWidget(screen(enabled: false));
     await tester.pump(const Duration(minutes: 1));
     expect(checks, hasLength(3));
-    expect(find.text('Kamera online'), findsNothing);
+    expect(find.text('Dostępna z telefonu'), findsNothing);
 
     await tester.pumpWidget(screen(enabled: true));
     expect(checks, hasLength(4));
-    expect(find.text('Sprawdzanie kamery…'), findsOneWidget);
+    expect(find.text('Sprawdzam połączenie…'), findsOneWidget);
     checks[3].complete(CameraAvailability.offline);
     await tester.pumpAndSettle();
-    expect(find.text('Kamera offline'), findsOneWidget);
+    expect(find.text('Brak połączenia z telefonu'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
