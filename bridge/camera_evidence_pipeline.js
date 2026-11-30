@@ -121,7 +121,7 @@ class CameraEvidencePipeline {
     Object.assign(this, {eventOutbox, snapshotQueue, recordingManager, frameCache, now, onError});
   }
 
-  async ingest(camera, detection) {
+  async ingest(camera, detection, {initialDelayMs = 0} = {}) {
     const occurredAtMillis = Number.isFinite(detection.occurredAtMillis) ? detection.occurredAtMillis :
       Number.isFinite(Date.parse(detection.occurredAt)) ? Date.parse(detection.occurredAt) : this.now();
     // Copy the event-time frame before any network wait; never fetch a later scene on retry.
@@ -129,7 +129,7 @@ class CameraEvidencePipeline {
     const result = await this.eventOutbox.enqueue({cameraId: camera.id,
       type: detection.type, source: detection.source || 'onvif',
       confidence: detection.confidence ?? null, occurredAt: new Date(occurredAtMillis).toISOString(),
-      ...(detection.aiMetadata ? {aiMetadata: detection.aiMetadata} : {})});
+      ...(detection.aiMetadata ? {aiMetadata: detection.aiMetadata} : {})}, null, {initialDelayMs});
     if (camera.motionDetectionEnabled || camera.aiRecordingEnabled) {
       try {
         this.recordingManager.capture(camera.id, {externalEventId: result.externalEventId, occurredAtMillis});

@@ -8,6 +8,8 @@ const {
   ObjectTracker,
 } = require('./object_tracker');
 
+const {compareDetectionPriority} = require('../camera_alert_priority');
+
 const {
   normalizeZoneList,
   partitionDetectionsByZones,
@@ -462,11 +464,8 @@ class CameraAiSession {
     this._stats.tracksConfirmed +=
       trackingResult.newlyConfirmedTracks.length;
 
-    for (
-      const track
-      of trackingResult
-        .newlyConfirmedTracks
-    ) {
+    const confirmedTracks = [...trackingResult.newlyConfirmedTracks].sort(compareDetectionPriority);
+    for (const track of confirmedTracks) {
       if (
         sessionToken !==
           this._sessionToken ||

@@ -50,6 +50,7 @@ const {ClipUploadQueue} = require('./ai/clip_upload_queue');
 const {EventRecordingManager} = require('./ai/event_recording_manager');
 const {buildBridgeDiagnostics} = require('./ai/bridge_diagnostics');
 const {BackgroundMotionSession} = require('./background_motion_session');
+const {motionDeliveryDelayMs, selectReadyCameraAlert} = require('./camera_alert_priority');
 const {CameraFrameCache} = require('./camera_frame_cache');
 const {DurableSnapshotQueue, CameraEvidencePipeline} = require('./camera_evidence_pipeline');
 const {IncidentLivePublisher} = require('./incident_live_publisher');
@@ -191,6 +192,7 @@ const eventOutbox = new AiEventOutbox({
     .update(JSON.stringify([bridgeConfig.projectId, bridgeConfig.region,
       bridgeConfig.bridgeId, functionsBaseUrl])).digest('hex')),
   deliver: (payload, signal) => callBridgeEndpoint('ingestBridgeCameraEvent', payload, 20000, signal),
+  selectReady: selectReadyCameraAlert,
   onRestored: (count) => {
     if (count > 0 || AI_DIAGNOSTICS_ENABLED) {
       console.log(`[BRIDGE AI OUTBOX] odtworzono zdarzeń = ${count}`);
@@ -525,7 +527,9 @@ async function ingestDetection(
   signal,
 ) {
   signal?.throwIfAborted();
-  return evidencePipeline.ingest(camera, detection);
+  const aiSession = aiSessions.get(camera.id)?.session;
+  const initialDelayMs = motionDeliveryDelayMs(detection, aiSession);
+  return evidencePipeline.ingest(camera, detection, {initialDelayMs});
 }
 
 function aiSessionFingerprint(camera) {

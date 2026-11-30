@@ -12,6 +12,15 @@ alertów bez wyłączania analizy, zdjęć i nagrań.
 - Wyłączenie alertów ruchu nie blokuje ważniejszego alertu osoby lub pojazdu.
   Jeśli zdarzenie zaczęło się jako ruch bez powiadomienia, późniejsze wykrycie
   włączonego typu może wysłać jego jedyny alert.
+- Gdy jedna odpowiedź ONVIF obejmuje wykrycia z tych samych dwóch sekund
+  albo AI potwierdzi kilka obiektów na tej samej klatce, Bridge przekazuje
+  najpierw osobę, potem pojazd, a na końcu zwykły ruch. Nadal obowiązują
+  ustawienia powiadomień. Starsza, osobna scena zachowuje kolejność.
+- Jeśli AI analizuje bieżący obraz z danej kamery, Bridge daje zwykłemu ruchowi
+  dwie sekundy na dokładniejsze rozpoznanie. Zdarzenie jest od razu
+  zapisywane lokalnie wraz z jego pierwotnym czasem; zdjęcia i klipy nadal
+  odnoszą się do momentu wykrycia. Bez potwierdzenia AI zostaje zwykły ruch.
+  Brak działającego AI oznacza wysyłkę bez tego opóźnienia.
 - Powtórzenie tego samego `externalEventId` nie wysyła kolejnego alertu.
 - Odstęp między alertami jest ustawiany osobno dla każdej kamery. Dostępne
   wartości to: brak dodatkowego odstępu, 30 sekund, 1 minuta, 5 minut i

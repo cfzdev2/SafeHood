@@ -63,19 +63,20 @@ class AiEventOutbox {
     now = Date.now, createId = randomUUID, fileSystem = fs,
     setTimer = setTimeout, clearTimer = clearTimeout,
     payloadNormalizer = normalizePayload, resultNormalizer = normalizeResult,
-    maximumAgeMs = 0,
+    maximumAgeMs = 0, selectReady = (jobs) => jobs[0],
   }) {
     if (typeof directory !== 'string' || !directory || typeof deliver !== 'function' ||
       !Number.isInteger(maximumJobs) || maximumJobs < 1 ||
       !Array.isArray(retryDelaysMs) || !retryDelaysMs.length ||
       retryDelaysMs.some((delay) => !Number.isInteger(delay) || delay < 1) ||
       typeof payloadNormalizer !== 'function' || typeof resultNormalizer !== 'function' ||
+      typeof selectReady !== 'function' ||
       !Number.isSafeInteger(maximumAgeMs) || maximumAgeMs < 0) {
       throw new TypeError('Nieprawidłowe opcje trwałej kolejki AI.');
     }
     Object.assign(this, {directory, deliver, maximumJobs, retryDelaysMs,
       onDelivered, onError, onRestored, now, createId, fileSystem, setTimer, clearTimer,
-      payloadNormalizer, resultNormalizer, maximumAgeMs});
+      payloadNormalizer, resultNormalizer, maximumAgeMs, selectReady});
     this._jobs = new Map();
     this._writes = Promise.resolve();
     this._started = null;
@@ -124,15 +125,20 @@ class AiEventOutbox {
     this._schedule();
   }
 
-  async enqueue(input, afterDelivery = null) {
+  async enqueue(input, afterDelivery = null, {initialDelayMs = 0} = {}) {
+    if (!Number.isSafeInteger(initialDelayMs) || initialDelayMs < 0 || initialDelayMs > 10000) {
+      throw new RangeError('Nieprawidłowy odstęp przed wysyłką zdarzenia.');
+    }
     await this.start();
     return this._serial(async () => {
       if (this._closed) throw new Error('Kolejka zdarzeń AI jest zamknięta.');
       if (this._jobs.size >= this.maximumJobs) throw new Error('Kolejka zdarzeń AI jest pełna.');
       const payload = this.payloadNormalizer({...input, externalEventId: this.createId(input)});
       if (this._jobs.has(payload.externalEventId)) throw new Error('Powtórzony identyfikator kolejki AI.');
-      const job = {version: 1, payload, attempts: 0, notBeforeMillis: 0, result: null,
-        enqueuedAtMillis: Math.max(this.now(), this._lastEnqueuedAt + 1), afterDelivery};
+      const now = this.now();
+      const job = {version: 1, payload, attempts: 0,
+        notBeforeMillis: initialDelayMs > 0 ? now + initialDelayMs : 0, result: null,
+        enqueuedAtMillis: Math.max(now, this._lastEnqueuedAt + 1), afterDelivery};
       await this._write(job);
       this._lastEnqueuedAt = job.enqueuedAtMillis;
       this._jobs.set(payload.externalEventId, job);
@@ -183,7 +189,9 @@ class AiEventOutbox {
   }
 
   async _drain() {
-    const job = [...this._jobs.values()].find((value) => value.notBeforeMillis <= this.now());
+    const now = this.now();
+    const ready = [...this._jobs.values()].filter((value) => value.notBeforeMillis <= now);
+    const job = this.selectReady(ready) || ready[0];
     if (!job || this._closed) return;
     this._controller = new AbortController();
     try {

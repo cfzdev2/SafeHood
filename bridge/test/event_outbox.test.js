@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {AiEventOutbox} = require('../ai/event_outbox');
+const {selectReadyCameraAlert} = require('../camera_alert_priority');
 const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 
@@ -75,6 +76,36 @@ test('zapis na dysku kończy się przed potwierdzeniem enqueue', async (t) => {
   assert.equal(h.sent.length, 1);
   assert.equal(h.queue.pendingCount, 0);
   assert.deepEqual(await fs.readdir(h.directory), []);
+});
+
+test('a confirmed person can use the motion window without losing the original event', async (t) => {
+  const h = await createHarness(t, {selectReady: selectReadyCameraAlert});
+  const motion = {...payload, type: 'motion', source: 'bridge-motion'};
+  const queued = await h.queue.enqueue(motion, null, {initialDelayMs: 2000});
+  const saved = JSON.parse(await fs.readFile(
+    path.join(h.directory, `${queued.externalEventId}.json`), 'utf8'));
+  assert.equal(saved.notBeforeMillis - saved.enqueuedAtMillis, 2000);
+  assert.equal(saved.payload.occurredAt, motion.occurredAt);
+
+  await h.tick(1500);
+  assert.equal(h.sent.length, 0);
+  await h.queue.enqueue({...payload, occurredAt: '2026-10-06T19:00:01.500Z'});
+  await h.tick();
+  assert.deepEqual(h.sent.map((event) => event.type), ['person']);
+  await h.tick(500);
+  assert.deepEqual(h.sent.map((event) => event.type), ['person', 'motion']);
+  assert.equal(h.sent[1].externalEventId, queued.externalEventId);
+  assert.equal(h.sent[1].occurredAt, motion.occurredAt);
+});
+
+test('motion still reaches the backend if AI does not confirm anything', async (t) => {
+  const h = await createHarness(t, {selectReady: selectReadyCameraAlert});
+  await h.queue.enqueue({...payload, type: 'motion', source: 'bridge-motion'},
+    null, {initialDelayMs: 2000});
+  await h.tick(1999);
+  assert.equal(h.sent.length, 0);
+  await h.tick(1);
+  assert.deepEqual(h.sent.map((event) => event.type), ['motion']);
 });
 
 test('restart odtwarza ten sam identyfikator i czas zdarzenia', async (t) => {

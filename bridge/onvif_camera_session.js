@@ -1,6 +1,7 @@
 'use strict';
 
 const {parseOnvifEvents} = require('./onvif_event_parser');
+const {orderOnvifDetections} = require('./camera_alert_priority');
 
 const RECONNECT_DELAYS_MS = [
   2000,
@@ -495,7 +496,7 @@ class OnvifCameraSession {
         return;
       }
 
-      for (const detection of parseOnvifEvents(responseXml)) {
+      for (const detection of orderOnvifDetections(parseOnvifEvents(responseXml))) {
         if (!this.running) return;
         console.log(
           `[BRIDGE ONVIF][${this.camera.id}] event ${detection.type}`,
