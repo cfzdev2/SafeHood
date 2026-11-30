@@ -7,11 +7,10 @@ const {join} = require("node:path");
 const {createHash, randomUUID} = require("node:crypto");
 const {deleteApp, getApp} = require("firebase-admin/app");
 const {getFirestore, GeoPoint} = require("firebase-admin/firestore");
-const {getStorage} = require("firebase-admin/storage");
 const {getMessaging} = require("firebase-admin/messaging");
 const {initializeTestEnvironment, assertFails} =
   require("@firebase/rules-unit-testing");
-const {doc, getDoc, serverTimestamp, updateDoc} =
+const {doc, getDoc, onSnapshot, serverTimestamp, updateDoc} =
   require("firebase/firestore");
 const {ref, getBytes} = require("firebase/storage");
 const {geohashForLocation} = require("geofire-common");
@@ -106,6 +105,16 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
     status: "active",
     secretHash: createHash("sha256").update(testSecret).digest("hex"),
   });
+  for (const phoneCameraId of ["phone-shared", "phone-private"]) {
+    batch.set(db.doc(`users/${ownerId}/cameras/${phoneCameraId}`), {
+      name: "Kamera telefonu",
+      connectionType: "onvif",
+      monitoringMode: "app",
+      motionDetectionEnabled: true,
+      liveMotionEnabled: true,
+      notificationSettings: {enabled: false, motionAlert: true},
+    });
+  }
   await batch.commit();
 
   const sendFromBridge = async (handler, body) => {
@@ -198,25 +207,136 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
   await assert.rejects(fetchClip(neighborId, incidentId),
       {code: "permission-denied"});
 
-  const event = db.collection("cameraEvents").doc();
-  const clipPath = `users/${ownerId}/cameraEvents/${event.id}/clip.mp4`;
   const bytes = Buffer.from(readFileSync(join(__dirname,
       "fixtures/camera_hd_h264.mp4.b64"), "utf8"), "base64");
-  await getStorage().bucket().file(clipPath).save(bytes, {resumable: false,
-    metadata: {contentType: "video/mp4",
-      metadata: {ownerId, cameraId, eventId: event.id}}});
-  await event.set({ownerId, cameraId, status: "new", clipPath});
-  const shared = await functions.escalateCameraEvent.run({
-    auth: {uid: ownerId, token: {email_verified: true}}, data: {
-      eventId: event.id, title: "Nietypowa aktywność", attachClip: true,
-    },
-  });
-  const response = await fetchClip(neighborId, shared.id);
-  assert.deepEqual(Buffer.from(response.mp4Base64, "base64"), bytes);
-  await assertFails(getBytes(ref(neighbor.storage(`gs://${bucket}`), clipPath)));
-  await assert.rejects(fetchClip(farId, shared.id),
-      {code: "permission-denied"});
-  await db.doc(`incidents/${shared.id}`).update({status: "resolved"});
-  await assert.rejects(fetchClip(neighborId, shared.id),
-      {code: "permission-denied"});
+  const callAs = (fn, uid, data) =>
+    fn.run({auth: {uid, token: {email_verified: true}}, data});
+  for (const shareClip of [true, false]) {
+    await t.test(shareClip ? "ruch, klip, zgłoszenie i reakcja sąsiada" :
+      "bez zgody klip pozostaje prywatny mimo zgłoszenia", async () => {
+      const phoneCameraId = shareClip ? "phone-shared" : "phone-private";
+      const pushStart = pushes.length;
+      const {id: phoneEventId} = await callAs(
+          functions.ingestCameraEvent, ownerId, {
+            cameraId: phoneCameraId, type: "motion", source: "phone-motion",
+            occurredAt: new Date().toISOString(), recordingStarted: true,
+            phoneSnapshot: jpeg.toString("base64"),
+          });
+      const [ownerAlert] = pushes.slice(pushStart);
+      assert.equal(pushes.length, pushStart + 1);
+      assert.equal(ownerAlert.token, tokenFor(ownerId));
+      assert.equal(ownerAlert.data.type, "camera_event");
+      assert.equal(ownerAlert.data.eventId, phoneEventId);
+      assert.equal(ownerAlert.data.cameraEventType, "motion");
+
+      // Open the event identified by the push and keep it open during upload.
+      const eventDoc = (user) => doc(user.firestore(),
+          "cameraEvents", ownerAlert.data.eventId);
+      const privatePath =
+        `users/${ownerId}/cameraEvents/${phoneEventId}/clip.mp4`;
+      const arrivals = [];
+      let stopWatching;
+      try {
+        let reportPending;
+        let reportReady;
+        let reportError;
+        const pending = new Promise((resolve) => {
+          reportPending = resolve;
+        });
+        const ready = new Promise((resolve) => {
+          reportReady = resolve;
+        });
+        const failure = new Promise((_, reject) => {
+          reportError = reject;
+        });
+        const signal = AbortSignal.timeout(10000);
+        const timeout = () => reportError(new Error("No clip update received"));
+        signal.addEventListener("abort", timeout, {once: true});
+        stopWatching = () => signal.removeEventListener("abort", timeout);
+        const unsubscribe = onSnapshot(eventDoc(owner), (snapshot) => {
+          const event = snapshot.data();
+          if (!event) return;
+          if (event.clipPath) {
+            arrivals.push("ready");
+            reportReady(event);
+          } else if (event.clipPendingUntil) {
+            arrivals.push("pending");
+            reportPending(event);
+          }
+        }, reportError);
+        stopWatching = () => {
+          unsubscribe();
+          signal.removeEventListener("abort", timeout);
+        };
+        const first = await Promise.race([pending, failure]);
+        assert.ok(first.clipPendingUntil.toMillis() > Date.now());
+        assert.equal(first.clipPath, undefined);
+        await assertFails(getDoc(eventDoc(neighbor)));
+        await callAs(functions.uploadPhoneMotionClip, ownerId, {
+          cameraId: phoneCameraId, eventId: phoneEventId,
+          mp4Base64: bytes.toString("base64"),
+        });
+        const next = await Promise.race([ready, failure]);
+        assert.equal(next.clipPendingUntil, null);
+        assert.equal(next.clipPath, privatePath);
+        assert.deepEqual(arrivals, ["pending", "ready"]);
+      } finally {
+        stopWatching?.();
+      }
+
+      const {id: reportId} = await callAs(
+          functions.escalateCameraEvent, ownerId, {
+            eventId: phoneEventId, title: "Nietypowa aktywność",
+            ...(shareClip ? {attachClip: true} : {}),
+          });
+      const [neighborAlert] = pushes.slice(pushStart + 1);
+      assert.equal(pushes.length, pushStart + 2);
+      assert.equal(neighborAlert.token, tokenFor(neighborId));
+      assert.equal(neighborAlert.data.type, "incident");
+      assert.equal(neighborAlert.data.incidentId, reportId);
+      assert.equal("eventId" in neighborAlert.data, false);
+      assert.equal("clipPath" in neighborAlert.data, false);
+
+      // The neighbor follows the actual push ID, not the private event ID.
+      const alertedReport = doc(neighbor.firestore(),
+          "incidents", neighborAlert.data.incidentId);
+      const report = (await getDoc(alertedReport)).data();
+      assert.equal(report.eventClipShared === true, shareClip);
+      assert.equal(report.hasRecording, shareClip);
+      const original = (user) => ref(user.storage(`gs://${bucket}`), privatePath);
+      assert.deepEqual(Buffer.from(await getBytes(original(owner))), bytes);
+      await assertFails(getBytes(original(neighbor)));
+      await assert.rejects(fetchClip(farId, alertedReport.id),
+          {code: "permission-denied"});
+      if (shareClip) {
+        const response = await fetchClip(neighborId, alertedReport.id);
+        assert.deepEqual(Buffer.from(response.mp4Base64, "base64"), bytes);
+        await callAs(functions.setIncidentResponse, neighborId, {
+          incidentId: alertedReport.id, status: "watching",
+        });
+        const [reaction] = pushes.slice(pushStart + 2);
+        assert.equal(reaction.token, tokenFor(ownerId));
+        assert.equal(reaction.data.type, "incident_response");
+        assert.equal(reaction.data.incidentId, alertedReport.id);
+        const responseDoc = doc(owner.firestore(),
+            "incidents", reportId, "responses", neighborId);
+        assert.equal((await getDoc(responseDoc)).data().status, "watching");
+        await db.doc(`incidents/${reportId}`).update({status: "resolved"});
+        await assert.rejects(fetchClip(neighborId, alertedReport.id),
+            {code: "permission-denied"});
+      } else {
+        await assert.rejects(fetchClip(neighborId, alertedReport.id),
+            {code: "permission-denied"});
+        const duplicate = await callAs(
+            functions.escalateCameraEvent, ownerId, {
+              eventId: phoneEventId, title: "Nietypowa aktywność",
+              attachClip: true,
+            });
+        assert.equal(duplicate.id, reportId);
+        assert.equal(pushes.length, pushStart + 2);
+        await assert.rejects(fetchClip(neighborId, alertedReport.id),
+            {code: "permission-denied"});
+      }
+    });
+  }
 });

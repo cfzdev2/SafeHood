@@ -114,6 +114,15 @@ Auth/Firestore/Storage zachowujący konto, kamerę i plik. Przechwycone FCM
 nie potwierdza dostarczenia powiadomienia na Xiaomi.
 
 
+Samą ścieżkę od ruchu do zgłoszenia można sprawdzić poleceniem
+`npm --prefix functions run test:free-flow`. Test otwiera wykrycie po ID z
+powiadomienia, obserwuje oczekiwanie na nagranie i zapis MP4, a następnie na
+koncie sąsiada pobiera zgłoszenie wskazane przez alert. Obejmuje oba warianty:
+z udostępnieniem filmu i bez zgody (oryginał nadal jest dostępny tylko
+właścicielowi). Sprawdza też reakcję sąsiada i cofnięcie dostępu do filmu po
+zamknięciu zgłoszenia. FCM jest w tym teście przechwytywane; dostarczenie i
+odtworzenie na fizycznym telefonie sprawdzamy osobno.
+
 Nie uruchamiamy równocześnie zestawów korzystających z tych samych portów.
 Testy reguł i przepływów używają konfiguracji `firebase.rules-test.json`,
 oddzielnej od danych kont użytkownika. Do FFmpeg potrzebny jest zainstalowany
