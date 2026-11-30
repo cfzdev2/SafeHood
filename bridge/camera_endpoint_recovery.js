@@ -24,7 +24,7 @@ function privateEndpoint(value) {
   } catch (_) { return null; }
 }
 
-function matchingEndpoints(xml, identity, messageId) {
+function matchingEndpoints(xml, identity, messageId, sourceAddress) {
   if (typeof xml !== 'string' || xml.length > 65536 || !deviceIdentity(identity)) return [];
   const relates = /<(?:[\w-]+:)?RelatesTo\b[^>]*>([^<]+)</i.exec(xml)?.[1]?.trim();
   if (relates !== `uuid:${messageId}`) return [];
@@ -35,7 +35,9 @@ function matchingEndpoints(xml, identity, messageId) {
     const values = /<(?:[\w-]+:)?XAddrs\b[^>]*>([^<]+)</i.exec(match)?.[1];
     for (const value of (values || '').trim().split(/\s+/).slice(0, 8)) {
       const endpoint = privateEndpoint(value);
-      if (endpoint) endpoints.push(endpoint.toString());
+      if (endpoint && (!sourceAddress || endpoint.hostname === sourceAddress)) {
+        endpoints.push(endpoint.toString());
+      }
     }
   }
   return endpoints;
@@ -63,8 +65,9 @@ function discoverEndpoint(identity, {signal, timeoutMs = 1800} = {}) {
     const timer = setTimeout(finish, Math.min(3000, Math.max(100, timeoutMs)));
     signal?.addEventListener('abort', finish, {once: true});
     socket.on('error', finish);
-    socket.on('message', (bytes) => {
-      for (const endpoint of matchingEndpoints(bytes.toString('utf8'), identity, messageId)) {
+    socket.on('message', (bytes, remote) => {
+      for (const endpoint of matchingEndpoints(bytes.toString('utf8'),
+        identity, messageId, remote.address)) {
         if (candidates.size < 16) candidates.add(endpoint);
       }
     });
@@ -102,4 +105,41 @@ class CameraEndpointRecovery {
   }
 }
 
-module.exports = {CameraEndpointRecovery, deviceIdentity, privateEndpoint, matchingEndpoints};
+function createRecoveringCameraResolver({resolveStream, recoverEndpoint, reportEndpoint}) {
+  return async (camera, options = {}) => {
+    const {signal} = options;
+    signal?.throwIfAborted();
+    try {
+      const input = await resolveStream(camera, options);
+      signal?.throwIfAborted();
+      return {input, endpoint: null};
+    } catch (error) {
+      signal?.throwIfAborted();
+      if ([401, 403].includes(error?.statusCode) ||
+          /HTTP (401|403)\b/.test(error?.message ?? '') ||
+          !deviceIdentity(camera.onvifDeviceId)) throw error;
+
+      const candidate = await recoverEndpoint(camera, signal);
+      signal?.throwIfAborted();
+      const url = privateEndpoint(candidate?.onvifServiceUrl);
+      if (!url || url.hostname !== candidate.ipAddress || url.hostname === camera.ipAddress) {
+        throw error;
+      }
+      const endpoint = {ipAddress: url.hostname, onvifServiceUrl: url.toString()};
+      const input = await resolveStream({...camera, ...endpoint}, options);
+      signal?.throwIfAborted();
+      const acknowledgement = await reportEndpoint({
+        cameraId: camera.id, onvifDeviceId: camera.onvifDeviceId,
+        previousIpAddress: camera.ipAddress, ...endpoint,
+      }, signal);
+      signal?.throwIfAborted();
+      if (acknowledgement?.ok !== true) throw new Error('Backend nie potwierdził adresu kamery.');
+      return {input, endpoint};
+    }
+  };
+}
+
+module.exports = {
+  CameraEndpointRecovery, createRecoveringCameraResolver,
+  deviceIdentity, privateEndpoint, matchingEndpoints,
+};

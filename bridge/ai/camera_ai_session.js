@@ -9,6 +9,7 @@ const {
 } = require('./object_tracker');
 
 const {compareDetectionPriority} = require('../camera_alert_priority');
+const inputIdleMillis = 15000;
 
 const {
   normalizeZoneList,
@@ -191,6 +192,13 @@ class CameraAiSession {
     return {
       ...this._stats,
     };
+  }
+
+  isInputStalled(now = this.now()) {
+    const lastInput = this._source?.lastInputFrameAtMillis ??
+      this._stats.lastFrameAtMillis ?? this._stats.startedAtMillis;
+    return this._status === 'running' && Number.isFinite(lastInput) &&
+      now - lastInput >= inputIdleMillis;
   }
 
   start() {

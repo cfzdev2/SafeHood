@@ -83,6 +83,7 @@ class FfmpegFrameSource {
     this.ffmpegPath = ffmpegPath;
 
     this._child = null;
+    this._lastInputFrameAtMillis = null;
     this._buffer = Buffer.alloc(0);
     this._frameRunning = false;
     this._pendingFrame = null;
@@ -95,6 +96,10 @@ class FfmpegFrameSource {
     return this._child !== null;
   }
 
+  get lastInputFrameAtMillis() {
+    return this._lastInputFrameAtMillis;
+  }
+
   start() {
     if (this._child) {
       throw new Error(
@@ -103,6 +108,7 @@ class FfmpegFrameSource {
     }
 
     this._buffer = Buffer.alloc(0);
+    this._lastInputFrameAtMillis = null;
     this._pendingFrame = null;
     this._stopping = false;
     this._exitInfo = null;
@@ -306,6 +312,8 @@ class FfmpegFrameSource {
       this._dispatchFrame(frame);
     }
 
+    // Complete frames count as input even if inference is still busy.
+    if (offset > 0) this._lastInputFrameAtMillis = Date.now();
     this._buffer = Buffer.from(
       data.subarray(offset),
     );

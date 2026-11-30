@@ -7,7 +7,9 @@ const path =
   require('path');
 
 const {createHash} = require('node:crypto');
-const {CameraEndpointRecovery} = require('./camera_endpoint_recovery');
+const {
+  CameraEndpointRecovery, createRecoveringCameraResolver,
+} = require('./camera_endpoint_recovery');
 const endpointRecovery = new CameraEndpointRecovery();
 
 const {
@@ -255,12 +257,12 @@ const incidentLive = new IncidentLivePublisher({frameCache,
 });
 
 let shuttingDown = false;
+const bridgeLifetime = new AbortController();
 
 let configurationTimer = null;
 let heartbeatTimer = null;
 
-let configurationQueue =
-  Promise.resolve();
+let configurationQueue = null;
 
 let stateQueue =
   Promise.resolve();
@@ -537,6 +539,8 @@ function aiSessionFingerprint(camera) {
     connection:
       connectionFingerprint(camera),
 
+    device: camera.onvifDeviceId ?? null,
+
     person:
       camera.aiPersonEnabled === true,
 
@@ -679,11 +683,9 @@ async function stopAiSession(
   return true;
 }
 
-async function startAiSession(camera) {
-  const input =
-    await resolveOnvifStreamUri(
-      camera,
-    );
+async function startAiSession(savedCamera) {
+  const {input, endpoint} = await resolveCameraConnection(savedCamera, {signal: bridgeLifetime.signal});
+  const camera = endpoint ? {...savedCamera, ...endpoint} : savedCamera;
 
   if (shuttingDown) {
     return false;
@@ -917,8 +919,8 @@ async function syncAiSessions(
 
     if (
       existing &&
-      existing.fingerprint ===
-        fingerprint
+      existing.fingerprint === fingerprint &&
+      !existing.session.isInputStalled()
     ) {
       existing.camera =
         camera;
@@ -930,11 +932,13 @@ async function syncAiSessions(
     }
 
     if (existing) {
-      await stopAiSession(
-        cameraId,
-      );
+      if (existing.fingerprint === fingerprint) {
+        console.warn(`[BRIDGE AI][${cameraId}] brak nowych klatek; ponawiam połączenie.`);
+      }
+      await stopAiSession(cameraId);
     }
 
+    if (shuttingDown) return;
     try {
       await startAiSession(
         camera,
@@ -1016,20 +1020,15 @@ function monitoringFingerprint(camera) {
     camera.onvifDeviceId ?? null]);
 }
 
+const resolveCameraConnection = createRecoveringCameraResolver({
+  resolveStream: resolveOnvifStreamUri,
+  recoverEndpoint: (camera, signal) => endpointRecovery.recover(camera, signal),
+  reportEndpoint: (payload, signal) =>
+    callBridgeEndpoint('reportBridgeCameraEndpoint', payload, 5000, signal),
+});
+
 async function resolveMonitoredCamera(camera, options) {
-  try { return await resolveOnvifStreamUri(camera, options); } catch (error) {
-    if (/HTTP (401|403)\b/.test(error.message)) throw error;
-    const endpoint = await endpointRecovery.recover(camera, options.signal);
-    if (!endpoint) throw error;
-    // Confirm ONVIF returns a stream before saving the same device's new address.
-    const input = await resolveOnvifStreamUri({...camera, ...endpoint}, options);
-    options.signal?.throwIfAborted();
-    await callBridgeEndpoint('reportBridgeCameraEndpoint', {
-      cameraId: camera.id, onvifDeviceId: camera.onvifDeviceId,
-      previousIpAddress: camera.ipAddress, ...endpoint,
-    }, 5000, options.signal);
-    return input;
-  }
+  return (await resolveCameraConnection(camera, options)).input;
 }
 
 function startSession(camera) {
@@ -1203,6 +1202,7 @@ async function fetchConfiguration() {
     await callBridgeEndpoint(
       'getBridgeConfiguration',
       {},
+      15000, bridgeLifetime.signal,
     );
 
   if (!Array.isArray(result.cameras)) {
@@ -1222,7 +1222,7 @@ async function fetchConfiguration() {
     result.localAiEnabled === true,
   );
   try {
-    const live = await callBridgeEndpoint('getBridgeIncidentLive', {});
+    const live = await callBridgeEndpoint('getBridgeIncidentLive', {}, 15000, bridgeLifetime.signal);
     incidentLive.sync(live.sessions);
   } catch (_) {
     // A temporarily unavailable API cannot interrupt camera monitoring.
@@ -1230,20 +1230,13 @@ async function fetchConfiguration() {
 }
 
 function queueConfigurationSync() {
-  configurationQueue =
-    configurationQueue
-      .then(
-        () => fetchConfiguration(),
-      )
-      .catch(
-        (error) => {
-          console.error(
-            '[BRIDGE API] konfiguracja: ' +
-            `${error.message}`,
-          );
-        },
-      );
-
+  if (shuttingDown) return Promise.resolve();
+  // Slow camera recovery must not pile up configuration polls behind it.
+  configurationQueue ??= fetchConfiguration()
+    .catch((error) => {
+      if (!shuttingDown) console.error(`[BRIDGE API] konfiguracja: ${error.message}`);
+    })
+    .finally(() => { configurationQueue = null; });
   return configurationQueue;
 }
 
@@ -1253,6 +1246,7 @@ async function shutdown(signal) {
   }
 
   shuttingDown = true;
+  bridgeLifetime.abort();
   incidentLive.close();
 
   if (configurationTimer) {
@@ -1372,10 +1366,12 @@ async function main() {
     console.error(`[BRIDGE AI CLIP] ${safeAiErrorMessage(error)}`);
   }
   await queueConfigurationSync();
+  if (shuttingDown) return;
 
   await queueStateReport(
     'online',
   );
+  if (shuttingDown) return;
 
   configurationTimer =
     setInterval(

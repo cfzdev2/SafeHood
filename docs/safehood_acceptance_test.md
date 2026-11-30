@@ -65,7 +65,10 @@ Wdrożone elementy:
   i brak połączenia odbiornika z kamerą.
 - Kreator zachowuje identyfikator ONVIF. Po zmianie IP Bridge szuka wyłącznie
   tego samego UUID, sprawdza odpowiedź ONVIF i zapisuje nowy adres z kontrolą
-  poprzedniego. Aplikacja przenosi lokalne dane połączenia na nowy adres.
+  poprzedniego. Z tej ścieżki korzysta odbiornik ruchu i sesja analizy AI,
+  również przy wyłączonym zwykłym ruchu. Bridge ponawia sesję AI podczas
+  odświeżenia konfiguracji, jeśli przez co najmniej 15 s nie otrzymała klatek.
+  Aplikacja przenosi lokalne dane połączenia na nowy adres.
   Starszy wpis bez stałego UUID nie uprawnia do zgadywania po nazwie „NVT”;
   taki przypadek pozostaje do potwierdzenia podczas testu G15.
 - Nowe zadanie Firebase importuje ostatni pełny zapis, robi kopie co minutę

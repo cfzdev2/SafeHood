@@ -105,6 +105,33 @@ function nextTurn() {
   });
 }
 
+test('a live FFmpeg process without input becomes stale, not a slow analysis of fresh input', async () => {
+  const harness = createSourceHarness();
+  let time = 100000;
+  const session = new CameraAiSession({
+    cameraId: 'camera-1',
+    input: 'rtsp://192.168.1.12/live',
+    sourceFactory: harness.sourceFactory,
+    now: () => time,
+    scheduler: {submit: async () => ({dropped: false, detections: []}), cancelCamera() {}},
+    onConfirmedTrack() {},
+  });
+  session.start();
+  time += 14999;
+  assert.equal(session.isInputStalled(), false);
+  time += 1;
+  assert.equal(session.isInputStalled(), true);
+
+  const source = harness.getSource();
+  source.lastInputFrameAtMillis = time; // Input is available before inference finishes.
+  time += 14000;
+  assert.equal(session.isInputStalled(), false);
+  time += 1000;
+  assert.equal(session.isInputStalled(), true);
+  await session.stop();
+  assert.equal(session.isInputStalled(), false);
+});
+
 test(
   'tworzy jedno zdarzenie po potwierdzeniu śladu',
   async () => {
