@@ -39,6 +39,7 @@ import io.flutter.plugins.videoplayer.CameraVideoBuffer;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -58,6 +59,7 @@ public final class BackgroundMotionService extends Service {
   private static final String START = "com.safehood.securityapp.MOTION_START";
   private static final String STOP = "com.safehood.securityapp.MOTION_STOP";
   private static final int NOTICE = 29106;
+  private static final long NATIVE_ALARM_RETRY_MS = 15_000;
   private static final long[] RETRY_MS = {2000, 4000, 8000, 15000, 30000};
 
   // Main-thread state only. Camera credentials stay in memory, outside intents and logs.
@@ -66,6 +68,7 @@ public final class BackgroundMotionService extends Service {
       String camera,
       List<URI> streams,
       Network network,
+      CameraWifiPin.Identity wifiIdentity,
       String emulatorHost,
       DvripAlarmReceiver.Credentials nativeCredentials) {}
 
@@ -84,6 +87,10 @@ public final class BackgroundMotionService extends Service {
     state.put("phase", active == null ? "off" : current == null ? "starting" : current.phase);
     if (active != null) state.put("cameraId", active.camera());
     return state;
+  }
+
+  static void refreshWifi() {
+    if (current != null && "wifiLost".equals(current.phase)) current.wifiChanged();
   }
 
   static void start(Context context, Request config) {
@@ -171,9 +178,12 @@ public final class BackgroundMotionService extends Service {
   private BackgroundClipDelivery pendingClip;
   private DvripAlarmReceiver nativeReceiver;
   private boolean nativeAttempted;
+  private long nextNativeRetryAt;
   private boolean nativeConfirmed;
   private boolean nativeSubscribed;
   private boolean visualReceiverFailed;
+  private BackgroundMotionWifi wifi;
+  private Network receiverNetwork;
   private boolean softwareDecoder;
   private int corruptRestarts;
 
@@ -238,6 +248,15 @@ public final class BackgroundMotionService extends Service {
     clipUpload = functions.getHttpsCallable("uploadPhoneMotionClip");
     clipUpload.setTimeout(30, TimeUnit.SECONDS);
 
+    try {
+      wifi = new BackgroundMotionWifi(this, main, request.network(), request.wifiIdentity(),
+          CameraLocalNetwork.ipv4(request.streams().get(0).getHost()), this::wifiChanged);
+      wifi.start();
+    } catch (UnknownHostException invalidCamera) {
+      finish();
+      return;
+    }
+
     for (URI uri : request.streams()) attempts.add(new Attempt(uri, true));
     for (URI uri : request.streams()) attempts.add(new Attempt(uri, false));
     settings =
@@ -299,33 +318,73 @@ public final class BackgroundMotionService extends Service {
     main.postDelayed(reconnect, delay);
   }
 
+  private void waitForWifi() {
+    closePlayback();
+    closeNative();
+    receiverNetwork = null;
+    if (!"wifiLost".equals(phase)) {
+      nextAttempt = 0;
+      backoff = 0;
+      cancelReconnect();
+    }
+    phase("wifiLost");
+    // A fallback for platforms that delay a link callback.
+    if (!previewOpen() && !reconnectScheduled) scheduleReconnect(30_000);
+  }
+
+  private void wifiChanged() {
+    if (stopping || !enabled || wifi == null) return;
+    var link = wifi.currentLink();
+    if (link == null) {
+      waitForWifi();
+      return;
+    }
+    boolean changedNetwork = receiverNetwork != null && !link.network().equals(receiverNetwork);
+    if ("wifiLost".equals(phase) || changedNetwork) {
+      closePlayback();
+      closeNative();
+      receiverNetwork = null;
+      cancelReconnect();
+      nextAttempt = 0;
+      backoff = 0;
+      sync();
+    }
+  }
+
   private void open() {
     if (stopping || !enabled || previewOpen() || frames != null || player != null) return;
     if (!ownsCamera()) {
       finish();
       return;
     }
-    var wifi =
-        CameraLocalNetwork.links(this).stream()
-            .filter(link -> link.network().equals(request.network()))
-            .findFirst()
-            .orElse(null);
-    if (wifi == null) {
-      // Do not try the saved credentials on another Wi-Fi with the same private subnet.
-      phase("wifiLost");
-      scheduleReconnect(30_000);
+    var link = wifi.currentLink();
+    if (link == null) {
+      waitForWifi();
       return;
     }
-    startNative();
-    URI uri = null;
+    Network network = link.network();
+    if (receiverNetwork != null && !network.equals(receiverNetwork)) {
+      closeNative();
+      nextAttempt = 0;
+      backoff = 0;
+    }
+    receiverNetwork = network;
+    startNative(network);
+    attempt = null;
     while (nextAttempt < attempts.size()) {
-      attempt = attempts.get(nextAttempt++);
-      if (attempt.tcp() || CameraLocalNetwork.isDefault(this, wifi)) {
-        uri = attempt.uri();
+      Attempt option = attempts.get(nextAttempt++);
+      if (option.tcp() || CameraLocalNetwork.isDefault(this, link)) {
+        try {
+          if (!link.contains(CameraLocalNetwork.ipv4(option.uri().getHost()))) continue;
+        } catch (UnknownHostException invalidCamera) {
+          continue;
+        }
+        // A new instance prevents callbacks from a closed receiver matching a new attempt.
+        attempt = new Attempt(option.uri(), option.tcp());
         break;
       }
     }
-    if (uri == null) {
+    if (attempt == null) {
       nextAttempt = 0;
       // A subscription alone does not prove that alarms will keep arriving.
       // If all recording attempts failed, allow visual monitoring another turn.
@@ -338,7 +397,7 @@ public final class BackgroundMotionService extends Service {
     Attempt selected = attempt;
     if (canRecordWithoutDisplay()) {
       try {
-        startPlayback(selected, null);
+        startPlayback(selected, null, network);
         main.postDelayed(watchdog, 1000);
       } catch (Exception unavailable) {
         retry();
@@ -351,7 +410,7 @@ public final class BackgroundMotionService extends Service {
           public void onSurface(Surface surface) {
             if (stopping || attempt != selected || frames == null) return;
             try {
-              startPlayback(selected, surface);
+              startPlayback(selected, surface, network);
             } catch (Exception error) {
               retryAfterVisualFailure();
             }
@@ -406,13 +465,16 @@ public final class BackgroundMotionService extends Service {
     retry();
   }
 
-  private void startNative() {
-    if (request.nativeCredentials() == null || nativeAttempted || nativeReceiver != null) return;
+  private void startNative(Network network) {
+    if (request.nativeCredentials() == null
+        || nativeAttempted
+        || nativeReceiver != null
+        || SystemClock.elapsedRealtime() < nextNativeRetryAt) return;
     nativeAttempted = true;
     var holder = new DvripAlarmReceiver[1];
     var receiver =
         new DvripAlarmReceiver(
-            request.network().getSocketFactory(),
+            network.getSocketFactory(),
             request.nativeCredentials(),
             new DvripAlarmReceiver.Listener() {
               @Override
@@ -449,11 +511,15 @@ public final class BackgroundMotionService extends Service {
               }
 
               @Override
-              public void onClosed() {
+              public void onClosed(boolean reconnectable) {
                 main.post(
                     () -> {
                       if (stopping || nativeReceiver != holder[0]) return;
                       nativeReceiver = null;
+                      if (reconnectable) {
+                        nativeAttempted = false;
+                        nextNativeRetryAt = SystemClock.elapsedRealtime() + NATIVE_ALARM_RETRY_MS;
+                      }
                       nativeSubscribed = false;
                       nativeConfirmed = false;
                       visualReceiverFailed = false;
@@ -473,14 +539,15 @@ public final class BackgroundMotionService extends Service {
     nativeSubscribed = false;
     visualReceiverFailed = false;
     nativeAttempted = false;
+    nextNativeRetryAt = 0;
     if (receiver != null) receiver.close();
   }
 
-  private void startPlayback(Attempt selected, Surface surface) throws Exception {
+  private void startPlayback(Attempt selected, Surface surface, Network network) throws Exception {
     URI uri = selected.uri();
     var sockets =
         new LocalCameraPlayerChannel.CameraSockets(
-            request.network().getSocketFactory(),
+            network.getSocketFactory(),
             CameraLocalNetwork.ipv4(uri.getHost()),
             uri.getPort() == -1 ? 554 : uri.getPort());
     videoBuffer = new CameraVideoBuffer();
@@ -554,6 +621,12 @@ public final class BackgroundMotionService extends Service {
 
   private void checkFrames() {
     if (stopping || (frames == null && player == null)) return;
+    var link = wifi.currentLink();
+    if (link == null || !link.network().equals(receiverNetwork)) {
+      wifiChanged();
+      return;
+    }
+    startNative(link.network());
     if (tryAnotherClipProfile()) return;
     long now = SystemClock.elapsedRealtime();
     // A decoder can keep returning thumbnails while its compressed input is no longer
@@ -593,6 +666,10 @@ public final class BackgroundMotionService extends Service {
     closePlayback();
     cancelReconnect();
     if (stopping || !enabled || previewOpen()) return;
+    if (wifi.currentLink() == null) {
+      waitForWifi();
+      return;
+    }
     phase("reconnecting");
     scheduleReconnect(RETRY_MS[Math.min(backoff, RETRY_MS.length - 1)]);
     if (backoff < RETRY_MS.length - 1) backoff++;
@@ -815,7 +892,7 @@ public final class BackgroundMotionService extends Service {
           case "watching" -> "Telefon obserwuje obraz z kamery.";
           case "preview" -> "Wykrywanie z otwartego podglądu.";
           case "reconnecting" -> "Wznawiam połączenie z kamerą.";
-          case "wifiLost" -> "Utracono Wi-Fi kamery. Włącz monitoring ponownie po powrocie.";
+          case "wifiLost" -> "Czekam na Wi-Fi kamery, żeby wznowić monitoring.";
           case "uploadFailed" -> "Nie udało się zapisać ruchu. Sprawdź połączenie z internetem.";
           default -> "Łączenie z kamerą…";
         };
@@ -842,6 +919,8 @@ public final class BackgroundMotionService extends Service {
   public void onDestroy() {
     stopping = true;
     main.removeCallbacksAndMessages(null);
+    if (wifi != null) wifi.close();
+    wifi = null;
     closePlayback();
     closeNative();
     if (pendingClip != null) pendingClip.cancel();

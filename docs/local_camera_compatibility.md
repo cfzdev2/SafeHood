@@ -25,6 +25,16 @@ profilu, trybu transportu i usługi Media2; nadal potrzebuje dostępu do
 kamery w LAN. Dla Bridge z kamerą wymagającą logowania potrzebna jest
 odrębna konfiguracja.
 
+## Powrót monitoringu po utracie Wi-Fi
+
+Gdy telefon monitoruje kamerę w tle, utrata Wi-Fi zamyka stare połączenia
+wideo i alarmów. Usługa czeka na powrót sieci. Jeśli Android udostępnia
+identyfikator tej samej sieci i punktu dostępowego, SafeHood automatycznie
+ponawia połączenie, również po zmianie wewnętrznego uchwytu Wi-Fi. Samo
+odzyskanie Wi-Fi nie oznacza jeszcze, że kamera znowu przesyła obraz lub
+alarmy. Gdy nie da się potwierdzić sieci, aplikacja nie próbuje używać
+danych logowania kamery na innej sieci o takiej samej podsieci.
+
 ## Przeniesienie kamery z kabla na Wi-Fi
 
 - Po wykryciu lub podaniu IP wybierz **Połącz kamerę z Wi-Fi**. Najpierw

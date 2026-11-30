@@ -3,7 +3,6 @@ package com.safehood.securityapp;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.net.Network;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -59,7 +58,10 @@ public final class BackgroundMotionChannel implements AutoCloseable {
                         main.post(() -> { if (!closed) result.success(value); });
                     });
                 }
-                case "status" -> result.success(BackgroundMotionService.status());
+                case "status" -> {
+                    BackgroundMotionService.refreshWifi();
+                    result.success(BackgroundMotionService.status());
+                }
                 case "start" -> {
                     if (Build.VERSION.SDK_INT < 24) {
                         result.error("unsupported", null, null);
@@ -108,13 +110,14 @@ public final class BackgroundMotionChannel implements AutoCloseable {
             }
         }
         List<URI> streams = new ArrayList<>();
-        Network network = null;
+        CameraLocalNetwork.Link primary = null;
         for (String candidate : candidates) {
             URI uri = LocalCameraChannel.localUri(candidate);
             var link = CameraLocalNetwork.forHost(context, CameraLocalNetwork.ipv4(uri.getHost()));
-            if (network == null) network = link.network();
-            if (network.equals(link.network()) && !streams.contains(uri)) streams.add(uri);
+            if (primary == null) primary = link;
+            if (primary.network().equals(link.network()) && !streams.contains(uri)) streams.add(uri);
         }
+        if (primary == null) throw new IllegalArgumentException();
         Map<String, Object> nativeLogin = call.argument("nativeLogin");
         DvripAlarmReceiver.Credentials nativeCredentials = null;
         if (nativeLogin != null) {
@@ -125,7 +128,8 @@ public final class BackgroundMotionChannel implements AutoCloseable {
             nativeCredentials = new DvripAlarmReceiver.Credentials(streams.get(0).getHost(), u, p);
         }
         return new BackgroundMotionService.Request(owner, camera, Collections.unmodifiableList(streams),
-                network, emulator, nativeCredentials);
+                primary.network(), BackgroundMotionWifi.initialIdentity(context, primary),
+                emulator, nativeCredentials);
     }
 
     private static boolean validKey(String input) {

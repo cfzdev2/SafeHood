@@ -3,6 +3,7 @@ package com.safehood.securityapp;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -14,7 +15,7 @@ final class DvripAlarmReceiver implements AutoCloseable {
     interface Listener {
         void onSubscribed();
         void onMotion(long occurredAt, byte[] jpeg);
-        void onClosed();
+        void onClosed(boolean reconnectable);
     }
     private final SocketFactory sockets;
     private final Credentials credentials;
@@ -35,6 +36,8 @@ final class DvripAlarmReceiver implements AutoCloseable {
     }
 
     private void run() {
+        boolean subscribed = false;
+        boolean reconnectable = false;
         try {
             Socket peer = sockets.createSocket();
             socket = peer;
@@ -44,6 +47,7 @@ final class DvripAlarmReceiver implements AutoCloseable {
                 client.login(credentials.username(), credentials.password());
                 client.configureMotion(true);
                 client.subscribe();
+                subscribed = true;
                 listener.onSubscribed();
                 long keepAliveAt = System.nanoTime();
                 long lastMotionAt = 0;
@@ -70,11 +74,17 @@ final class DvripAlarmReceiver implements AutoCloseable {
                     }
                 }
             }
+        } catch (DvripClient.Failure rejected) {
+            // Reconnect if an established camera session was interrupted. Do not retry
+            // rejected credentials or unsupported commands on an initial subscription.
+            reconnectable = subscribed && !"cameraAuth".equals(rejected.code);
+        } catch (IOException disconnected) {
+            reconnectable = true;
         } catch (Exception unavailable) {
-            // Credentials, addresses and camera-supplied error text never enter logs.
+            // Credentials, addresses and camera-supplied errors never enter logs.
         } finally {
             try { if (socket != null) socket.close(); } catch (Exception ignored) { }
-            if (!closed) listener.onClosed();
+            if (!closed) listener.onClosed(reconnectable);
         }
     }
 

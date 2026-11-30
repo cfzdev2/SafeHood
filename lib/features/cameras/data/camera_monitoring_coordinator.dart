@@ -219,6 +219,10 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
         status == AutomaticMonitoringStatus.independent) {
       return status.message;
     }
+    final phone = phoneStatus.value;
+    if (phone.cameraId == camera.id && phone.phase == 'wifiLost') {
+      return 'Telefon czeka na Wi-Fi kamery, żeby wznowić wykrywanie.';
+    }
     final reason = switch (camera.bridgeMonitoringReason) {
       'camera_auth_required' =>
         'Odbiornik potrzebuje poprawnego loginu i hasła kamery.',

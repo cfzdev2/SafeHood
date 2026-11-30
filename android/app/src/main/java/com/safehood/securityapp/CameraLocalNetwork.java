@@ -2,12 +2,14 @@ package com.safehood.securityapp;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 final class CameraLocalNetwork {
@@ -37,15 +39,20 @@ final class CameraLocalNetwork {
         final var links = new ArrayList<Link>();
         // This includes Wi-Fi without Internet validation (cell data can remain the default).
         for (Network network : manager.getAllNetworks()) {
-            final var caps = manager.getNetworkCapabilities(network);
-            final var info = manager.getLinkProperties(network);
-            if (info == null || caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
-            for (var address : info.getLinkAddresses()) {
-                if (address.getPrefixLength() >= 8 && address.getPrefixLength() <= 30
-                        && address.getAddress() instanceof Inet4Address ipv4 && privateIp(ipv4)) {
-                    links.add(new Link(network, ipv4, address.getPrefixLength()));
-                }
+            links.addAll(links(network, manager.getNetworkCapabilities(network),
+                    manager.getLinkProperties(network)));
+        }
+        return links;
+    }
+
+    static List<Link> links(Network network, NetworkCapabilities caps, LinkProperties info) {
+        if (info == null || caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return Collections.emptyList();
+        final var links = new ArrayList<Link>();
+        for (var address : info.getLinkAddresses()) {
+            if (address.getPrefixLength() >= 8 && address.getPrefixLength() <= 30
+                    && address.getAddress() instanceof Inet4Address ipv4 && privateIp(ipv4)) {
+                links.add(new Link(network, ipv4, address.getPrefixLength()));
             }
         }
         return links;

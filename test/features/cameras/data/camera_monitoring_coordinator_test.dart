@@ -145,6 +145,33 @@ void main() {
   });
 
   test(
+    'Wi-Fi loss never reports active monitoring or starts a duplicate service',
+    () async {
+      final h = Harness();
+      addTearDown(h.controller.dispose);
+      await h.controller.updateCameras([enabled]);
+      h.state.value = const CameraBackgroundMotionStatus(
+        cameraId: 'robot',
+        phase: 'wifiLost',
+      );
+      await h.controller.synchronize();
+      expect(
+        h.controller.statusFor(enabled),
+        AutomaticMonitoringStatus.unavailable,
+      );
+      expect(h.controller.messageFor(enabled), contains('czeka na Wi-Fi'));
+      expect(h.started, ['robot']);
+      expect(h.stopped, isEmpty);
+
+      h.state.value = const CameraBackgroundMotionStatus(
+        cameraId: 'robot',
+        phase: 'watching',
+      );
+      expect(h.controller.statusFor(enabled), AutomaticMonitoringStatus.phone);
+    },
+  );
+
+  test(
     'Stop from Android is respected until motion is enabled again',
     () async {
       final h = Harness();
