@@ -34,6 +34,37 @@ void main() {
   );
 
   test(
+    'ignores an exposure step at the edges but detects a large central subject',
+    () {
+      final detector = LiveMotionDetector();
+      final baseline = Uint8List(LiveMotionDetector.pixels)
+        ..fillRange(0, LiveMotionDetector.pixels, 100);
+      final nightMode = Uint8List.fromList(baseline);
+      final subject = Uint8List.fromList(baseline);
+      for (var y = 0; y < LiveMotionDetector.height; y++) {
+        for (var x = 0; x < LiveMotionDetector.width; x++) {
+          final i = y * LiveMotionDetector.width + x;
+          if (y % 5 < 2) nightMode[i] = 180;
+          if (y >= 6 && y < 30 && x >= 10 && x < 54) subject[i] = 200;
+        }
+      }
+      for (final frame in [
+        baseline,
+        nightMode,
+        nightMode,
+        baseline,
+        baseline,
+      ]) {
+        expect(detector.add(frame), isFalse);
+        expect(detector.hasPendingMotion, isFalse);
+      }
+      expect(detector.add(subject), isFalse);
+      expect(detector.hasPendingMotion, isTrue);
+      expect(detector.add(subject), isTrue);
+    },
+  );
+
+  test(
     'rebases a whole-frame discontinuity without raising a motion alarm',
     () {
       final detector = LiveMotionDetector();

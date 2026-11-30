@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const {spawnSync} = require('node:child_process');
 const {setImmediate} = require('node:timers/promises');
-const {BackgroundMotionSession} = require('../background_motion_session');
+const {BackgroundMotionSession, MotionDetector} = require('../background_motion_session');
 const {FfmpegFrameSource} = require('../ai/ffmpeg_frame_source');
 
 test('Bridge detects a motion episode without a phone and stops accepting frames', async () => {
@@ -47,6 +47,33 @@ test('Bridge detects a motion episode without a phone and stops accepting frames
   assert.equal(statuses.at(-1), 'offline');
   source.onFrame(changed);
   assert.equal(detections.length, 1);
+});
+
+test('Bridge ignores broad exposure and scene changes but detects a large central subject', () => {
+  const motion = new MotionDetector();
+  const baseline = Buffer.alloc(64 * 36, 100);
+  const nightMode = Buffer.from(baseline);
+  const subject = Buffer.from(baseline);
+  const firstScene = Buffer.from(baseline);
+  const otherScene = Buffer.from(baseline);
+  for (let y = 0; y < 36; y++) {
+    for (let x = 0; x < 64; x++) {
+      const i = y * 64 + x;
+      if (y % 5 < 2) nightMode[i] = 180;
+      if (y >= 6 && y < 30 && x >= 10 && x < 54) subject[i] = 200;
+      firstScene[i] = i % 5 < 3 ? 35 : 200;
+      otherScene[i] = 235 - firstScene[i];
+    }
+  }
+  for (const frame of [baseline, nightMode, nightMode, baseline, baseline]) {
+    assert.equal(motion.add(frame), false);
+  }
+  assert.equal(motion.add(subject), false);
+  assert.equal(motion.add(subject), true);
+  motion.reset();
+  for (const frame of [firstScene, otherScene, otherScene, firstScene, firstScene]) {
+    assert.equal(motion.add(frame), false);
+  }
 });
 
 const ffmpeg = process.env.SAFEHOOD_FFMPEG_PATH || 'ffmpeg';

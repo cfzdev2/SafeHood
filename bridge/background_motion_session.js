@@ -10,6 +10,9 @@ const count = width * height;
 // Same luminance comparison and episode rules as the phone preview.
 class MotionDetector {
   constructor() {
+    this.deltas = new Uint16Array(511);
+    this.regions = new Uint16Array(4);
+    this.edges = new Uint16Array(4);
     this.reset();
   }
 
@@ -36,12 +39,46 @@ class MotionDetector {
       this.baseline = frame;
       return false;
     }
-    let total = 0;
-    for (let i = 0; i < count; i++) total += frame[i] - this.baseline[i];
-    const exposure = Math.trunc(total / count);
+    this.deltas.fill(0);
+    let brightened = 0;
+    let darkened = 0;
+    for (let i = 0; i < count; i++) {
+      const delta = frame[i] - this.baseline[i];
+      this.deltas[delta + 255]++;
+      if (delta >= 24) brightened++;
+      if (delta <= -24) darkened++;
+    }
+    let bin = 0;
+    let seen = this.deltas[0];
+    while (seen < count / 2) seen += this.deltas[++bin];
+    let upper = bin;
+    if (seen === count / 2) {
+      do { upper++; } while (this.deltas[upper] === 0);
+    }
+    const exposure = Math.trunc((bin + upper - 510) / 2);
+    this.regions.fill(0);
+    this.edges.fill(0);
     let changed = 0;
     for (let i = 0; i < count; i++) {
-      if (Math.abs(frame[i] - this.baseline[i] - exposure) >= 24) changed++;
+      if (Math.abs(frame[i] - this.baseline[i] - exposure) < 24) continue;
+      changed++;
+      const x = i % width;
+      const region = (i >= count / 2 ? 2 : 0) + (x >= width / 2 ? 1 : 0);
+      this.regions[region]++;
+      if (x < 4 || x >= width - 4) this.edges[region]++;
+    }
+    const rawChanges = brightened + darkened;
+    const oneDirection = rawChanges > 0 &&
+      (brightened * 10 >= rawChanges * 9 || darkened * 10 >= rawChanges * 9);
+    const widespread = oneDirection &&
+      this.regions.every((region) => region * 100 >= (count / 4) * 35) &&
+      this.edges.every((edge) => edge >= height / 2);
+    const sceneCut = rawChanges * 100 >= count * 80 &&
+      brightened * 100 >= count * 15 && darkened * 100 >= count * 15;
+    if (changed * 100 >= count * 80 || sceneCut || widespread) {
+      this.reset();
+      this.baseline = frame;
+      return false;
     }
     const moving = changed * 100 >= count * 7;
     if (this.inMotion) {

@@ -7,6 +7,9 @@ class LiveMotionDetector {
   static const height = 36;
   static const pixels = width * height;
 
+  final _deltas = Uint16List(511);
+  final _regions = Uint16List(4);
+  final _edges = Uint16List(4);
   Uint8List? _previous;
   int _changesInARow = 0;
   int _quietFrames = 0;
@@ -40,16 +43,53 @@ class LiveMotionDetector {
       _previous = frame;
       return false;
     }
-    var totalDelta = 0;
+    _deltas.fillRange(0, _deltas.length, 0);
+    var brightened = 0;
+    var darkened = 0;
     for (var i = 0; i < pixels; i++) {
-      totalDelta += frame[i] - previous[i];
+      final delta = frame[i] - previous[i];
+      _deltas[delta + 255]++;
+      if (delta >= 24) brightened++;
+      if (delta <= -24) darkened++;
     }
-    final exposureShift = totalDelta ~/ pixels;
+    // A large local object should not set the exposure correction for the
+    // rest of the image. The median follows the unchanged background.
+    var bin = 0;
+    var seen = _deltas[0];
+    while (seen < pixels ~/ 2) {
+      seen += _deltas[++bin];
+    }
+    var upper = bin;
+    if (seen == pixels ~/ 2) {
+      while (_deltas[++upper] == 0) {}
+    }
+    final exposure = (bin + upper - 510) ~/ 2;
+    _regions.fillRange(0, _regions.length, 0);
+    _edges.fillRange(0, _edges.length, 0);
     var changed = 0;
     for (var i = 0; i < pixels; i++) {
-      if ((frame[i] - previous[i] - exposureShift).abs() >= 24) changed++;
+      if ((frame[i] - previous[i] - exposure).abs() < 24) continue;
+      changed++;
+      final x = i % width;
+      final region = (i >= pixels ~/ 2 ? 2 : 0) + (x >= width ~/ 2 ? 1 : 0);
+      _regions[region]++;
+      if (x < 4 || x >= width - 4) _edges[region]++;
     }
-    if (changed * 100 >= pixels * 80) {
+    // Exposure and night-mode changes can affect only the brighter or darker
+    // parts of a scene, but tend to act in one direction across all regions.
+    final rawChanges = brightened + darkened;
+    final oneDirection =
+        rawChanges > 0 &&
+        (brightened * 10 >= rawChanges * 9 || darkened * 10 >= rawChanges * 9);
+    final widespread =
+        oneDirection &&
+        _regions.every((region) => region * 100 >= (pixels ~/ 4) * 35) &&
+        _edges.every((edge) => edge >= height ~/ 2);
+    final sceneCut =
+        rawChanges * 100 >= pixels * 80 &&
+        brightened * 100 >= pixels * 15 &&
+        darkened * 100 >= pixels * 15;
+    if (changed * 100 >= pixels * 80 || sceneCut || widespread) {
       reset();
       _previous = frame;
       return false;

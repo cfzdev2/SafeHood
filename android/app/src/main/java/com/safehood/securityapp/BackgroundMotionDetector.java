@@ -1,11 +1,16 @@
 package com.safehood.securityapp;
 
+import java.util.Arrays;
+
 /** Same two-sample motion threshold as the SafeHood camera preview. */
 final class BackgroundMotionDetector {
   static final int WIDTH = 64;
   static final int HEIGHT = 36;
   static final int PIXELS = WIDTH * HEIGHT;
 
+  private final int[] deltas = new int[511];
+  private final int[] regions = new int[4];
+  private final int[] edges = new int[4];
   private byte[] reference;
   private int changedFrames;
   private int quietFrames;
@@ -38,16 +43,45 @@ final class BackgroundMotionDetector {
       reference = frame;
       return false;
     }
-    int delta = 0;
-    for (int i = 0; i < PIXELS; i++) delta += (frame[i] & 255) - (reference[i] & 255);
-    int exposure = delta / PIXELS;
+    Arrays.fill(deltas, 0);
+    int brightened = 0;
+    int darkened = 0;
+    for (int i = 0; i < PIXELS; i++) {
+      int delta = (frame[i] & 255) - (reference[i] & 255);
+      deltas[delta + 255]++;
+      if (delta >= 24) brightened++;
+      if (delta <= -24) darkened++;
+    }
+    // Use the median so a large local object does not bias exposure correction.
+    int bin = 0;
+    int seen = deltas[0];
+    while (seen < PIXELS / 2) seen += deltas[++bin];
+    int upper = bin;
+    if (seen == PIXELS / 2) {
+      do { upper++; } while (deltas[upper] == 0);
+    }
+    int exposure = (bin + upper - 510) / 2;
+    Arrays.fill(regions, 0);
+    Arrays.fill(edges, 0);
     int changed = 0;
     for (int i = 0; i < PIXELS; i++) {
-      if (Math.abs((frame[i] & 255) - (reference[i] & 255) - exposure) >= 24) changed++;
+      if (Math.abs((frame[i] & 255) - (reference[i] & 255) - exposure) < 24) continue;
+      changed++;
+      int x = i % WIDTH;
+      int region = (i >= PIXELS / 2 ? 2 : 0) + (x >= WIDTH / 2 ? 1 : 0);
+      regions[region]++;
+      if (x < 4 || x >= WIDTH - 4) edges[region]++;
     }
-    if (changed * 100 >= PIXELS * 80) {
-      // A whole-image discontinuity (decoder/scene reset) is not a
-      // localized motion track. Rebase before accepting another event.
+    int rawChanges = brightened + darkened;
+    boolean widespread = rawChanges > 0
+        && (brightened * 10 >= rawChanges * 9 || darkened * 10 >= rawChanges * 9);
+    for (int i = 0; i < regions.length; i++) {
+      widespread &= regions[i] * 100 >= (PIXELS / 4) * 35 && edges[i] >= HEIGHT / 2;
+    }
+    boolean sceneCut = rawChanges * 100 >= PIXELS * 80
+        && brightened * 100 >= PIXELS * 15 && darkened * 100 >= PIXELS * 15;
+    if (changed * 100 >= PIXELS * 80 || sceneCut || widespread) {
+      // Rebase after a scene reset or a widespread, one-direction lighting change.
       reset();
       reference = frame;
       return false;

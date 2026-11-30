@@ -27,6 +27,27 @@ public final class BackgroundMotionDetectorTest {
         assertTrue(detector.add(picture(120, true)));
     }
 
+    @Test public void rejectsBroadExposureStepButDetectsLargeCentralSubject() {
+        var detector = new BackgroundMotionDetector();
+        byte[] baseline = picture(100, false);
+        byte[] nightMode = baseline.clone();
+        byte[] subject = baseline.clone();
+        for (int y = 0; y < BackgroundMotionDetector.HEIGHT; y++) {
+            for (int x = 0; x < BackgroundMotionDetector.WIDTH; x++) {
+                int i = y * BackgroundMotionDetector.WIDTH + x;
+                if (y % 5 < 2) nightMode[i] = (byte) 180;
+                if (y >= 6 && y < 30 && x >= 10 && x < 54) subject[i] = (byte) 200;
+            }
+        }
+        for (byte[] frame : new byte[][] {baseline, nightMode, nightMode, baseline, baseline}) {
+            assertFalse(detector.add(frame));
+            assertFalse(detector.hasPendingMotion());
+        }
+        assertFalse(detector.add(subject));
+        assertTrue(detector.hasPendingMotion());
+        assertTrue(detector.add(subject));
+    }
+
     @Test public void wholeFrameDiscontinuityDoesNotProduceMotionOnTheReturnToVideo() {
         var detector = new BackgroundMotionDetector();
         byte[] first = new byte[BackgroundMotionDetector.PIXELS];
