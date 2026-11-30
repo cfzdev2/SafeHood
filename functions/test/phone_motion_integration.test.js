@@ -36,7 +36,7 @@ test("phone motion is opt-in and keeps the event private", {
   process.env.GCLOUD_PROJECT = projectId;
   process.env.STORAGE_EMULATOR_HOST = `http://${storageHost}`;
 
-  const {ingestCameraEvent} = require("../index");
+  const {ingestCameraEvent, uploadPhoneMotionClip} = require("../index");
   const db = getFirestore();
   t.after(() => deleteApp(getApp()));
   const pushes = [];
@@ -130,8 +130,13 @@ test("phone motion is opt-in and keeps the event private", {
 
   const opened = await send({
     ...eventData,
+    recordingStarted: true,
     snapshotUrl: "https://example.test/not-an-upload.jpg",
   });
+  const eventRef = db.doc(`cameraEvents/${opened.id}`);
+  const first = (await eventRef.get()).data();
+  assert.equal(first.clipPendingUntil.toMillis() - first.createdAt.toMillis(),
+      120000);
   const repeated = await send();
   assert.equal(opened.id, repeated.id);
   assert.equal(repeated.merged, true);
@@ -145,6 +150,18 @@ test("phone motion is opt-in and keeps the event private", {
   const event = (await getDoc(
       doc(owner.firestore(), "cameraEvents", opened.id))).data();
   assert.equal(event.source, "phone-motion");
+  assert.equal(event.clipPendingUntil.toMillis(),
+      first.clipPendingUntil.toMillis());
+  const movie = readFileSync(join(__dirname, "fixtures",
+      "camera_hd_h264.mp4.b64"), "utf8").replace(/\s/g, "");
+  await uploadPhoneMotionClip.run({auth: identity(ownerId), data: {
+    eventId: opened.id, cameraId, mp4Base64: movie,
+  }});
+  await send({...eventData, recordingStarted: true});
+  const ready = (await eventRef.get()).data();
+  assert.equal(ready.clipPendingUntil, null);
+  assert.equal(ready.clipPath,
+      `users/${ownerId}/cameraEvents/${opened.id}/clip.mp4`);
   assert.equal(event.snapshotUrl, null);
   assert.equal(event.snapshotPath,
       `users/${ownerId}/cameraEvents/${opened.id}/snapshot.jpg`);
@@ -159,6 +176,11 @@ test("phone motion is opt-in and keeps the event private", {
     ...eventData, cameraId: "muted", phoneSnapshot: null,
   });
   assert.equal(muted.type, "motion");
+  assert.equal((await db.doc(`cameraEvents/${muted.id}`).get())
+      .data().clipPendingUntil, undefined);
+  await send({...eventData, cameraId: "muted", recordingStarted: true});
+  assert.ok((await db.doc(`cameraEvents/${muted.id}`).get())
+      .data().clipPendingUntil.toMillis() > Date.now());
   await send({
     ...eventData, source: "onvif", type: "sound", phoneSnapshot: null,
   });

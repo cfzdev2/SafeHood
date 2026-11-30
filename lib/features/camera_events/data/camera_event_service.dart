@@ -228,6 +228,7 @@ class CameraEventService {
     String? clipUrl,
     DateTime? occurredAt,
     Uint8List? phoneSnapshot,
+    bool recordingStarted = false,
   }) async {
     _requireUid();
 
@@ -249,6 +250,7 @@ class CameraEventService {
       'cameraId': normalizedCameraId,
       'type': normalizedType,
       'source': source.trim().isEmpty ? 'unknown' : source.trim(),
+      if (recordingStarted) 'recordingStarted': true,
       if (phoneSnapshot != null) 'phoneSnapshot': base64Encode(phoneSnapshot),
       'confidence': ?confidence,
       if (snapshotUrl != null && snapshotUrl.trim().isNotEmpty)

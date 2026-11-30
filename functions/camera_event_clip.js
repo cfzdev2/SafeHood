@@ -240,7 +240,7 @@ async function savePhoneMotionClip({db, getBucket, FieldValue, Timestamp,
       const {event} = verify(currentCamera, currentEvent);
       if (!event.clipPath) {
         transaction.update(eventRef, {
-          clipPath, clipDurationMillis: duration,
+          clipPath, clipPendingUntil: null, clipDurationMillis: duration,
           clipPrebufferMillis: prebuffer,
           clipStartedAt: Timestamp.fromMillis(started),
           clipEndedAt: Timestamp.fromMillis(started + duration),
@@ -399,7 +399,7 @@ function createClipUploadHandler({db, authenticate, getBucket,
         checkEvent(currentEvent);
         if (currentEvent.data().clipPath !== clipPath) {
           transaction.update(eventRef, {
-            clipPath, clipDurationMillis: duration,
+            clipPath, clipPendingUntil: null, clipDurationMillis: duration,
             clipPrebufferMillis: prebuffer,
             clipStartedAt: Timestamp.fromMillis(occurredAt - prebuffer),
             clipEndedAt: Timestamp.fromMillis(

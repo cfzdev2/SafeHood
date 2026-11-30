@@ -52,6 +52,7 @@ class CameraEvent {
   final String? snapshotPath;
   final String? clipUrl;
   final String? clipPath;
+  final DateTime? clipPendingUntil;
   final int? clipDurationMillis;
   final int? clipPrebufferMillis;
 
@@ -80,6 +81,7 @@ class CameraEvent {
     this.snapshotPath,
     this.clipUrl,
     this.clipPath,
+    this.clipPendingUntil,
     this.clipDurationMillis,
     this.clipPrebufferMillis,
     this.incidentId,
@@ -130,6 +132,8 @@ class CameraEvent {
       'snapshotPath': snapshotPath,
       'clipUrl': clipUrl,
       'clipPath': clipPath,
+      if (clipPendingUntil != null)
+        'clipPendingUntil': Timestamp.fromDate(clipPendingUntil!),
       'clipDurationMillis': clipDurationMillis,
       'clipPrebufferMillis': clipPrebufferMillis,
       'incidentId': incidentId,
@@ -160,6 +164,7 @@ class CameraEvent {
       snapshotPath: map['snapshotPath'] as String?,
       clipUrl: map['clipUrl'] as String?,
       clipPath: map['clipPath'] as String?,
+      clipPendingUntil: _readDateTime(map['clipPendingUntil']),
       clipDurationMillis: (map['clipDurationMillis'] as num?)?.toInt(),
       clipPrebufferMillis: (map['clipPrebufferMillis'] as num?)?.toInt(),
       incidentId: map['incidentId'] as String?,
@@ -206,6 +211,7 @@ class CameraEvent {
       snapshotPath: snapshotPath ?? this.snapshotPath,
       clipUrl: clipUrl ?? this.clipUrl,
       clipPath: clipPath ?? this.clipPath,
+      clipPendingUntil: clipPendingUntil,
       clipDurationMillis: clipDurationMillis ?? this.clipDurationMillis,
       clipPrebufferMillis: clipPrebufferMillis ?? this.clipPrebufferMillis,
       incidentId: incidentId ?? this.incidentId,

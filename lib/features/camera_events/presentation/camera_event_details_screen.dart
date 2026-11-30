@@ -6,6 +6,8 @@ import '../../cameras/data/camera_service.dart';
 import 'camera_event_live_screen.dart';
 import 'widgets/camera_event_snapshot.dart';
 import 'widgets/camera_event_clip.dart';
+import 'widgets/clip_preparation_notice.dart';
+import 'camera_event_report_dialog.dart';
 import 'widgets/camera_event_ai_summary.dart';
 
 import 'dart:async';
@@ -25,6 +27,19 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
 
   final CameraService _cameraService = CameraService();
 
+  late Stream<CameraEvent?> _eventStream = _eventService.watchEvent(
+    widget.eventId,
+  );
+
+  @override
+  void didUpdateWidget(CameraEventDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.eventId != oldWidget.eventId) {
+      _eventStream = _eventService.watchEvent(widget.eventId);
+      _markViewedRequested = false;
+    }
+  }
+
   bool _markViewedRequested = false;
   bool _processingAction = false;
 
@@ -32,15 +47,6 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
 
   Timer? _reactionExpiryTimer;
   DateTime? _scheduledReactionExpiry;
-
-  static const List<String> _incidentTypes = [
-    'Podejrzana osoba',
-    'Próba włamania',
-    'Kradzież',
-    'Podejrzany pojazd',
-    'Nietypowa aktywność',
-    'Inne',
-  ];
 
   String _eventTitle(CameraEventType type) {
     switch (type) {
@@ -250,12 +256,16 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
       return;
     }
 
-    final result = await showDialog<_IncidentFormResult>(
+    final changes = _eventService.watchEvent(event.id);
+    final result = await showDialog<CameraEventReportResult>(
       context: context,
       barrierDismissible: false,
       builder: (_) {
-        return _ReportIncidentDialog(
-          canAttachClip: event.privateClipPath != null,
+        return StreamBuilder<CameraEvent?>(
+          stream: changes,
+          initialData: event,
+          builder: (_, snapshot) =>
+              CameraEventReportDialog(event: snapshot.data),
         );
       },
     );
@@ -485,7 +495,7 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Wykrycie kamery')),
       body: StreamBuilder<CameraEvent?>(
-        stream: _eventService.watchEvent(widget.eventId),
+        stream: _eventStream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting &&
               !snapshot.hasData) {
@@ -609,6 +619,9 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
                 const SizedBox(height: 16),
 
                 CameraEventClip(event: event),
+              ] else if (event.clipPendingUntil case final until?) ...[
+                const SizedBox(height: 16),
+                ClipPreparationNotice(until: until),
               ],
 
               const SizedBox(height: 16),
@@ -644,147 +657,6 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
           );
         },
       ),
-    );
-  }
-}
-
-class _IncidentFormResult {
-  final String title;
-  final String description;
-
-  final bool attachClip;
-  const _IncidentFormResult({
-    required this.title,
-    required this.description,
-    required this.attachClip,
-  });
-}
-
-class _ReportIncidentDialog extends StatefulWidget {
-  final bool canAttachClip;
-  const _ReportIncidentDialog({required this.canAttachClip});
-
-  @override
-  State<_ReportIncidentDialog> createState() => _ReportIncidentDialogState();
-}
-
-class _ReportIncidentDialogState extends State<_ReportIncidentDialog> {
-  String _selectedType = _CameraEventDetailsScreenState._incidentTypes.first;
-
-  final TextEditingController _descriptionController = TextEditingController();
-
-  bool _closing = false;
-  bool _attachClip = false;
-
-  @override
-  void dispose() {
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  void _cancel() {
-    if (_closing) {
-      return;
-    }
-
-    setState(() {
-      _closing = true;
-    });
-
-    Navigator.of(context).pop();
-  }
-
-  void _submit() {
-    if (_closing) {
-      return;
-    }
-
-    setState(() {
-      _closing = true;
-    });
-
-    Navigator.of(context).pop(
-      _IncidentFormResult(
-        title: _selectedType,
-        description: _descriptionController.text.trim(),
-        attachClip: _attachClip,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Zgłoś problem'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: _selectedType,
-              decoration: const InputDecoration(
-                labelText: 'Rodzaj zdarzenia',
-                border: OutlineInputBorder(),
-              ),
-              items: _CameraEventDetailsScreenState._incidentTypes.map((type) {
-                return DropdownMenuItem<String>(value: type, child: Text(type));
-              }).toList(),
-              onChanged: _closing
-                  ? null
-                  : (value) {
-                      if (value == null) {
-                        return;
-                      }
-
-                      setState(() {
-                        _selectedType = value;
-                      });
-                    },
-            ),
-
-            const SizedBox(height: 16),
-
-            TextField(
-              controller: _descriptionController,
-              enabled: !_closing,
-              maxLength: 500,
-              minLines: 3,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Opis (opcjonalnie)',
-                hintText:
-                    'Napisz krótko, '
-                    'co się dzieje...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            if (widget.canAttachClip)
-              CheckboxListTile(
-                value: _attachClip,
-                onChanged: _closing
-                    ? null
-                    : (v) => setState(() {
-                        _attachClip = v == true;
-                      }),
-                title: const Text('Dołącz nagranie'),
-                subtitle: const Text(
-                  'Uczestnicy obejrzą tylko ten film, dopóki zgłoszenie jest aktywne.',
-                ),
-                contentPadding: EdgeInsets.zero,
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _closing ? null : _cancel,
-          child: const Text('Anuluj'),
-        ),
-        FilledButton(
-          onPressed: _closing ? null : _submit,
-          child: const Text('Zgłoś'),
-        ),
-      ],
     );
   }
 }

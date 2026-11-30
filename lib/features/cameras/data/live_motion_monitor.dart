@@ -90,6 +90,7 @@ class LiveMotionMonitor extends ValueNotifier<LiveMotionStatus> {
           source: 'phone-motion',
           occurredAt: time,
           phoneSnapshot: jpeg,
+          recordingStarted: recordClips,
         );
         return event.eventId;
       },

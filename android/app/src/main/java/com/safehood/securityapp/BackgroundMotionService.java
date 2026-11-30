@@ -630,6 +630,7 @@ public final class BackgroundMotionService extends Service {
     data.put("cameraId", request.camera());
     data.put("type", "motion");
     data.put("source", "phone-motion");
+    if (evidence != null) data.put("recordingStarted", true);
     data.put("occurredAt", format.format(new Date(occurredAt)));
     if (jpeg != null) data.put("phoneSnapshot", Base64.encodeToString(jpeg, Base64.NO_WRAP));
     ingest

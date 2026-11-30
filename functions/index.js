@@ -64,6 +64,7 @@ const {createClipUploadHandler, savePhoneMotionClip} =
   require("./camera_event_clip");
 const {prepareGrant, checkSource, createIncidentClipHandler} =
   require("./incident_clip");
+const phoneClipWaitMillis = 2 * 60 * 1000;
 const {createIncidentLiveHandler} = require("./incident_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
 const {createXmCameraApi} = require("./xm_camera");
@@ -2964,6 +2965,12 @@ async function ingestCameraEventInternal(
 
               if (phoneMotion) {
                 updatedEventData.lastPhoneMotionAt = nowTimestamp;
+                // A photo-only signal must not cancel an earlier recording.
+                if (input.recordingStarted && !activeEvent.clipPath &&
+                    !updatedEventData.clipUrl) {
+                  updatedEventData.clipPendingUntil =
+                    Timestamp.fromMillis(nowMillis + phoneClipWaitMillis);
+                }
               }
 
               if (notificationRequired) {
@@ -3072,6 +3079,10 @@ async function ingestCameraEventInternal(
               aiMetadata: eventAiMetadata,
             }),
             ...(phoneMotion ? {lastPhoneMotionAt: nowTimestamp} : {}),
+            ...(phoneMotion && input.recordingStarted ? {
+              clipPendingUntil: Timestamp.fromMillis(
+                  nowMillis + phoneClipWaitMillis),
+            } : {}),
             incidentId: null,
             createdAt:
               nowTimestamp,
@@ -5312,6 +5323,7 @@ exports.ingestCameraEvent = onCall(
             source: data.source,
             fromCameraApp: true,
             phoneMotion,
+            recordingStarted: phoneMotion && data.recordingStarted === true,
             phoneSnapshot,
             confidence: data.confidence,
             snapshotUrl:
