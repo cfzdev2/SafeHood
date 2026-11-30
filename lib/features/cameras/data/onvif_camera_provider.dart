@@ -6,6 +6,7 @@ import '../domain/camera.dart';
 import '../domain/camera_provider.dart';
 import 'local_camera_connection.dart';
 import 'onvif_media_resolver.dart';
+import 'onvif_event_parser.dart';
 import 'onvif_soap_client.dart';
 
 class OnvifCameraProvider
@@ -487,65 +488,14 @@ class OnvifCameraProvider
 
       _eventReconnectAttempt = 0;
 
-      final type = _parseOnvifEventType(response);
-
-      if (type == null || type == 'unknown') {
-        return;
-      }
-
-      final occurredAt = _parseOnvifOccurredAt(response);
-
-      final detection = CameraDetection(
-        type: type,
-        occurredAt: occurredAt ?? DateTime.now().toUtc(),
-        source: 'onvif',
-      );
-
-      debugPrint('ONVIF EVENT: ${detection.type}');
-
-      if (!_detectionController.isClosed) {
+      for (final detection in parseOnvifEvents(response)) {
+        if (_detectionController.isClosed) break;
+        debugPrint('ONVIF EVENT: ${detection.type}');
         _detectionController.add(detection);
       }
     } finally {
       _pullingEvents = false;
     }
-  }
-
-  String? _parseOnvifEventType(String response) {
-    final lower = response.toLowerCase();
-
-    if (!lower.contains('notificationmessage')) {
-      return null;
-    }
-
-    if (lower.contains('person') || lower.contains('human')) {
-      return 'person';
-    }
-
-    if (lower.contains('vehicle') || lower.contains('car')) {
-      return 'vehicle';
-    }
-
-    if (lower.contains('motion')) {
-      return 'motion';
-    }
-
-    return 'unknown';
-  }
-
-  DateTime? _parseOnvifOccurredAt(String response) {
-    final match = RegExp(
-      r'''UtcTime=["']([^"']+)["']''',
-      caseSensitive: false,
-    ).firstMatch(response);
-
-    final value = match?.group(1)?.trim();
-
-    if (value == null || value.isEmpty) {
-      return null;
-    }
-
-    return DateTime.tryParse(value)?.toUtc();
   }
 
   Future<String?> _sendSoapRequest(

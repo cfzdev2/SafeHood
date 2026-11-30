@@ -1,0 +1,46 @@
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+  xmlns:n="http://docs.oasis-open.org/wsn/b-2"
+  xmlns:t="http://www.onvif.org/ver10/schema"
+  xmlns:e="http://www.onvif.org/ver10/events/wsdl">
+  <s:Body>
+    <e:PullMessagesResponse>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/People/Person</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:00Z"><t:Data>
+          <t:SimpleItem Name="State" Value="false"/>
+        </t:Data></t:Message></n:Message>
+      </n:NotificationMessage>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/CellMotionDetector/Motion</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:01Z">
+          <t:Source><t:SimpleItem Name="Rule" Value="CarParking"/></t:Source>
+          <t:Data><t:SimpleItem Name="IsMotion" Value="true"/></t:Data>
+        </t:Message></n:Message>
+      </n:NotificationMessage>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/Person</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:02Z" PropertyOperation="Initialized">
+          <t:Data><t:SimpleItem Name="Active" Value="true"/></t:Data>
+        </t:Message></n:Message>
+      </n:NotificationMessage>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/ObjectDetection</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:03Z" PropertyOperation="Changed">
+          <t:Data><t:SimpleItem Value="Human" Name="Class"/></t:Data>
+        </t:Message></n:Message>
+      </n:NotificationMessage>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/VehicleDetection</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:04Z" PropertyOperation="Changed">
+          <t:Data><t:SimpleItem Name="Active" Value="1"/></t:Data>
+        </t:Message></n:Message>
+      </n:NotificationMessage>
+      <n:NotificationMessage>
+        <n:Topic>tns:RuleEngine/VehicleFeature/CameraStatus</n:Topic>
+        <n:Message><t:Message UtcTime="2026-11-30T10:00:05Z" PropertyOperation="Changed">
+          <t:Data><t:SimpleItem Name="State" Value="true"/></t:Data>
+        </t:Message></n:Message>
+      </n:NotificationMessage>
+    </e:PullMessagesResponse>
+  </s:Body>
+</s:Envelope>

@@ -1,5 +1,7 @@
 'use strict';
 
+const {parseOnvifEvents} = require('./onvif_event_parser');
+
 const RECONNECT_DELAYS_MS = [
   2000,
   4000,
@@ -117,87 +119,6 @@ function extractPullPointUrl(xml) {
   return decodeXmlText(
     match[1],
   );
-}
-
-function parseOccurredAt(xml) {
-  const match = xml.match(
-    /\bUtcTime\s*=\s*["']([^"']+)["']/i,
-  );
-
-  const value =
-    match?.[1]?.trim();
-
-  if (!value) {
-    return new Date().toISOString();
-  }
-
-  const date =
-    new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return new Date().toISOString();
-  }
-
-  return date.toISOString();
-}
-
-function confidenceFor(type) {
-  switch (type) {
-    case 'person':
-      return 0.94;
-
-    case 'vehicle':
-      return 0.88;
-
-    case 'motion':
-      return 0.62;
-
-    default:
-      return null;
-  }
-}
-
-function parseDetection(xml) {
-  const lower =
-    xml.toLowerCase();
-
-  if (!lower.includes(
-    'notificationmessage',
-  )) {
-    return null;
-  }
-
-  let type = null;
-
-  if (
-    lower.includes('person') ||
-    lower.includes('human')
-  ) {
-    type = 'person';
-  } else if (
-    lower.includes('vehicle') ||
-    lower.includes('car')
-  ) {
-    type = 'vehicle';
-  } else if (
-    lower.includes('motion')
-  ) {
-    type = 'motion';
-  }
-
-  if (!type) {
-    return null;
-  }
-
-  return {
-    type,
-    occurredAt:
-      parseOccurredAt(xml),
-    source:
-      'onvif',
-    confidence:
-      confidenceFor(type),
-  };
 }
 
 function normalizePorts(value) {
@@ -574,30 +495,18 @@ class OnvifCameraSession {
         return;
       }
 
-      const detection =
-        parseDetection(
-          responseXml,
+      for (const detection of parseOnvifEvents(responseXml)) {
+        if (!this.running) return;
+        console.log(
+          `[BRIDGE ONVIF][${this.camera.id}] event ${detection.type}`,
         );
-
-      if (!detection) {
-        continue;
-      }
-
-      console.log(
-        `[BRIDGE ONVIF][${this.camera.id}] ` +
-        `event ${detection.type}`,
-      );
-
-      try {
-        await this.onDetection(
-          this.camera,
-          detection,
-        );
-      } catch (error) {
-        console.error(
-          `[BRIDGE INGEST][${this.camera.id}] ` +
-          `${error.message}`,
-        );
+        try {
+          await this.onDetection(this.camera, detection);
+        } catch (error) {
+          console.error(
+            `[BRIDGE INGEST][${this.camera.id}] ${error.message}`,
+          );
+        }
       }
     }
   }
