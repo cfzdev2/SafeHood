@@ -78,13 +78,13 @@ void main() {
   );
 
   test(
-    'Bridge assignment alone cannot claim monitoring or stop the phone',
+    'an online Bridge does not auto-assign a phone-monitored camera',
     () async {
       final h = Harness();
       addTearDown(h.controller.dispose);
       await h.controller.updateBridges([h.bridge]);
       await h.controller.updateCameras([enabled]);
-      expect(h.assigned, ['robot']);
+      expect(h.assigned, isEmpty);
       final assigned = enabled.copyWith(
         bridgeId: 'bridge',
         bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.connecting,

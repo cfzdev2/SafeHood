@@ -318,6 +318,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
         if (camera.connectionType != CameraConnectionType.onvif ||
             hasIndependentCameraMonitoring(camera, _bridges, now) ||
             !camera.liveMotionEnabled ||
+            (supportsPhone(camera) && !camera.aiEnabled) ||
             (camera.bridgeId != null &&
                 camera.monitoringMode == CameraMonitoringMode.bridge &&
                 _bridges.any(

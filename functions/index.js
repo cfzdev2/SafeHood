@@ -4301,10 +4301,13 @@ exports.getBridgeConfiguration = onRequest(
                 aiVehicleEnabled
               );
 
+          // A camera with phone motion enabled stays on the phone unless
+          // Bridge AI was explicitly enabled. This also covers old assignments.
           if (
             camera.deletionPending === true ||
             camera.connectionType !==
               "onvif" ||
+            (camera.liveMotionEnabled === true && !effectiveAiEnabled) ||
             (
               !motionDetectionEnabled &&
               !effectiveAiEnabled
