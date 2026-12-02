@@ -1225,6 +1225,11 @@ async function fetchConfiguration() {
     result.cameras,
     result.localAiEnabled === true,
   );
+  if (result.pendingPreviewIds?.length) {
+    // All removed motion, recording and AI sessions have now stopped.
+    await callBridgeEndpoint('getBridgeConfiguration',
+      {releasedPreviewIds: result.pendingPreviewIds}, 15000, bridgeLifetime.signal);
+  }
   try {
     const live = await callBridgeEndpoint('getBridgeIncidentLive', {}, 15000, bridgeLifetime.signal);
     incidentLive.sync(live.sessions);

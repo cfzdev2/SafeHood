@@ -125,6 +125,19 @@ service cloud.firestore {
   allow delete:
     if false;
 
+      match /previewHolds/{sessionId} {
+        allow get, delete: if isUserOwner();
+        allow create: if isUserOwner()
+          && request.resource.data.keys().hasOnly(['cameraId', 'refreshedAt'])
+          && request.resource.data.cameraId is string
+          && request.resource.data.cameraId.matches('[^/]{1,256}')
+          && request.resource.data.refreshedAt == request.time;
+        allow update: if isUserOwner()
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['refreshedAt'])
+          && request.resource.data.refreshedAt == request.time;
+      }
+
       match /cameras/{cameraId} {
   function isCameraOwner() {
     return isVerifiedUser()

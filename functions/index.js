@@ -4201,6 +4201,7 @@ exports.claimBridgePairing = onRequest(
  * Zwraca konfigurację kamer przypisanych
  * do uwierzytelnionego Bridge’a.
  */
+const {reconcileHolds} = require("./bridge_preview_holds");
 exports.getBridgeConfiguration = onRequest(
     {
       region: "europe-central2",
@@ -4239,11 +4240,14 @@ exports.getBridgeConfiguration = onRequest(
         const [
           userSnapshot,
           snapshot,
+          holds,
         ] = await Promise.all([
           userRef.get(),
           userRef
               .collection("cameras")
               .get(),
+          userRef.collection("previewHolds").where("refreshedAt", ">",
+              Timestamp.fromMillis(Date.now() - 45000)).get(),
         ]);
 
         const userData =
@@ -4259,6 +4263,10 @@ exports.getBridgeConfiguration = onRequest(
             "high",
           ]);
 
+        const {held, pending} = await reconcileHolds({
+          bridgeId: bridgeIdentity.bridgeId, cameras: snapshot.docs,
+          holds: holds.docs, releasedIds: request.body?.releasedPreviewIds,
+        });
         const cameras = [];
 
         for (
@@ -4304,6 +4312,7 @@ exports.getBridgeConfiguration = onRequest(
           // A camera with phone motion enabled stays on the phone unless
           // Bridge AI was explicitly enabled. This also covers old assignments.
           if (
+            held.has(document.id) ||
             camera.deletionPending === true ||
             camera.connectionType !==
               "onvif" ||
@@ -4416,6 +4425,7 @@ exports.getBridgeConfiguration = onRequest(
           bridgeId:
               bridgeIdentity.bridgeId,
           localAiEnabled,
+          pendingPreviewIds: pending.slice(0, 100),
           cameraCount:
               cameras.length,
           cameras,
