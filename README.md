@@ -38,3 +38,18 @@ Jeśli poprzednie zadania jeszcze działają, zatrzymaj je przed uruchomieniem
 nowego zestawu. W terminalu Firebase użyj `Ctrl+C` i zaczekaj na eksport,
 jeśli zadanie używa `--export-on-exit`. Potem wybierz **Tasks: Run Task →
 SafeHood - Start Dev Stack**.
+
+
+### SafeHood na Androidzie przez USB
+
+Gdy lokalne Firebase już działa, uruchom **SafeHood - Flutter Android** albo
+w terminalu repozytorium wpisz:
+
+```bash
+node tools/start_dev_android.cjs
+```
+
+Skrypt sprawdza porty Firebase na komputerze i ustawia przekierowania ADB
+przed każdym startem Fluttera. Wi-Fi komputera i telefonu nie służy do
+połączenia aplikacji z emulatorami w tym trybie. Gdy ADB widzi kilka urządzeń,
+cel można podać jako argument skryptu.

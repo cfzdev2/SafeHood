@@ -6,6 +6,7 @@ const path = require('node:path');
 const tasksPath = path.join(__dirname, '..', '.vscode', 'tasks.json');
 const firebaseLabel = 'SafeHood - Firebase';
 const bridgeLabel = 'SafeHood - Bridge';
+const androidLabel = 'SafeHood - Flutter Android';
 const stackLabel = 'SafeHood - Start Dev Stack';
 
 function readTasks(source) {
@@ -72,7 +73,15 @@ function main() {
     problemMatcher: [],
     runOptions: {runOn: 'folderOpen', instanceLimit: 1},
   };
-  for (const replacement of [firebase, bridge, stack]) {
+  const android = {
+    label: androidLabel,
+    type: 'shell', command: 'node tools/start_dev_android.cjs',
+    options: {cwd: '${workspaceFolder}', ...(shell ? {shell} : {})},
+    problemMatcher: [],
+    presentation: {reveal: 'always', panel: 'dedicated'},
+    runOptions: {instanceLimit: 1},
+  };
+  for (const replacement of [firebase, bridge, stack, android]) {
     const index = config.tasks.findIndex((task) => task?.label === replacement.label);
     if (index === -1) config.tasks.push(replacement);
     else config.tasks[index] = replacement;

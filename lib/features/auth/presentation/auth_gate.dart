@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -9,16 +11,21 @@ import '../data/auth_service.dart';
 import 'login_screen.dart';
 import 'email_verification_screen.dart';
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final authService = AuthService();
-    final profileService = UserProfileService();
+  State<AuthGate> createState() => _AuthGateState();
+}
 
+class _AuthGateState extends State<AuthGate> {
+  final _authService = AuthService();
+  late final _userChanges = _authService.userChanges;
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: authService.userChanges,
+      stream: _userChanges,
       builder: (context, authSnapshot) {
         if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -27,42 +34,103 @@ class AuthGate extends StatelessWidget {
         }
 
         final firebaseUser = authSnapshot.data;
-
-        if (firebaseUser == null) {
-          return const LoginScreen();
-        }
+        if (firebaseUser == null) return const LoginScreen();
         if (!firebaseUser.emailVerified) {
           return EmailVerificationScreen(email: firebaseUser.email ?? '');
         }
 
-        return StreamBuilder<AppUser?>(
-          stream: profileService.watchProfile(firebaseUser.uid),
-          builder: (context, profileSnapshot) {
-            Future<void> signOut() =>
-                authService.logout(cleanupTimeout: const Duration(seconds: 3));
-
-            if (profileSnapshot.connectionState == ConnectionState.waiting) {
-              return ProfileConnectionScreen(onSignOut: signOut);
-            }
-
-            if (profileSnapshot.hasError) {
-              return ProfileConnectionScreen(
-                loadFailed: true,
-                onSignOut: signOut,
-              );
-            }
-
-            final profile = profileSnapshot.data;
-
-            if (profile == null) {
-              return const AccountSetupScreen(isOnboarding: true);
-            }
-
-            return AppShell(currentUser: profile);
-          },
+        return _ProfileGate(
+          key: ValueKey(firebaseUser.uid),
+          uid: firebaseUser.uid,
+          onSignOut: () =>
+              _authService.logout(cleanupTimeout: const Duration(seconds: 3)),
         );
       },
     );
+  }
+}
+
+class _ProfileGate extends StatefulWidget {
+  const _ProfileGate({
+    super.key,
+    required this.uid,
+    required this.onSignOut,
+  });
+
+  final String uid;
+  final Future<void> Function() onSignOut;
+
+  @override
+  State<_ProfileGate> createState() => _ProfileGateState();
+}
+
+class _ProfileGateState extends State<_ProfileGate> {
+  final _service = UserProfileService();
+  StreamSubscription<AppUser?>? _subscription;
+  Timer? _deadline;
+  AppUser? _profile;
+  bool _receivedProfile = false;
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  void _listen() {
+    _deadline?.cancel();
+    unawaited(_subscription?.cancel());
+    _deadline = Timer(const Duration(seconds: 12), _showLoadFailure);
+    _subscription = _service.watchProfile(widget.uid).listen((profile) {
+      _deadline?.cancel();
+      if (!mounted) return;
+      setState(() {
+        _receivedProfile = true;
+        _loadFailed = false;
+        _profile = profile;
+      });
+    }, onError: (Object _) {
+      _deadline?.cancel();
+      _showLoadFailure();
+    }, onDone: () {
+      _deadline?.cancel();
+      _showLoadFailure();
+    });
+  }
+
+  void _showLoadFailure() {
+    if (mounted) setState(() => _loadFailed = true);
+  }
+
+  void _retry() {
+    setState(() {
+      _loadFailed = false;
+      _receivedProfile = false;
+    });
+    _listen();
+  }
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loadFailed || !_receivedProfile) {
+      return ProfileConnectionScreen(
+        loadFailed: _loadFailed,
+        onRetry: _retry,
+        onSignOut: widget.onSignOut,
+      );
+    }
+    final profile = _profile;
+    return profile == null
+        ? const AccountSetupScreen(isOnboarding: true)
+        : AppShell(currentUser: profile);
   }
 }
 
@@ -70,10 +138,12 @@ class ProfileConnectionScreen extends StatefulWidget {
   const ProfileConnectionScreen({
     super.key,
     this.loadFailed = false,
+    this.onRetry,
     required this.onSignOut,
   });
 
   final bool loadFailed;
+  final VoidCallback? onRetry;
   final Future<void> Function() onSignOut;
 
   @override
@@ -126,11 +196,17 @@ class _ProfileConnectionScreenState extends State<ProfileConnectionScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Sprawdź połączenie. Jeżeli profil się nie otwiera, '
-                  'zaloguj się ponownie.',
+                Text(
+                  widget.loadFailed
+                      ? 'Sprawdź połączenie i spróbuj ponownie.'
+                      : 'Czekam na dane Twojego konta.',
                   textAlign: TextAlign.center,
                 ),
+                if (widget.loadFailed && widget.onRetry != null)
+                  FilledButton(
+                    onPressed: _signingOut ? null : widget.onRetry,
+                    child: const Text('Spróbuj ponownie'),
+                  ),
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: _signingOut ? null : _signOut,
