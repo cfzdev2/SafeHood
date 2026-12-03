@@ -283,3 +283,14 @@ test(
     );
   },
 );
+test('nie awansuje słabszej etykiety osoby nad psa i zachowuje osobną osobę', () => {
+  const output = createOutput();
+  setPrediction(output, 0, {classId: 0, classProbability: 0.62, centerX: 80});
+  output[5 + 16] = 0.80; // COCO dog.
+  setPrediction(output, 1, {classId: 0, classProbability: 0.90, centerX: 240});
+  output[predictionSize + 5 + 16] = 0.15;
+  const detections = decodeYoloxOutput(output);
+  assert.equal(detections.length, 1);
+  assert.equal(detections[0].className, 'person');
+  assertNear(detections[0].box.left, 200);
+});

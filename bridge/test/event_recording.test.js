@@ -125,6 +125,51 @@ test('krótki odczyt CSV nie anuluje nagrania, brak ciągłego obrazu je odrzuca
   assert.match(h.errors[0].message, /ciągłego obrazu/);
 });
 
+test('przerwa po wykryciu zachowuje krótsze nagranie z pierwszej strony przerwy', async (t) => {
+  const h = await bufferHarness(t);
+  await h.segments([[0, 2]]);
+  h.advance(500);
+  assert.equal(h.trigger(), 'queued'); // Wykrycie przy 2,5 s.
+  await h.buffer._io;
+  h.advance(5500);
+  await h.segments([[0, 2], [2, 4], [6, 8]]);
+  assert.equal(h.cancellations.length, 0);
+  assert.equal(h.captures.length, 1);
+  assert.deepEqual(h.captures[0].parts.map((part) => part.start), [0, 2]);
+  assert.equal(h.captures[0].prebufferMillis, 2500);
+  assert.equal(h.captures[0].durationSeconds, 4);
+});
+
+test('przerwa przed wykryciem nie przekreśla klipu z późniejszego obrazu', async (t) => {
+  const h = await bufferHarness(t);
+  await h.segments([[0, 2]]);
+  h.advance(4500);
+  assert.equal(h.trigger(), 'queued'); // Wykrycie przy 6,5 s.
+  await h.buffer._io;
+  h.advance(3500);
+  await h.segments([[0, 2], [6, 8], [8, 10]]);
+  assert.equal(h.captures.length, 1);
+  assert.deepEqual(h.captures[0].parts.map((part) => part.start), [6, 8]);
+  assert.equal(h.captures[0].prebufferMillis, 500);
+  assert.equal(h.captures[0].durationSeconds, 2.5);
+});
+
+test('reset zegara zachowuje skopiowany fragment z wykryciem', async (t) => {
+  const h = await bufferHarness(t);
+  await h.segments([[20, 22], [22, 24]]);
+  h.advance(500);
+  assert.equal(h.trigger(), 'queued'); // Wykrycie przy 24,5 s.
+  await h.buffer._io;
+  h.advance(1500);
+  await h.segments([[20, 22], [22, 24], [24, 26]]);
+  assert.equal(h.captures.length, 0);
+  await h.segments([[0, 2]]);
+  assert.equal(h.captures.length, 1);
+  assert.equal(h.captures[0].parts.at(-1).end, 26);
+  assert.ok(h.captures[0].durationSeconds > h.captures[0].prebufferMillis / 1000);
+  assert.equal(h.cancellations.length, 0);
+});
+
 test('wadliwy indeks nie zatrzymuje FFmpeg i bufor wraca do pracy', async (t) => {
   const h = await bufferHarness(t);
   await h.segments([[0, 2]]);

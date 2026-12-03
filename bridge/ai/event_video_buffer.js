@@ -42,6 +42,8 @@ function buildBufferArguments({input, realtimeInput = true, emitFrames = false})
 function parseSegmentIndexRows(text, recoverTimeline) {
   const result = [];
   let timelineDiscontinuity = false;
+  let resetMarker = null;
+  const priorRows = [];
   for (const line of text.trim().split(/\r?\n/)) {
     if (!line) continue;
     const match = /^(segment_(\d{2})\.mp4),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(line);
@@ -59,16 +61,22 @@ function parseSegmentIndexRows(text, recoverTimeline) {
         if (!recoverTimeline) {
           throw new Error('Nieprawidłowe czasy segmentów nagrania.');
         }
-        // RTSP może po ponownym połączeniu rozpocząć znaczniki czasu od zera.
-        // Zachowujemy najnowszy ciągły fragment zamiast zatrzymywać FFmpeg.
+        // A backward reset starts a new timeline. A forward gap can still
+        // leave valid footage on either side within the same timeline.
+        if (overlaps) {
+          resetMarker = `${result.at(-1).end}:${start}`;
+          priorRows.length = 0;
+        } else {
+          priorRows.push(...result);
+        }
         result.length = 0;
         timelineDiscontinuity = true;
       }
     }
     result.push({filename: match[1], start, end});
   }
-  if (result.length > 12) throw new Error('Indeks bufora przekroczył limit.');
-  return {rows: result, timelineDiscontinuity};
+  if (result.length + priorRows.length > 12) throw new Error('Indeks bufora przekroczył limit.');
+  return {rows: result, priorRows, resetMarker, timelineDiscontinuity};
 }
 
 function parseSegmentIndex(text) {
@@ -103,7 +111,7 @@ class EventVideoBuffer {
     this._stopping = false;
     this._exit = null;
     this._terminationErrorReported = false;
-    this._recoveredTimelineStartSeconds = null;
+    this._resetMarker = null;
   }
 
   async start() {
@@ -181,18 +189,16 @@ class EventVideoBuffer {
 
   async _poll(force = false) {
     if (this._stopping) return;
-    let rows;
-    let timelineDiscontinuity = false;
+    let rows, resetMarker, timelineDiscontinuity;
     try {
       const parsed = parseLiveSegmentIndex(
         await fs.readFile(path.join(this.directory, 'index.csv'), 'utf8'));
-      rows = parsed.rows;
-      timelineDiscontinuity = parsed.timelineDiscontinuity;
+      rows = [...parsed.priorRows, ...parsed.rows];
+      ({resetMarker, timelineDiscontinuity} = parsed);
     } catch (error) {
       if (error.code !== 'ENOENT') {
-        // FFmpeg przepisuje CSV przy zamknięciu segmentu; krótki odczyt
-        // albo chwilowy błąd czasu nie może zatrzymać całego bufora.
-        if (force) await this._cancel(null);
+        // FFmpeg can briefly expose an incomplete CSV while closing a segment.
+        if (force) await this._finishCapture();
         else this._stopStalledBuffer();
         return;
       }
@@ -200,22 +206,21 @@ class EventVideoBuffer {
     }
     if (rows.length) {
       const latest = rows.at(-1).end;
-      const recoveredTimelineStart = timelineDiscontinuity ? rows[0].start : null;
-      const newTimelineDiscontinuity = recoveredTimelineStart !== null &&
-        (this._recoveredTimelineStartSeconds === null ||
-          Math.abs(recoveredTimelineStart - this._recoveredTimelineStartSeconds) >
-            SEGMENT_OVERLAP_TOLERANCE_SECONDS);
-      const timelineMovedBack = this.originMillis !== null &&
-        latest < this.latestMediaSeconds - SEGMENT_OVERLAP_TOLERANCE_SECONDS;
-      if (newTimelineDiscontinuity || timelineMovedBack) {
-        if (this._capture) {
-          await this._cancel(new Error('Brak ciągłego obrazu wokół wykrycia.'));
-        }
-        this.originMillis = this.now() - latest * 1000;
+      const previousOrigin = this.originMillis;
+      const clockJump = previousOrigin !== null && (
+        latest < this.latestMediaSeconds - SEGMENT_OVERLAP_TOLERANCE_SECONDS ||
+        (resetMarker && resetMarker !== this._resetMarker) ||
+        (timelineDiscontinuity &&
+          previousOrigin + latest * 1000 > this.now() + MAX_SEGMENT_DURATION_SECONDS * 1000));
+      if (clockJump) {
+        // Only use parts already copied from the old timeline before rebasing.
+        await this._finishCapture();
+        this.originMillis = null;
         this.latestMediaSeconds = 0;
-        this._lastSegmentAt = this.now();
+        rows = rows.slice(rows.findLastIndex((row, i) => i === 0 ||
+          row.start - rows[i - 1].end > SEGMENT_GAP_TOLERANCE_SECONDS));
       }
-      this._recoveredTimelineStartSeconds = recoveredTimelineStart;
+      this._resetMarker = resetMarker || this._resetMarker;
       if (this.originMillis === null) this.originMillis = this.now() - latest * 1000;
       if (latest > this.latestMediaSeconds) this._lastSegmentAt = this.now();
       this.latestMediaSeconds = latest;
@@ -237,33 +242,53 @@ class EventVideoBuffer {
         capture.copied.add(row.start);
       }
       capture.parts.sort((a, b) => a.start - b.start);
-      const last = capture.parts.at(-1);
-      if (force || (last && last.end >= end - 0.05) ||
+      if (force || this.latestMediaSeconds >= end - 0.05 ||
           this.now() - capture.createdAtMillis > (this.postbufferSeconds + 20) * 1000) {
-        const first = capture.parts[0];
-        const actualStart = first ? Math.max(start, first.start) : 0;
-        const actualEnd = last ? Math.min(end, last.end) : 0;
-        if (!first || actualEnd - actualStart < 1 || actualEnd <= trigger ||
-            capture.parts.some((part, i) => i > 0 &&
-              part.start - capture.parts[i - 1].end > 0.15)) {
-          await this._cancel(new Error('Brak ciągłego obrazu wokół wykrycia.'));
-        } else {
-          this._capture = null;
-          const ready = {externalEventId: capture.externalEventId,
-            occurredAtMillis: capture.occurredAtMillis, directory: capture.directory,
-            parts: capture.parts, trimStartSeconds: actualStart - first.start,
-            durationSeconds: actualEnd - actualStart,
-            prebufferMillis: Math.min(5000, Math.max(0, Math.round((trigger - actualStart) * 1000)))};
-          try {
-            Promise.resolve(this.onCapture(ready)).catch((error) => this._notify(this.onError, error));
-          } catch (error) { this._notify(this.onError, error); }
-        }
+        await this._finishCapture();
       }
     } else if (capture && (force ||
         this.now() - capture.createdAtMillis > (this.postbufferSeconds + 20) * 1000)) {
       await this._cancel(new Error('Bufor kamery nie dostarczył nagrania.'));
     }
     this._stopStalledBuffer();
+  }
+
+  async _finishCapture() {
+    const capture = this._capture;
+    if (!capture) return;
+    if (this.originMillis === null) {
+      await this._cancel(new Error('Bufor kamery nie dostarczył nagrania.'));
+      return;
+    }
+
+    const trigger = (capture.occurredAtMillis - this.originMillis) / 1000;
+    const runs = [];
+    for (const part of capture.parts) {
+      const run = runs.at(-1);
+      const gap = run ? part.start - run.at(-1).end : Infinity;
+      if (gap > SEGMENT_OVERLAP_TOLERANCE_SECONDS ||
+          gap < -SEGMENT_OVERLAP_TOLERANCE_SECONDS) runs.push([part]);
+      else run.push(part);
+    }
+    const parts = runs.find((run) => run.some((part) =>
+      part.start <= trigger && part.end > trigger));
+    const first = parts?.[0];
+    const start = first ? Math.max(trigger - this.prebufferSeconds, first.start) : 0;
+    const end = parts ? Math.min(trigger + this.postbufferSeconds, parts.at(-1).end) : 0;
+    if (!first || end - start < 1) {
+      await this._cancel(new Error('Brak ciągłego obrazu wokół wykrycia.'));
+      return;
+    }
+
+    this._capture = null;
+    const ready = {externalEventId: capture.externalEventId,
+      occurredAtMillis: capture.occurredAtMillis, directory: capture.directory,
+      parts, trimStartSeconds: start - first.start,
+      durationSeconds: end - start,
+      prebufferMillis: Math.min(5000, Math.max(0, Math.round((trigger - start) * 1000)))};
+    try {
+      Promise.resolve(this.onCapture(ready)).catch((error) => this._notify(this.onError, error));
+    } catch (error) { this._notify(this.onError, error); }
   }
 
   _stopStalledBuffer() {

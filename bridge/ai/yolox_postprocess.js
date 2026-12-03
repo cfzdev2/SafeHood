@@ -9,6 +9,10 @@ const strides = [
   32,
 ];
 
+// YOLOX also predicts animals. Do not promote a weaker person/vehicle
+// label for a box that the model itself is more confident is an animal.
+const animalClasses = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
 const trackedClasses = [
   {
     id: 0,
@@ -279,7 +283,8 @@ function decodeYoloxOutput(
         if (
           selectedClass === null ||
           !Number.isFinite(selectedScore) ||
-          selectedScore < scoreThreshold
+          selectedScore < scoreThreshold ||
+          animalClasses.some((id) => objectness * output[offset + 5 + id] > selectedScore)
         ) {
           continue;
         }
