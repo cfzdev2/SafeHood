@@ -25,6 +25,11 @@ class EventRecordingManager {
     return this._recorders.size;
   }
 
+  activeInput(cameraId) {
+    const recorder = this._recorders.get(cameraId);
+    return recorder?.running ? recorder.input : null;
+  }
+
   get activeCaptureCount() {
     return this._captures;
   }

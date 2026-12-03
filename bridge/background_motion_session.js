@@ -104,7 +104,7 @@ class MotionDetector {
 }
 
 class BackgroundMotionSession {
-  constructor({camera, onDetection, onStatusChanged, onReason = () => {}, now = Date.now,
+  constructor({camera, onDetection, onStatusChanged, onReason = () => {}, onInputIdle = async () => {}, now = Date.now,
     resolve = resolveOnvifStreamUri, createSource = (args) => new FfmpegFrameSource(args),
     idleMillis = 12000, retryMillis = [2000, 4000, 8000, 15000, 30000]}) {
     this.camera = camera;
@@ -112,6 +112,7 @@ class BackgroundMotionSession {
     this.onStatusChanged = onStatusChanged;
     this.now = now;
     this.onReason = onReason;
+    this.onInputIdle = onInputIdle;
     this.resolve = resolve;
     this.createSource = createSource;
     this.idleMillis = idleMillis;
@@ -178,6 +179,7 @@ class BackgroundMotionSession {
     this.motion.reset();
     let source;
     let idle;
+    let timedOut = false;
     try {
       await new Promise((resolve, reject) => {
         const finish = () => {
@@ -189,7 +191,7 @@ class BackgroundMotionSession {
         this.finishWait = finish;
         const resetIdle = () => {
           clearTimeout(idle);
-          idle = setTimeout(finish, this.idleMillis);
+          idle = setTimeout(() => { timedOut = true; finish(); }, this.idleMillis);
         };
         source = this.createSource({
           input, width, height, pixelFormat: 'gray', framesPerSecond: 2,
@@ -215,6 +217,7 @@ class BackgroundMotionSession {
     } finally {
       clearTimeout(idle);
       await source?.stop();
+      if (timedOut && this.running) await this.onInputIdle();
     }
   }
 

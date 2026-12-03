@@ -96,3 +96,52 @@ test('the FFmpeg worker delivers real grayscale motion frames', {
   assert.ok(sizes.length >= 2);
   assert.ok(sizes.every((size) => size === 64 * 36));
 });
+
+test('AI waits for the motion stream on startup and recovery without contacting the camera', async () => {
+  const {framesOnly, aiConnection} = require('../camera_monitoring_inputs');
+  const camera = {id: 'c', aiEnabled: true, aiPersonEnabled: true,
+    motionDetectionEnabled: true, frameMotionEnabled: true};
+  let activeInput = null, calls = 0;
+  const recorders = {activeInput: () => activeInput};
+  const resolve = async () => { calls++; return {input: 'direct'}; };
+  assert.equal(framesOnly(camera, true), true);
+  assert.equal(framesOnly(camera, false), false);
+  assert.equal(framesOnly({...camera, aiPersonEnabled: false}, true), false);
+  assert.equal(framesOnly({...camera, aiPersonEnabled: false, aiVehicleEnabled: true}, true), true);
+  for (const input of [null, 'first stream', null, 'recovered stream']) {
+    activeInput = input;
+    assert.deepEqual(await aiConnection(camera, recorders, resolve), {input});
+  }
+  assert.equal(calls, 0);
+  const eventCamera = {...camera, frameMotionEnabled: false};
+  assert.equal(framesOnly(eventCamera, true), false);
+  assert.deepEqual(await aiConnection(eventCamera, recorders, resolve), {input: 'direct'});
+  assert.equal(calls, 1);
+});
+
+test('idle stream releases its producer before retry; stopping a healthy session does not', {
+  timeout: 2000,
+}, async () => {
+  const sequence = [];
+  let ready;
+  const recovered = new Promise((resolve) => { ready = resolve; });
+  const session = new BackgroundMotionSession({
+    camera: {id: 'c'}, idleMillis: 25, retryMillis: [1],
+    resolve: async () => { sequence.push('resolve'); return 'stream'; },
+    createSource: ({onFrame}) => ({
+      start() {
+        sequence.push('start');
+        if (sequence.includes('release')) {
+          onFrame(Buffer.alloc(64 * 36, 90));
+          ready();
+        }
+      }, stop: async () => { sequence.push('unsubscribe'); },
+    }),
+    onInputIdle: async () => { sequence.push('release'); },
+    onStatusChanged() {}, onDetection() {},
+  });
+  session.start();
+  try { await recovered; } finally { await session.stop(); }
+  assert.deepEqual(sequence, ['resolve', 'start', 'unsubscribe', 'release',
+    'resolve', 'start', 'unsubscribe']);
+});

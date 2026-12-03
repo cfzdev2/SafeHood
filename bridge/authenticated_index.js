@@ -52,6 +52,7 @@ const {AiEventOutbox} = require('./ai/event_outbox');
 const {ClipUploadQueue} = require('./ai/clip_upload_queue');
 const {EventRecordingManager} = require('./ai/event_recording_manager');
 const {buildBridgeDiagnostics} = require('./ai/bridge_diagnostics');
+const {wantsAi, motionOwnsVideo, framesOnly: useFramesOnly, aiConnection} = require('./camera_monitoring_inputs');
 const {BackgroundMotionSession} = require('./background_motion_session');
 const {motionDeliveryDelayMs, selectReadyCameraAlert} = require('./camera_alert_priority');
 const {CameraFrameCache} = require('./camera_frame_cache');
@@ -541,6 +542,7 @@ function aiSessionFingerprint(camera) {
       connectionFingerprint(camera),
 
     sharedVideo: usesSharedVideo(camera),
+    motionOwner: motionOwnsVideo(camera),
     device: camera.onvifDeviceId ?? null,
 
     person:
@@ -693,15 +695,18 @@ async function stopAiSession(
 }
 
 async function startAiSession(savedCamera) {
-  const {input, endpoint} = await resolveCameraConnection(savedCamera, {signal: bridgeLifetime.signal});
+  const {input, endpoint} = await aiConnection(savedCamera, recordingManager,
+    resolveCameraConnection, bridgeLifetime.signal);
+  if (!input) return false;
   const camera = endpoint ? {...savedCamera, ...endpoint} : savedCamera;
 
   if (shuttingDown) {
     return false;
   }
 
-  await recordingManager.syncCamera(camera.id, input,
-    camera.aiRecordingEnabled === true || camera.motionDetectionEnabled === true);
+  if (!motionOwnsVideo(camera)) {
+    await recordingManager.syncCamera(camera.id, input, usesSharedVideo(camera));
+  }
 
   let scheduler;
   try {
@@ -851,21 +856,7 @@ async function syncAiSessions(
         continue;
       }
 
-      const personEnabled =
-        camera.aiPersonEnabled === true;
-
-      const vehicleEnabled =
-        camera.aiVehicleEnabled === true;
-
-      if (
-        camera.aiEnabled !== true ||
-        (
-          !personEnabled &&
-          !vehicleEnabled
-        )
-      ) {
-        continue;
-      }
+      if (!wantsAi(camera, localAiEnabled)) continue;
 
       desired.set(
         camera.id,
@@ -941,8 +932,9 @@ async function syncAiSessions(
         console.log(`[BRIDGE AI][${cameraId}] przeanalizowano pierwsze klatki: ${existing.session.stats.framesAnalyzed}`);
       }
 
-      await recordingManager.syncCamera(cameraId, existing.input,
-        camera.aiRecordingEnabled === true || camera.motionDetectionEnabled === true);
+      if (!motionOwnsVideo(camera)) {
+        await recordingManager.syncCamera(cameraId, existing.input, usesSharedVideo(camera));
+      }
 
       continue;
     }
@@ -1031,9 +1023,9 @@ async function stopSession(
   );
 }
 
-function monitoringFingerprint(camera) {
+function monitoringFingerprint(camera, framesOnly) {
   return JSON.stringify([connectionFingerprint(camera), camera.frameMotionEnabled === true,
-    camera.onvifDeviceId ?? null]);
+    camera.onvifDeviceId ?? null, framesOnly]);
 }
 
 const resolveCameraConnection = createRecoveringCameraResolver({
@@ -1047,11 +1039,11 @@ async function resolveMonitoredCamera(camera, options) {
   return (await resolveCameraConnection(camera, options)).input;
 }
 
-function startSession(camera) {
-  const fingerprint = monitoringFingerprint(camera);
+function startSession(camera, framesOnly) {
+  const fingerprint = monitoringFingerprint(camera, framesOnly);
   cameraStatuses.set(camera.id, 'connecting');
   cameraHealth.set(camera.id, {reason: 'connecting', source: 'none'});
-  let eventStatus = 'connecting';
+  let eventStatus = framesOnly ? 'offline' : 'connecting';
   let frameStatus = camera.frameMotionEnabled === true ? 'connecting' : 'offline';
   let frameReason = 'connecting';
   const report = () => {
@@ -1072,7 +1064,7 @@ function startSession(camera) {
     }
   };
 
-  const events = new OnvifCameraSession({
+  const events = framesOnly ? null : new OnvifCameraSession({
     camera, onDetection: ingestDetection,
     onStatusChanged: (_, status) => {
       eventStatus = status;
@@ -1081,6 +1073,7 @@ function startSession(camera) {
   });
   const motion = camera.frameMotionEnabled === true ? new BackgroundMotionSession({
     camera, onDetection: ingestDetection, resolve: resolveMonitoredCamera,
+    onInputIdle: () => recordingManager.stopCamera(camera.id),
     onReason: (reason) => {
       if (frameReason === reason) return;
       frameReason = reason;
@@ -1096,11 +1089,12 @@ function startSession(camera) {
   }) : null;
   const session = {
     start() {
-      events.start();
+      if (framesOnly) console.log(`[BRIDGE CAMERA][${camera.id}] ruch i AI ze wspólnego obrazu; bez PullPoint`);
+      events?.start();
       motion?.start();
     },
     async stop() {
-      await Promise.all([events.stop(), motion?.stop()]);
+      await Promise.all([events?.stop(), motion?.stop()]);
     },
   };
 
@@ -1168,15 +1162,14 @@ async function syncCameras(
         cameraId,
       );
 
+    const framesOnly = useFramesOnly(camera, localAiEnabled);
     if (!existing) {
-      startSession(
-        camera,
-      );
+      startSession(camera, framesOnly);
 
       continue;
     }
 
-    const nextFingerprint = monitoringFingerprint(camera);
+    const nextFingerprint = monitoringFingerprint(camera, framesOnly);
 
     if (
       existing.fingerprint !==
@@ -1191,9 +1184,7 @@ async function syncCameras(
         cameraId,
       );
 
-      startSession(
-        camera,
-      );
+      startSession(camera, framesOnly);
 
       continue;
     }
