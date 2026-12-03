@@ -299,8 +299,9 @@ function createClipUploadHandler({db, authenticate, getBucket,
         if (camera.deletionPending === true ||
             camera.bridgeId !== identity.bridgeId ||
             camera.connectionType !== "onvif" ||
-            (motionEvidence ? camera.motionDetectionEnabled === false :
-              camera.aiRecordingEnabled !== true)) {
+            (receiptSnapshot.exists && (motionEvidence ?
+              camera.motionDetectionEnabled === false :
+              camera.aiRecordingEnabled !== true))) {
           fail("Nagrywanie tej kamery jest niedostępne.", 403);
         }
       };

@@ -147,6 +147,8 @@ function validateOptions({
 
 function captureJpegSnapshot({
   input,
+  confirmedFrame,
+  motionSample = false,
   timeoutMs =
     defaultTimeoutMs,
   maximumBytes =
@@ -158,6 +160,12 @@ function captureJpegSnapshot({
     spawn,
   signal,
 } = {}) {
+  if (confirmedFrame !== undefined) {
+    if (!Buffer.isBuffer(confirmedFrame) || confirmedFrame.length !== (motionSample ? 64 * 36 : 416 * 416 * 3)) {
+      throw new TypeError('Nieprawidłowa klatka detektora.');
+    }
+    input = 'pipe:0';
+  }
   validateOptions({
     input,
     timeoutMs,
@@ -179,6 +187,11 @@ function captureJpegSnapshot({
       normalizedInput,
     );
 
+  if (confirmedFrame) {
+    argumentsList.splice(argumentsList.indexOf('-i'), 0,
+      '-f', 'rawvideo', '-pixel_format', motionSample ? 'gray' : 'bgr24',
+      '-video_size', motionSample ? '64x36' : '416x416');
+  }
   return new Promise(
     (resolve, reject) => {
       let child;
@@ -191,7 +204,7 @@ function captureJpegSnapshot({
             {
               windowsHide: true,
               stdio: [
-                'ignore',
+                confirmedFrame ? 'pipe' : 'ignore',
                 'pipe',
                 'pipe',
               ],
@@ -232,6 +245,10 @@ function captureJpegSnapshot({
         return;
       }
 
+      if (confirmedFrame) {
+        child.stdin.on('error', () => {}); // The child close/error handlers report encoding failures.
+        child.stdin.end(confirmedFrame);
+      }
       const outputChunks = [];
       const errorChunks = [];
 

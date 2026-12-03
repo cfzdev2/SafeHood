@@ -252,7 +252,8 @@ test("upload wymaga POST, Bridge i poprawnego UUID", async () => {
 });
 
 test("upload czeka na receipt właściwego zdarzenia", async () => {
-  const h = harness({receipt: null});
+  const h = harness({receipt: null, camera: {aiRecordingEnabled: false,
+    motionDetectionEnabled: true}});
   assert.equal((await h.send()).status, 409);
   assert.equal(h.writes(), 0);
 });

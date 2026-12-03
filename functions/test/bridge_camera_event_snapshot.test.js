@@ -133,7 +133,8 @@ const createHarness = ({
       return operation;
     },
   };
-  const file = {
+  const files = new Map();
+  const fileFor = (filePath) => ({
     save: async (buffer, options) => {
       saves.push(options);
       assert.equal(options.preconditionOpts.ifGenerationMatch, 0);
@@ -141,33 +142,31 @@ const createHarness = ({
         storageFailures -= 1;
         throw Object.assign(new Error("Storage niedostępny."), {code: 500});
       }
-      if (stored) {
+      if (files.has(filePath)) {
         throw Object.assign(new Error("Precondition failed."), {code: 412});
       }
       stored = {
         buffer: Buffer.from(buffer),
         metadata: {...options.metadata, size: String(buffer.length)},
       };
+      files.set(filePath, stored);
     },
     getMetadata: async () => {
-      if (!stored) throw Object.assign(new Error("Not found"), {code: 404});
-      return [stored.metadata];
+      if (!files.has(filePath)) {
+        throw Object.assign(new Error("Not found"), {code: 404});
+      }
+      return [files.get(filePath).metadata];
     },
-  };
+  });
   const exported = {};
   vm.runInNewContext(uploadCode, {
-    ...snapshotHelpers,
+    ...snapshotHelpers, createHash, normalizeBridgeExternalEventId: (id) => id,
     exports: exported, db, FieldValue,
     onRequest: (_options, handler) => handler,
     authenticateBridgeRequest: async () => authenticated ?
       {ownerId, bridgeId: "test-bridge"} : null,
     getStorage: () => ({bucket: () => ({
-      file: (filePath) => {
-        assert.equal(
-            filePath, snapshotHelpers.buildSnapshotPath(ownerId, eventId),
-        );
-        return file;
-      },
+      file: fileFor,
     })}),
     console: {log: () => {}, error: () => {}},
   });
@@ -184,7 +183,7 @@ const createHarness = ({
     aggregate: (input = {}) => aggregate({
       ownerId, cameraId, source: "local-ai", type: "person", ...input,
     }),
-    send: async (buffer = jpeg, method = "POST") => {
+    send: async (buffer = jpeg, method = "POST", extra = {}) => {
       const response = {
         statusCode: null, body: null,
         status: (code) => {
@@ -196,7 +195,8 @@ const createHarness = ({
       };
       await exported.uploadBridgeCameraEventSnapshot({
         method,
-        body: {cameraId, eventId, jpegBase64: buffer.toString("base64")},
+        body: {cameraId, eventId,
+          jpegBase64: buffer.toString("base64"), ...extra},
       }, response);
       return response;
     },
@@ -741,3 +741,30 @@ test("ciągła aktywność po dwóch minutach rozpoczyna nowe zdarzenie",
       assert.equal(firstDocument.occurrenceCount, 1);
       assert.equal(h.notifications.length, 2);
     });
+
+test("zdjęcie osoby ma pierwszeństwo przed ruchem", async () => {
+  const h = createHarness({event: {type: "person", hasLocalAiDetection: true,
+    hasBridgeDetection: true}});
+  const time = Date.now();
+  const send = async (id, source, type, buffer) => {
+    const key = createHash("sha256").update(JSON.stringify([
+      ownerId, "test-bridge", cameraId, id,
+    ])).digest("hex");
+    h.documents.set("bridgeCameraEventReceipts/" + key, {
+      ownerId, cameraId, bridgeId: "test-bridge", externalEventId: id,
+      source, detectionType: type, occurredAt: new Date(time).toISOString(),
+      result: {eventId},
+    });
+    return h.send(buffer, "POST", {externalEventId: id,
+      occurredAtMillis: time, capturedAtMillis: time});
+  };
+  const motion = () => send("motion-test", "bridge-motion", "motion", jpeg);
+  const person = () => send("person-test", "local-ai", "person", anotherJpeg);
+  assert.equal((await motion()).statusCode, 200);
+  assert.equal((await person()).statusCode, 200);
+  assert.deepEqual(h.stored().buffer, anotherJpeg);
+  assert.equal((await motion()).statusCode, 200);
+  assert.equal((await person()).body.alreadyExists, true);
+  assert.equal(h.documents.get(eventPath).snapshotPath,
+      `users/${ownerId}/cameraEvents/${eventId}/person.jpg`);
+});

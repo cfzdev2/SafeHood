@@ -46,7 +46,6 @@ const {
   './ai/ffmpeg_snapshot_capture',
 );
 
-const {SnapshotUploadQueue} = require('./ai/snapshot_upload_queue');
 const {FfmpegFrameSource} = require('./ai/ffmpeg_frame_source');
 const {AiEventOutbox} = require('./ai/event_outbox');
 const {ClipUploadQueue} = require('./ai/clip_upload_queue');
@@ -162,34 +161,6 @@ let aiInitializationPromise =
 
 const cameraStatuses =
   new Map();
-
-const snapshotQueue = new SnapshotUploadQueue({
-  captureSnapshot: ({input, attempt, signal}) => captureJpegSnapshot({
-    input,
-    // Przy ponowieniu uwzględniamy dłuższy odstęp klatek kluczowych.
-    timeoutMs: attempt === 1 ? 10000 : 30000,
-    signal,
-  }),
-  uploadSnapshot: ({cameraId, eventId, snapshot, signal}) => callBridgeEndpoint(
-    'uploadBridgeCameraEventSnapshot',
-    {cameraId, eventId, jpegBase64: snapshot.toString('base64')},
-    30000,
-    signal,
-  ),
-  onSaved: ({cameraId, eventId, attempt, result, size}) => {
-    console.log(
-      `[BRIDGE AI SNAPSHOT][${cameraId}] event=${eventId}, ` +
-      `bytes=${result.size ?? size}, attempt=${attempt}`,
-    );
-  },
-  onError: ({cameraId, eventId, attempt, maximumAttempts, error, willRetry, retryInMs}) => {
-    console.error(
-      `[BRIDGE AI SNAPSHOT][${cameraId}] event=${eventId}, ` +
-      `próba=${attempt}/${maximumAttempts}: ${safeAiErrorMessage(error)} ` +
-      (willRetry ? `Ponowienie za ${retryInMs} ms.` : 'Zakończono próby.'),
-    );
-  },
-});
 
 const eventOutbox = new AiEventOutbox({
   directory: path.join(__dirname, 'data', 'ai-events', createHash('sha256')
@@ -475,8 +446,7 @@ function queueStateReport(
                       desiredAiSessionsStartedAtMillis,
                     scheduler: aiScheduler,
                     eventOutbox,
-                    snapshotQueue: {pendingCount:
-                      snapshotQueue.pendingCount + evidenceSnapshots.pendingCount},
+                    snapshotQueue: evidenceSnapshots,
                     clipQueue,
                     recordingManager,
                   }),
@@ -564,7 +534,7 @@ function aiSessionFingerprint(camera) {
 
 async function ingestAiDetection(
   camera,
-  input,
+  frame,
   event,
 ) {
   const occurredAtMillis =
@@ -574,8 +544,6 @@ async function ingestAiDetection(
       event.occurredAtMillis :
       Date.now();
 
-  const shared = usesSharedVideo(camera);
-  const snapshotDeadline = Date.now() + 30000;
   const aiMetadata = createAiEventMetadata(event, {
     occurredAtMillis,
     modelId: modelIdentifier,
@@ -587,18 +555,24 @@ async function ingestAiDetection(
     confidence: event.confidence ?? null,
     occurredAt: new Date(occurredAtMillis).toISOString(),
     ...(aiMetadata === null ? {} : {aiMetadata}),
-  }, (acknowledgement) => {
-    // Po długiej awarii nie przypisujemy bieżącego obrazu do starego zdarzenia.
-    if (Date.now() > snapshotDeadline) return;
-    const jpeg = shared ? frameCache.read(camera.id, occurredAtMillis)?.jpeg : null;
-    if (!shared || jpeg) queueAiSnapshot(camera.id, input, acknowledgement, jpeg);
   });
   if (camera.aiRecordingEnabled === true) {
     try {
-      recordingManager.capture(camera.id, {externalEventId: result.externalEventId, occurredAtMillis});
+      const status = recordingManager.capture(camera.id, {externalEventId: result.externalEventId, occurredAtMillis});
+      console.log(`[BRIDGE AI CLIP][${camera.id}] ${result.externalEventId}: ${status}`);
     } catch (error) {
       console.error(`[BRIDGE AI BUFFER][${camera.id}] ${safeAiErrorMessage(error)}`);
     }
+  }
+  if (camera.aiRecordingEnabled !== true) {
+    console.log(`[BRIDGE AI CLIP][${camera.id}] Nagrywanie zdarzeń AI wyłączone.`);
+  }
+  try {
+    const jpeg = await captureJpegSnapshot({confirmedFrame: frame});
+    await evidenceSnapshots.enqueue({cameraId: camera.id, externalEventId: result.externalEventId,
+      occurredAtMillis, capturedAtMillis: occurredAtMillis, jpeg});
+  } catch (error) {
+    console.error(`[BRIDGE AI SNAPSHOT][${camera.id}] ${safeAiErrorMessage(error)}`);
   }
   if (AI_DIAGNOSTICS_ENABLED) {
     console.log(`[BRIDGE AI OUTBOX][${camera.id}] zapisano ${result.externalEventId}, ` +
@@ -609,44 +583,6 @@ async function ingestAiDetection(
 
 function usesSharedVideo(camera) {
   return camera.aiRecordingEnabled === true || camera.motionDetectionEnabled === true;
-}
-
-function queueAiSnapshot(cameraId, input, result, jpeg = null) {
-  const needsSnapshot = typeof result.snapshotRequired === 'boolean'
-    ? result.snapshotRequired : result.merged === false;
-  if (!needsSnapshot) {
-    return result;
-  }
-
-  const eventId =
-    typeof result.eventId === 'string' ?
-      result.eventId :
-      (
-        typeof result.id === 'string' ?
-          result.id :
-          ''
-      );
-
-  try {
-    if (!eventId) {
-      throw new Error(
-        'Backend nie zwrócił eventId.',
-      );
-    }
-
-    const queued = snapshotQueue.enqueue({cameraId, eventId, input, ...(jpeg ? {snapshot: jpeg} : {})});
-    if (queued === 'full') {
-      console.error(
-        `[BRIDGE AI SNAPSHOT][${cameraId}] event=${eventId}: kolejka zdjęć jest pełna.`,
-      );
-    }
-  } catch (error) {
-    console.error(
-      `[BRIDGE AI SNAPSHOT][${cameraId}] ` +
-      safeAiErrorMessage(error),
-    );
-  }
-  return result;
 }
 
 function safeAiErrorMessage(error) {
@@ -674,7 +610,6 @@ function safeAiErrorMessage(error) {
 async function stopAiSession(
   cameraId,
 ) {
-  snapshotQueue.cancelCamera(cameraId);
   if (!sessions.has(cameraId)) await recordingManager.stopCamera(cameraId);
   const entry =
     aiSessions.get(cameraId);
@@ -765,10 +700,10 @@ async function startAiSession(savedCamera) {
         ),
 
         onConfirmedTrack:
-          (event) =>
+          (event, frame) =>
             ingestAiDetection(
               entry.camera,
-              input,
+              frame,
               event,
             ).catch((error) => {
               if (AI_DIAGNOSTICS_ENABLED) {
@@ -865,7 +800,6 @@ async function syncAiSessions(
     }
   }
 
-  snapshotQueue.retainCameras(desired.keys());
 
   const desiredFingerprint =
     JSON.stringify(
@@ -1317,7 +1251,6 @@ async function shutdown(signal) {
 
   aiInitializationPromise = null;
 
-  snapshotQueue.close();
   await recordingManager.close();
   await clipQueue.close();
   await eventOutbox.close();

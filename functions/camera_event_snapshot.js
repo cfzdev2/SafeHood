@@ -212,10 +212,13 @@ async function savePhoneMotionSnapshot({
         metadata.ownerId !== ownerId || metadata.cameraId !== cameraId ||
         metadata.eventId !== eventId) throw error;
   }
-  await eventRef.update({
-    snapshotPath,
-    snapshotUpdatedAt: timestamp,
-    updatedAt: timestamp,
+  await eventRef.firestore.runTransaction(async (transaction) => {
+    const fresh = (await transaction.get(eventRef)).data();
+    if (!fresh || fresh.ownerId !== ownerId || fresh.cameraId !== cameraId ||
+        fresh.snapshotPath) return;
+    transaction.update(eventRef, {
+      snapshotPath, snapshotUpdatedAt: timestamp, updatedAt: timestamp,
+    });
   });
 }
 

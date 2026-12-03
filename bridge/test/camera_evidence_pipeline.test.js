@@ -134,3 +134,22 @@ test('concurrent camera consumers start only one buffer and closing cancels a pe
   assert.equal(stops, 1);
   assert.equal(manager.bufferCount, 0);
 });
+
+test('motion without a current JPEG saves its triggering sample and requests its clip', async () => {
+  let picture, clip;
+  const id = randomUUID();
+  const pipeline = new CameraEvidencePipeline({frameCache: new CameraFrameCache(),
+    eventOutbox: {enqueue: async (data) => {
+      assert.equal(data.motionSample, undefined);
+      return {externalEventId: id};
+    }},
+    snapshotQueue: {enqueue: async (job) => { picture = job; }},
+    recordingManager: {capture: (_, job) => { clip = job; return 'queued'; }}});
+  await pipeline.ingest({id: 'robot', motionDetectionEnabled: true},
+    {type: 'motion', source: 'bridge-motion', motionSample: Buffer.alloc(64 * 36, 185)});
+  assert.equal(clip.externalEventId, id);
+  assert.equal(picture.externalEventId, id);
+  const bytes = execFileSync('ffmpeg', ['-loglevel','error','-i','pipe:0','-vf','scale=1:1',
+    '-pix_fmt','gray','-f','rawvideo','pipe:1'], {input: picture.jpeg});
+  assert.ok(Math.abs(bytes[0] - 185) < 4);
+});

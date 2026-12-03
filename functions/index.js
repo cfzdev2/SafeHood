@@ -2757,7 +2757,7 @@ async function ingestCameraEventInternal(
             transaction.set(receiptRef, {
               ownerId, cameraId, bridgeId: receipt.bridgeId,
               externalEventId, payloadHash, result: eventResult,
-              source,
+              source, detectionType: type,
               occurredAt: typeof input.occurredAt === "string" ?
                 input.occurredAt : null,
               createdAt: Timestamp.fromMillis(nowMillis),
@@ -5126,11 +5126,18 @@ exports.uploadBridgeCameraEventSnapshot =
                     data.jpegBase64,
                 );
 
-            const snapshotPath =
+            const basePath =
                 buildSnapshotPath(
                     bridgeIdentity.ownerId,
                     eventId,
                 );
+
+            const confirmedType = receipt?.source === "local-ai" &&
+                ["person", "vehicle"].includes(receipt.detectionType) ?
+              receipt.detectionType : null;
+            const snapshotPath = confirmedType ?
+              basePath.replace(/snapshot\.jpg$/, confirmedType + ".jpg") :
+              basePath;
 
             const file =
                 getStorage()
@@ -5204,7 +5211,12 @@ exports.uploadBridgeCameraEventSnapshot =
                       "permission-denied", "Zapis zdjęcia jest niedostępny.",
                   );
                 }
+                // A delayed motion upload must not displace a confirmed photo.
+                if (confirmedType ? freshEvent.type !== confirmedType :
+                  freshEvent.confirmedSnapshotType) return;
                 transaction.update(eventRef, {
+                  ...(confirmedType ?
+                    {confirmedSnapshotType: confirmedType} : {}),
                   snapshotPath,
                   snapshotUpdatedAt: FieldValue.serverTimestamp(),
                   updatedAt: FieldValue.serverTimestamp(),

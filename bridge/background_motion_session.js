@@ -232,7 +232,7 @@ class BackgroundMotionSession {
     Promise.resolve().then(() => {
       if (!this.running) return;
       return this.onDetection(this.camera, {
-        type: 'motion', source: 'bridge-motion',
+        type: 'motion', source: 'bridge-motion', motionSample: frame,
         occurredAt: new Date(now).toISOString(),
       }, this.abort.signal);
     }).catch(() => {

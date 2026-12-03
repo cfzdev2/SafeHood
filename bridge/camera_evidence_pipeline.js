@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
+const {captureJpegSnapshot} = require('./ai/ffmpeg_snapshot_capture');
 const {AiEventOutbox} = require('./ai/event_outbox');
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -35,7 +36,8 @@ class DurableSnapshotQueue {
         if (value?.ok !== true || value.externalEventId !== id ||
             typeof value.eventId !== 'string' || !value.eventId ||
             typeof value.snapshotPath !== 'string' ||
-            !value.snapshotPath.endsWith(`/cameraEvents/${value.eventId}/snapshot.jpg`)) throw permanent();
+            !['snapshot.jpg', 'person.jpg', 'vehicle.jpg'].some((name) =>
+              value.snapshotPath.endsWith(`/cameraEvents/${value.eventId}/${name}`))) throw permanent();
         return value;
       },
       deliver: async (job, signal) => {
@@ -125,18 +127,27 @@ class CameraEvidencePipeline {
     const occurredAtMillis = Number.isFinite(detection.occurredAtMillis) ? detection.occurredAtMillis :
       Number.isFinite(Date.parse(detection.occurredAt)) ? Date.parse(detection.occurredAt) : this.now();
     // Copy the event-time frame before any network wait; never fetch a later scene on retry.
-    const frame = this.frameCache.read(camera.id, occurredAtMillis);
+    let frame = this.frameCache.read(camera.id, occurredAtMillis);
+    const sample = detection.motionSample;
+    const hasSample = Buffer.isBuffer(sample) && sample.length === 64 * 36;
+    if (hasSample && frame && Math.abs(occurredAtMillis - frame.capturedAtMillis) > 750) frame = null;
+
     const result = await this.eventOutbox.enqueue({cameraId: camera.id,
       type: detection.type, source: detection.source || 'onvif',
       confidence: detection.confidence ?? null, occurredAt: new Date(occurredAtMillis).toISOString(),
       ...(detection.aiMetadata ? {aiMetadata: detection.aiMetadata} : {})}, null, {initialDelayMs});
     if (camera.motionDetectionEnabled || camera.aiRecordingEnabled) {
       try {
-        this.recordingManager.capture(camera.id, {externalEventId: result.externalEventId, occurredAtMillis});
+        const status = this.recordingManager.capture(camera.id, {externalEventId: result.externalEventId, occurredAtMillis});
+        console.log(`[BRIDGE MOTION CLIP][${camera.id}] ${result.externalEventId}: ${status}`);
       } catch (error) { this.onError({cameraId: camera.id, error}); }
     }
-    if (frame) {
+    if (frame || hasSample) {
       try {
+        if (!frame) {
+          frame = {capturedAtMillis: occurredAtMillis,
+            jpeg: await captureJpegSnapshot({confirmedFrame: sample, motionSample: true})};
+        }
         await this.snapshotQueue.enqueue({cameraId: camera.id, externalEventId: result.externalEventId,
           occurredAtMillis, capturedAtMillis: frame.capturedAtMillis, jpeg: frame.jpeg});
       } catch (error) { this.onError({cameraId: camera.id, error}); }

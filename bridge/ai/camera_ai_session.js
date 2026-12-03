@@ -362,6 +362,7 @@ class CameraAiSession {
       return;
     }
 
+    const frameTime = this.now();
     this._stats.framesReceived += 1;
 
     let inferenceResult;
@@ -455,8 +456,7 @@ class CameraAiSession {
     this._stats.detectionsZoneRejected +=
       zoneResult.rejected.length;
 
-    const timestampMillis =
-      this.now();
+    const timestampMillis = frameTime;
 
     this._stats.lastFrameAtMillis =
       timestampMillis;
@@ -504,7 +504,7 @@ class CameraAiSession {
 
       try {
         await this.onConfirmedTrack(
-          event,
+          event, frame,
         );
 
         this._stats.confirmedEvents += 1;
