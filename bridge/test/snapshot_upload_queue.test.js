@@ -278,3 +278,11 @@ test('błąd logowania po sukcesie nie powtarza uploadu', async (t) => {
   assert.equal(harness.queue.enqueue(job()), 'duplicate');
   assert.equal(harness.errors.length, 0);
 });
+
+test('wysyła JPEG ze wspólnego bufora bez ponownego łączenia z kamerą', async (t) => {
+  const harness = createHarness(t);
+  harness.queue.enqueue({...job(), snapshot: jpeg});
+  await harness.tick();
+  assert.equal(harness.captures.length, 0);
+  assert.deepEqual(harness.uploads.map((request) => request.snapshot), [jpeg]);
+});

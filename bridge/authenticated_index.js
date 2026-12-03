@@ -47,6 +47,7 @@ const {
 );
 
 const {SnapshotUploadQueue} = require('./ai/snapshot_upload_queue');
+const {FfmpegFrameSource} = require('./ai/ffmpeg_frame_source');
 const {AiEventOutbox} = require('./ai/event_outbox');
 const {ClipUploadQueue} = require('./ai/clip_upload_queue');
 const {EventRecordingManager} = require('./ai/event_recording_manager');
@@ -539,6 +540,7 @@ function aiSessionFingerprint(camera) {
     connection:
       connectionFingerprint(camera),
 
+    sharedVideo: usesSharedVideo(camera),
     device: camera.onvifDeviceId ?? null,
 
     person:
@@ -570,6 +572,7 @@ async function ingestAiDetection(
       event.occurredAtMillis :
       Date.now();
 
+  const shared = usesSharedVideo(camera);
   const snapshotDeadline = Date.now() + 30000;
   const aiMetadata = createAiEventMetadata(event, {
     occurredAtMillis,
@@ -584,7 +587,9 @@ async function ingestAiDetection(
     ...(aiMetadata === null ? {} : {aiMetadata}),
   }, (acknowledgement) => {
     // Po długiej awarii nie przypisujemy bieżącego obrazu do starego zdarzenia.
-    if (Date.now() <= snapshotDeadline) queueAiSnapshot(camera.id, input, acknowledgement);
+    if (Date.now() > snapshotDeadline) return;
+    const jpeg = shared ? frameCache.read(camera.id, occurredAtMillis)?.jpeg : null;
+    if (!shared || jpeg) queueAiSnapshot(camera.id, input, acknowledgement, jpeg);
   });
   if (camera.aiRecordingEnabled === true) {
     try {
@@ -600,7 +605,11 @@ async function ingestAiDetection(
   return result;
 }
 
-function queueAiSnapshot(cameraId, input, result) {
+function usesSharedVideo(camera) {
+  return camera.aiRecordingEnabled === true || camera.motionDetectionEnabled === true;
+}
+
+function queueAiSnapshot(cameraId, input, result, jpeg = null) {
   const needsSnapshot = typeof result.snapshotRequired === 'boolean'
     ? result.snapshotRequired : result.merged === false;
   if (!needsSnapshot) {
@@ -623,7 +632,7 @@ function queueAiSnapshot(cameraId, input, result) {
       );
     }
 
-    const queued = snapshotQueue.enqueue({cameraId, eventId, input});
+    const queued = snapshotQueue.enqueue({cameraId, eventId, input, ...(jpeg ? {snapshot: jpeg} : {})});
     if (queued === 'full') {
       console.error(
         `[BRIDGE AI SNAPSHOT][${cameraId}] event=${eventId}: kolejka zdjęć jest pełna.`,
@@ -737,6 +746,10 @@ async function startAiSession(savedCamera) {
       ignoreZones:
         camera.aiIgnoreZones || [],
 
+      ...(usesSharedVideo(camera) ? {
+        sourceFactory: (options) => new FfmpegFrameSource({...options,
+          subscribeJpeg: (receive) => frameCache.subscribeJpeg(camera.id, receive)}),
+      } : {}),
       framesPerSecond: 2,
 
       realtimeInput: true,
@@ -922,8 +935,11 @@ async function syncAiSessions(
       existing.fingerprint === fingerprint &&
       !existing.session.isInputStalled()
     ) {
-      existing.camera =
-        camera;
+      existing.camera = camera;
+      if (!existing.reportedFirstAnalysis && existing.session.stats.framesAnalyzed > 0) {
+        existing.reportedFirstAnalysis = true;
+        console.log(`[BRIDGE AI][${cameraId}] przeanalizowano pierwsze klatki: ${existing.session.stats.framesAnalyzed}`);
+      }
 
       await recordingManager.syncCamera(cameraId, existing.input,
         camera.aiRecordingEnabled === true || camera.motionDetectionEnabled === true);

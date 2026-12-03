@@ -8,12 +8,26 @@ class CameraFrameCache {
     this.frames = new Map();
     this.previews = new Map();
     this.listeners = new Map();
+    this.jpegListeners = new Map();
   }
 
   snapshot(cameraId, jpeg) {
     if (!Buffer.isBuffer(jpeg) || jpeg.length < 4 || jpeg.length > this.maximumBytes ||
         jpeg[0] !== 255 || jpeg[1] !== 216 || jpeg.at(-2) !== 255 || jpeg.at(-1) !== 217) return;
     this.frames.set(cameraId, {jpeg: Buffer.from(jpeg), capturedAtMillis: this.now()});
+    for (const receive of this.jpegListeners.get(cameraId) || []) receive(jpeg);
+  }
+
+  subscribeJpeg(cameraId, receive) {
+    const listeners = this.jpegListeners.get(cameraId) || new Set();
+    listeners.add(receive);
+    this.jpegListeners.set(cameraId, listeners);
+    return () => {
+      listeners.delete(receive);
+      if (!listeners.size && this.jpegListeners.get(cameraId) === listeners) {
+        this.jpegListeners.delete(cameraId);
+      }
+    };
   }
 
   read(cameraId, atMillis = this.now()) {

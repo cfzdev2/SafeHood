@@ -54,10 +54,13 @@ class SnapshotUploadQueue {
     return this._jobs.size;
   }
 
-  enqueue({cameraId, eventId, input}) {
+  enqueue({cameraId, eventId, input, snapshot = null}) {
     if ([cameraId, eventId, input].some((value) =>
       typeof value !== 'string' || !value.trim() || value.includes('\0'))) {
       throw new TypeError('Nieprawidłowe dane zdjęcia zdarzenia.');
+    }
+    if (snapshot !== null && (!isJpeg(snapshot) || snapshot.length > this.maximumBytes)) {
+      throw new TypeError('Nieprawidłowy JPEG.');
     }
     if (this._closed) return 'closed';
 
@@ -69,7 +72,7 @@ class SnapshotUploadQueue {
       key, cameraId, eventId, input,
       attempt: 0,
       readyAt: this.now(),
-      snapshot: null,
+      snapshot,
       controller: new AbortController(),
     });
     this._schedule();

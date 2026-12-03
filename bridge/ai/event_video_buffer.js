@@ -33,7 +33,7 @@ function buildBufferArguments({input, realtimeInput = true, emitFrames = false})
     '-c:v', 'mjpeg', '-q:v', '6', '-threads', '1', '-f', 'image2pipe', 'pipe:3',
     '-map', '0:v:0', '-an', '-vf', 'fps=2,scale=64:36',
     '-pix_fmt', 'gray', '-threads', '1', '-f', 'rawvideo', 'pipe:4',
-    '-map', '0:v:0', '-an', '-vf', "fps=1,scale=w='min(960,iw)':h=-2",
+    '-map', '0:v:0', '-an', '-vf', "fps=2,scale=w='min(960,iw)':h=-2",
     '-c:v', 'mjpeg', '-q:v', '3', '-threads', '1', '-f', 'image2pipe', 'pipe:5',
   );
   return result;

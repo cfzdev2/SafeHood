@@ -38,7 +38,26 @@ test('rzeczywisty FFmpeg zachowuje obraz sprzed wykrycia i tworzy mobilne MP4',
     let resolveCapture;
     const captured = new Promise((resolve) => { resolveCapture = resolve; });
     const errors = [];
-    buffer = new EventVideoBuffer({input,
+    const {CameraFrameCache} = require('../camera_frame_cache');
+    const {FfmpegFrameSource} = require('../ai/ffmpeg_frame_source');
+    const cache = new CameraFrameCache();
+    let red = 0;
+    let blue = 0;
+    const ai = new FfmpegFrameSource({
+      input: 'rtsp://127.0.0.1:1/must-not-open', ffmpegPath: executable,
+      subscribeJpeg: (receive) => cache.subscribeJpeg('camera', receive),
+      onError: (error) => errors.push(error),
+      onFrame: (frame) => {
+        assert.equal(frame.length, 416 * 416 * 3);
+        const center = 3 * (208 * 416 + 208);
+        if (frame[center + 2] > 200 && frame[center] < 50) red++;
+        if (frame[center] > 200 && frame[center + 2] < 50) blue++;
+      },
+    });
+    t.after(() => ai.stop());
+    ai.start();
+    buffer = new EventVideoBuffer({input, emitFrames: true,
+      onSnapshot: (jpeg) => cache.snapshot('camera', jpeg),
       directory: path.join(directory, 'buffer'), workDirectory: path.join(directory, 'work'),
       ffmpegPath: executable,
       onCapture: resolveCapture, onError: (error) => errors.push(error)});
@@ -59,6 +78,7 @@ test('rzeczywisty FFmpeg zachowuje obraz sprzed wykrycia i tworzy mobilne MP4',
     const last = pixel(14.5);
     assert.ok(first[0] > 200 && first[2] < 50, 'Początek musi pochodzić ze starego czerwonego obrazu.');
     assert.ok(last[2] > 200 && last[0] < 50, 'Koniec musi zawierać późniejszy niebieski obraz.');
+    assert.ok(red >= 2 && blue >= 2, `Brak klatek AI ze wspólnego bufora: red=${red}, blue=${blue}`);
     assert.deepEqual(errors, []);
     assert.ok((await fs.readdir(path.join(directory, 'buffer'))).filter((f) => f.endsWith('.mp4')).length <= 16);
   });

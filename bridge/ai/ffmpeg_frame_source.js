@@ -24,6 +24,7 @@ class FfmpegFrameSource {
     height = frameHeight,
     pixelFormat = 'bgr24',
     realtimeInput = false,
+    subscribeJpeg,
     ffmpegPath =
       process.env.SAFEHOOD_FFMPEG_PATH ||
       'ffmpeg',
@@ -64,6 +65,7 @@ class FfmpegFrameSource {
     }
 
     this.input = input.trim();
+    this.subscribeJpeg = subscribeJpeg;
     this.onFrame = onFrame;
     this.onError = onError;
     this.onExit = onExit;
@@ -116,11 +118,14 @@ class FfmpegFrameSource {
 
     const inputOptions = [];
 
-    if (this.realtimeInput) {
+    if (this.subscribeJpeg) {
+      inputOptions.push('-f', 'mjpeg', '-framerate', String(this.framesPerSecond),
+        '-analyzeduration', '0', '-probesize', '32');
+    } else if (this.realtimeInput) {
       inputOptions.push('-re');
     }
 
-    if (/^rtsps?:\/\//i.test(this.input)) {
+    if (!this.subscribeJpeg && /^rtsps?:\/\//i.test(this.input)) {
       inputOptions.push(
         '-rtsp_transport',
         'tcp',
@@ -140,7 +145,7 @@ class FfmpegFrameSource {
       '-nostdin',
       ...inputOptions,
       '-i',
-      this.input,
+      this.subscribeJpeg ? 'pipe:0' : this.input,
       '-an',
       '-sn',
       '-dn',
@@ -160,7 +165,7 @@ class FfmpegFrameSource {
         shell: false,
         windowsHide: true,
         stdio: [
-          'ignore',
+          this.subscribeJpeg ? 'pipe' : 'ignore',
           'pipe',
           'pipe',
         ],
@@ -168,6 +173,16 @@ class FfmpegFrameSource {
     );
 
     this._child = child;
+    if (this.subscribeJpeg) {
+      // Drop samples while the local converter is busy. Never back up the recorder.
+      child.stdin.on('error', () => {}); // Decoder exit can race a final write.
+      const unsubscribe = this.subscribeJpeg((jpeg) => {
+        if (!this._stopping && child.stdin.writable && !child.stdin.writableNeedDrain) {
+          child.stdin.write(jpeg);
+        }
+      });
+      child.once('close', unsubscribe);
+    }
 
     child.stdout.on(
       'data',
