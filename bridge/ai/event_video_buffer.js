@@ -178,7 +178,8 @@ class EventVideoBuffer {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(externalEventId) || !Number.isSafeInteger(occurredAtMillis) ||
         Math.abs(this.now() - occurredAtMillis) > 5000) return 'late';
     const capture = {externalEventId, occurredAtMillis, createdAtMillis: this.now(),
-      directory: path.join(this.workDirectory, randomUUID()), parts: [], copied: new Set()};
+      directory: path.join(this.workDirectory, randomUUID()), parts: [], copied: new Set(),
+      originMillis: this.originMillis, mediaAtRequest: this.latestMediaSeconds};
     this._capture = capture;
     this._io = this._io.then(async () => {
       await fs.mkdir(capture.directory, {recursive: true, mode: 0o700});
@@ -221,13 +222,20 @@ class EventVideoBuffer {
           row.start - rows[i - 1].end > SEGMENT_GAP_TOLERANCE_SECONDS));
       }
       this._resetMarker = resetMarker || this._resetMarker;
-      if (this.originMillis === null) this.originMillis = this.now() - latest * 1000;
-      if (latest > this.latestMediaSeconds) this._lastSegmentAt = this.now();
+      if (this.originMillis === null || latest > this.latestMediaSeconds) {
+        const observedAt = this.now();
+        // Keep the mapping close to live video. RTSP media time and the PC
+        // clock can drift apart after the first segment of a long session.
+        this.originMillis = observedAt - latest * 1000;
+        this._lastSegmentAt = observedAt;
+      }
       this.latestMediaSeconds = latest;
     }
     const capture = this._capture;
     if (capture && this.originMillis !== null) {
-      const trigger = Math.max(0, (capture.occurredAtMillis - this.originMillis) / 1000);
+      // Each recording keeps its original estimate while later segments arrive.
+      capture.originMillis ??= this.originMillis;
+      const trigger = (capture.occurredAtMillis - capture.originMillis) / 1000;
       const start = Math.max(0, trigger - this.prebufferSeconds);
       const end = trigger + this.postbufferSeconds;
       for (const row of rows) {
@@ -242,7 +250,8 @@ class EventVideoBuffer {
         capture.copied.add(row.start);
       }
       capture.parts.sort((a, b) => a.start - b.start);
-      if (force || this.latestMediaSeconds >= end - 0.05 ||
+      if (force || (this.latestMediaSeconds > capture.mediaAtRequest &&
+          this.latestMediaSeconds >= end - 0.05) ||
           this.now() - capture.createdAtMillis > (this.postbufferSeconds + 20) * 1000) {
         await this._finishCapture();
       }
@@ -256,12 +265,12 @@ class EventVideoBuffer {
   async _finishCapture() {
     const capture = this._capture;
     if (!capture) return;
-    if (this.originMillis === null) {
+    if (capture.originMillis === null) {
       await this._cancel(new Error('Bufor kamery nie dostarczył nagrania.'));
       return;
     }
 
-    const trigger = (capture.occurredAtMillis - this.originMillis) / 1000;
+    const trigger = (capture.occurredAtMillis - capture.originMillis) / 1000;
     const runs = [];
     for (const part of capture.parts) {
       const run = runs.at(-1);
@@ -276,7 +285,11 @@ class EventVideoBuffer {
     const start = first ? Math.max(trigger - this.prebufferSeconds, first.start) : 0;
     const end = parts ? Math.min(trigger + this.postbufferSeconds, parts.at(-1).end) : 0;
     if (!first || end - start < 1) {
-      await this._cancel(new Error('Brak ciągłego obrazu wokół wykrycia.'));
+      const ranges = runs.map((run) =>
+        `${run[0].start.toFixed(2)}–${run.at(-1).end.toFixed(2)}`).join(', ') || 'brak';
+      await this._cancel(new Error('Brak ciągłego obrazu wokół wykrycia. ' +
+        `Wykrycie: ${trigger.toFixed(2)} s; fragmenty: ${ranges}; ` +
+        `koniec bufora: ${this.latestMediaSeconds.toFixed(2)} s.`));
       return;
     }
 

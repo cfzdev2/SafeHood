@@ -170,6 +170,24 @@ test('reset zegara zachowuje skopiowany fragment z wykryciem', async (t) => {
   assert.equal(h.cancellations.length, 0);
 });
 
+test('po długim czasie wykrycie trafia w bieżący obraz mimo rozjazdu zegarów', async (t) => {
+  const h = await bufferHarness(t);
+  await h.segments([[0, 2]]);
+  h.advance(30000);
+  // Media time has advanced much farther than the computer clock.
+  await h.segments([[44, 46], [46, 48], [48, 50]]);
+  assert.equal(h.trigger(), 'queued');
+  await h.buffer._io;
+  assert.equal(h.cancellations.length, 0);
+  assert.equal(h.captures.length, 0);
+  h.advance(2100);
+  await h.segments([[46, 48], [48, 50], [50, 52]]);
+  assert.equal(h.captures.length, 1);
+  assert.deepEqual(h.captures[0].parts.map((part) => part.start), [44, 46, 48, 50]);
+  assert.equal(h.captures[0].trimStartSeconds, 1);
+  assert.equal(h.captures[0].prebufferMillis, 5000);
+});
+
 test('wadliwy indeks nie zatrzymuje FFmpeg i bufor wraca do pracy', async (t) => {
   const h = await bufferHarness(t);
   await h.segments([[0, 2]]);
