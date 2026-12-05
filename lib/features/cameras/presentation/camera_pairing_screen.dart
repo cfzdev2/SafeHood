@@ -342,6 +342,8 @@ class _CameraPairingScreenState extends State<CameraPairingScreen> {
       'Motorola nie odpowiedziała. Sprawdź, czy nadal jest w trybie parowania.',
     'motorolaHomeNetwork' =>
       'Motorola nie widzi wpisanej sieci. Sprawdź nazwę i pasmo 2,4 GHz.',
+    'motorolaNetworkListUnreadable' =>
+      'SafeHood nie odczytał listy sieci z Motoroli. Odczekaj chwilę i spróbuj ponownie.',
     'motorolaWifiFormat' =>
       'Ta Motorola obsługuje tutaj nazwy i hasła z literami A–Z, cyframi, '
           'spacjami, kropką, myślnikiem lub podkreśleniem. Użyj sieci WPA2.',

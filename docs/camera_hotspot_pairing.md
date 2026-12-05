@@ -18,7 +18,9 @@ for cases where the automatic check cannot find a service.
 For the Motorola FOCUS72-W pilot, the `CameraHD-0172…` hotspot must match
 the camera's radio address and the camera must identify itself as firmware
 03.10.34. SafeHood checks that the camera can see the selected home network
-before it passes the Wi-Fi settings. Use a visible 2.4 GHz WPA2-Personal
+before it passes the Wi-Fi settings. It accepts both bare and quoted SSIDs
+from the camera, and retries the read briefly in case the scan is still
+running. Use a visible 2.4 GHz WPA2-Personal
 network. This legacy setup currently accepts letters A–Z (either case), digits,
 spaces, dots, underscores and hyphens in the network name and passphrase.
 It does not set a camera account or use a vendor account. Treat the home

@@ -25,15 +25,24 @@ public final class CameraPairingMotorolaTest {
         check(good.calls.equals(List.of("get_version", "get_rt_list", "setup_wireless_save", "restart_system")));
         check(good.setupValue.equals("1002000081200000000000" + HOME + PASSWORD));
 
+        final String longSsid = "12345678901234567890123456789012";
+        final String quotedList = "\ufeff<wl><w><s>&quot;" + longSsid + "&quot;</s></w></wl>";
+        final var delayedList = new Camera(VERSION, List.of("<wl><n>0</n></wl>", quotedList),
+                "setup_wireless_save: 0", "restart_system: 0");
+        check(delayedList.client.configure(longSsid, PASSWORD) == CameraPairingOnvif.Outcome.ACCEPTED);
+        check(delayedList.calls.equals(List.of("get_version", "get_rt_list", "get_rt_list",
+                "setup_wireless_save", "restart_system")));
+        check(delayedList.setupValue.equals("1002000321200000000000" + longSsid + PASSWORD));
+
         final var unknownFirmware = new Camera("get_version: 09.01.00", LIST, null, null);
         rejected(unknownFirmware, HOME, PASSWORD, "motorolaProfile");
         check(unknownFirmware.calls.equals(List.of("get_version")));
-        final var unknownSsid = new Camera(VERSION, LIST, null, null);
-        rejected(unknownSsid, "Dom", PASSWORD, "motorolaHomeNetwork");
-        check(unknownSsid.calls.equals(List.of("get_version", "get_rt_list")));
+        final var unknownSsid = new Camera(VERSION, "<wl><w><s>\"Dom Test \"</s></w></wl>", null, null);
+        rejected(unknownSsid, HOME, PASSWORD, "motorolaHomeNetwork");
+        check(unknownSsid.calls.equals(List.of("get_version", "get_rt_list", "get_rt_list", "get_rt_list")));
         final var untrustedList = new Camera(VERSION, "<!DOCTYPE wifi_list>" + LIST, null, null);
-        rejected(untrustedList, HOME, PASSWORD, "motorolaHomeNetwork");
-        check(untrustedList.calls.equals(List.of("get_version", "get_rt_list")));
+        rejected(untrustedList, HOME, PASSWORD, "motorolaNetworkListUnreadable");
+        check(untrustedList.calls.equals(List.of("get_version", "get_rt_list", "get_rt_list", "get_rt_list")));
         final var badInput = new Camera(VERSION, LIST, null, null);
         rejected(badInput, HOME, "Testwifi&123", "motorolaWifiFormat");
         check(badInput.calls.isEmpty());
@@ -67,14 +76,19 @@ public final class CameraPairingMotorolaTest {
         final List<String> calls = new ArrayList<>();
         final CameraPairingMotorola client;
         String setupValue;
+        private int listsRead;
 
         Camera(String version, String list, String saved, String restarted) {
+            this(version, List.of(list), saved, restarted);
+        }
+
+        Camera(String version, List<String> lists, String saved, String restarted) {
             client = new CameraPairingMotorola(endpoint -> {
                 final String command = endpoint.substring(endpoint.indexOf("&command=") + 9).split("&", 2)[0];
                 calls.add(command);
                 final String response = switch (command) {
                     case "get_version" -> version;
-                    case "get_rt_list" -> list;
+                    case "get_rt_list" -> lists.get(Math.min(listsRead++, lists.size() - 1));
                     case "setup_wireless_save" -> {
                         setupValue = URLDecoder.decode(endpoint.split("&setup=", 2)[1], StandardCharsets.UTF_8);
                         yield saved;

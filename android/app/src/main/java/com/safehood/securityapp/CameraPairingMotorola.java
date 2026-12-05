@@ -20,6 +20,10 @@ final class CameraPairingMotorola {
     private static final String COMMAND = "/?action=command&command=";
     private static final Pattern HOTSPOT = Pattern.compile("(?i)CameraHD-0172([0-9a-f]{6})");
     private static final Pattern ACK = Pattern.compile("setup_wireless_save: *(-?[0-9]{1,5})");
+    private static final int NETWORK_READ_ATTEMPTS = 3;
+    private static final long NETWORK_READ_PAUSE_MS = 850;
+
+    private enum NetworkMatch { FOUND, MISSING, INCONCLUSIVE }
 
     interface LocalRequests {
         CameraPairingOnvif.Reply get(String endpoint) throws IOException;
@@ -53,8 +57,7 @@ final class CameraPairingMotorola {
         // Reconfirm the profile and that the camera can actually see the selected network.
         // The home password has not been sent at this point.
         inspect();
-        final var available = read("get_rt_list");
-        if (!hasNetwork(available.body(), ssid)) throw error("motorolaHomeNetwork");
+        confirmHomeNetwork(ssid);
 
         ensureActive();
         final CameraPairingOnvif.Reply saved;
@@ -100,12 +103,31 @@ final class CameraPairingMotorola {
         return new String(response.body(), StandardCharsets.UTF_8).trim();
     }
 
-    private static boolean hasNetwork(byte[] bytes, String ssid) {
-        final String body = new String(bytes, StandardCharsets.UTF_8);
+    private void confirmHomeNetwork(String ssid) throws CameraPairingOnvif.PairingException {
+        boolean sawUsableList = false;
+        for (int attempt = 0; attempt < NETWORK_READ_ATTEMPTS; attempt++) {
+            if (attempt > 0) {
+                try {
+                    Thread.sleep(NETWORK_READ_PAUSE_MS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    throw error("cancelled");
+                }
+            }
+            final NetworkMatch match = matchNetwork(text(read("get_rt_list")), ssid);
+            if (match == NetworkMatch.FOUND) return;
+            sawUsableList |= match == NetworkMatch.MISSING;
+        }
+        throw error(sawUsableList ? "motorolaHomeNetwork" : "motorolaNetworkListUnreadable");
+    }
+
+    private static NetworkMatch matchNetwork(String response, String ssid) {
+        final String body = response.startsWith("\ufeff") ? response.substring(1).trim() : response;
         // Use the same XML restrictions on Android and the test JVM.
-        if (body.contains("<!DOCTYPE") || body.contains("<!ENTITY")) return false;
+        if (body.contains("<!DOCTYPE") || body.contains("<!ENTITY")) return NetworkMatch.INCONCLUSIVE;
         try {
             final var xml = DocumentBuilderFactory.newInstance();
+            xml.setNamespaceAware(true);
             xml.setExpandEntityReferences(false);
             final var parser = xml.newDocumentBuilder();
             parser.setErrorHandler(new DefaultHandler());
@@ -113,33 +135,43 @@ final class CameraPairingMotorola {
                 throw new SAXException("External entities not allowed");
             });
             final var root = parser.parse(new InputSource(new StringReader(body))).getDocumentElement();
-            final boolean compact = root.getTagName().equals("wl");
-            if (!compact && !root.getTagName().equals("wifi_list")) return false;
+            final boolean compact = "wl".equals(root.getLocalName());
+            if (!compact && !"wifi_list".equals(root.getLocalName())) return NetworkMatch.INCONCLUSIVE;
             final String entryName = compact ? "w" : "wifi";
             final String ssidName = compact ? "s" : "ssid";
+            boolean sawNetwork = false;
             for (Node node = root.getFirstChild(); node != null; node = node.getNextSibling()) {
-                if (!(node instanceof Element entry) || !entryName.equals(entry.getTagName())) continue;
+                if (!(node instanceof Element entry) || !entryName.equals(entry.getLocalName())) continue;
                 for (Node field = entry.getFirstChild(); field != null; field = field.getNextSibling()) {
-                    if (field instanceof Element element && element.getTagName().equals(ssidName)
-                            && onlyText(element).equals(ssid)) return true;
+                    if (!(field instanceof Element element) || !ssidName.equals(element.getLocalName())) continue;
+                    final String network = readSsid(element);
+                    if (network.equals(ssid)) return NetworkMatch.FOUND;
+                    if (!network.isEmpty()) sawNetwork = true;
                 }
             }
+            return sawNetwork ? NetworkMatch.MISSING : NetworkMatch.INCONCLUSIVE;
         } catch (Exception malformed) {
             // A malformed list or a web page is never trusted as evidence of the home network.
+            return NetworkMatch.INCONCLUSIVE;
         }
-        return false;
     }
 
-    private static String onlyText(Element element) {
+    private static String readSsid(Element element) {
         final var value = new StringBuilder();
         for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
             if (node.getNodeType() != Node.TEXT_NODE && node.getNodeType() != Node.CDATA_SECTION_NODE) {
                 return "";
             }
             value.append(node.getNodeValue());
-            if (value.length() > 32) return "";
+            if (value.length() > 96) return "";
         }
-        return value.toString();
+        final String raw = value.toString();
+        final String wrapped = raw.trim();
+        // The camera can wrap the name in quotes. Preserve actual spaces inside
+        // the quotes or in a bare name, and keep the comparison case sensitive.
+        final String name = wrapped.length() >= 2 && wrapped.startsWith("\"") && wrapped.endsWith("\"")
+                ? wrapped.substring(1, wrapped.length() - 1) : raw;
+        return name.getBytes(StandardCharsets.UTF_8).length <= 32 ? name : "";
     }
 
     private static void ensureActive() throws CameraPairingOnvif.PairingException {
