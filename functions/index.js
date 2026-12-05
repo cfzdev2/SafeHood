@@ -50,6 +50,7 @@ const {
   CameraEventSnapshotError,
   buildSnapshotPath,
   decodeJpegBase64,
+  isJpeg,
   maximumSnapshotBytes,
   normalizeDocumentId,
   savePhoneMotionSnapshot,
@@ -64,6 +65,8 @@ const {createClipUploadHandler, savePhoneMotionClip} =
   require("./camera_event_clip");
 const {prepareGrant, checkSource, createIncidentClipHandler} =
   require("./incident_clip");
+const {createIncidentSnapshotHandler, eventMediaFields,
+  updateLinkedIncidentMedia} = require("./incident_event_media");
 const phoneClipWaitMillis = 2 * 60 * 1000;
 const {createIncidentLiveHandler} = require("./incident_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
@@ -830,6 +833,12 @@ exports.getIncidentClip = onCall(
       HttpsError}),
 );
 
+exports.getIncidentSnapshot = onCall(
+    {region: "europe-central2"},
+    createIncidentSnapshotHandler({db, getBucket: () => getStorage().bucket(),
+      HttpsError, maximumSnapshotBytes, isJpeg}),
+);
+
 exports.updateIncidentLive = onCall(
     {region: "europe-central2", timeoutSeconds: 10, maxInstances: 4},
     createIncidentLiveHandler({db, Timestamp, HttpsError}),
@@ -1182,7 +1191,13 @@ exports.escalateCameraEvent = onCall(
         );
       }
 
-      const generation = data.attachClip === true ?
+      // Updated clients disclose automatic sharing before sending the report.
+      // Keep older clients' explicit choice and existing grants intact.
+      const shareEventMedia = data.shareEventMedia === true;
+      if (shareEventMedia && request.auth.token?.email_verified !== true) {
+        throw new HttpsError("permission-denied", "Potwierdź adres e-mail.");
+      }
+      const generation = !shareEventMedia && data.attachClip === true ?
         await prepareGrant(request, initialEvent, eventId,
             getStorage().bucket(), HttpsError) : null;
 
@@ -1354,12 +1369,18 @@ exports.escalateCameraEvent = onCall(
                       expiresAt:
                           expiresAtTimestamp,
                       status: "active",
-                      hasRecording: Boolean(generation),
-                      eventClipShared: Boolean(generation),
-                      ...(generation ? {eventClipGeneration: generation} : {}),
-                      recordingDurationSeconds: generation &&
-                          Number.isFinite(event.clipDurationMillis) ?
-                        Math.round(event.clipDurationMillis / 1000) : null,
+                      ...(shareEventMedia ? {
+                        eventMediaShared: true,
+                        ...eventMediaFields(event, eventId),
+                      } : {
+                        hasRecording: Boolean(generation),
+                        eventClipShared: Boolean(generation),
+                        ...(generation ?
+                          {eventClipGeneration: generation} : {}),
+                        recordingDurationSeconds: generation &&
+                            Number.isFinite(event.clipDurationMillis) ?
+                          Math.round(event.clipDurationMillis / 1000) : null,
+                      }),
                       participantIds,
                     },
                 );
@@ -5214,13 +5235,17 @@ exports.uploadBridgeCameraEventSnapshot =
                 // A delayed motion upload must not displace a confirmed photo.
                 if (confirmedType ? freshEvent.type !== confirmedType :
                   freshEvent.confirmedSnapshotType) return;
-                transaction.update(eventRef, {
+                const media = {
                   ...(confirmedType ?
                     {confirmedSnapshotType: confirmedType} : {}),
                   snapshotPath,
                   snapshotUpdatedAt: FieldValue.serverTimestamp(),
                   updatedAt: FieldValue.serverTimestamp(),
-                });
+                };
+                await updateLinkedIncidentMedia(
+                    transaction, eventRef, freshEvent, media,
+                );
+                transaction.update(eventRef, media);
               });
             }
 

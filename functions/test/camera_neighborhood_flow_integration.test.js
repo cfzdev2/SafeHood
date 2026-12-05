@@ -98,6 +98,7 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
     connectionType: "onvif",
     aiEnabled: true,
     aiPersonEnabled: true,
+    aiRecordingEnabled: true,
     notificationSettings: {enabled: true, personEnabled: true},
   });
   batch.set(db.doc(`bridgeCredentials/${bridgeId}`), {
@@ -339,4 +340,54 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
       }
     });
   }
+  await t.test("nowe zgłoszenie dostaje zdjęcie i film po ich zapisaniu",
+      async () => {
+        const pending = {...detection, externalEventId: randomUUID(),
+          occurredAt: new Date().toISOString()};
+        const {eventId} = await sendFromBridge(
+            functions.ingestBridgeCameraEvent, pending);
+        const {id} = await callAs(functions.escalateCameraEvent, ownerId, {
+          eventId, title: "Nietypowa aktywność", shareEventMedia: true,
+        });
+        const reportRef = doc(neighbor.firestore(), "incidents", id);
+        let report = (await getDoc(reportRef)).data();
+        assert.equal(report.eventMediaShared, true);
+        assert.equal(report.eventSnapshotAvailable, false);
+        assert.equal(report.hasRecording, false);
+        const getPhoto = (uid) =>
+          callAs(functions.getIncidentSnapshot, uid, {incidentId: id});
+        await assert.rejects(getPhoto(neighborId), {code: "not-found"});
+        const occurredAtMillis = Date.parse(pending.occurredAt);
+        const photo = await sendFromBridge(
+            functions.uploadBridgeCameraEventSnapshot, {
+              cameraId, externalEventId: pending.externalEventId,
+              occurredAtMillis, capturedAtMillis: occurredAtMillis,
+              jpegBase64: jpeg.toString("base64"),
+            });
+        const bridgeClip = readFileSync(join(__dirname,
+            "../../tools/fake_clip.mp4"));
+        await sendFromBridge(functions.uploadBridgeCameraEventClip, {
+          cameraId, externalEventId: pending.externalEventId, occurredAtMillis,
+          prebufferMillis: 0, mp4Base64: bridgeClip.toString("base64"),
+        });
+        report = (await getDoc(reportRef)).data();
+        assert.equal(report.eventSnapshotAvailable, true);
+        assert.equal(report.hasRecording, true);
+        assert.equal(report.snapshotPath, undefined);
+        assert.equal(report.clipPath, undefined);
+        assert.deepEqual(Buffer.from(
+            (await getPhoto(neighborId)).jpegBase64, "base64",
+        ), jpeg);
+        assert.deepEqual(Buffer.from(
+            (await fetchClip(neighborId, id)).mp4Base64, "base64",
+        ), bridgeClip);
+        await assertFails(getBytes(ref(neighbor.storage(`gs://${bucket}`),
+            photo.snapshotPath)));
+        await assert.rejects(getPhoto(farId), {code: "permission-denied"});
+        await assert.rejects(fetchClip(farId, id), {code: "permission-denied"});
+        await db.doc(`incidents/${id}`).update({status: "resolved"});
+        await assert.rejects(getPhoto(neighborId), {code: "permission-denied"});
+        await assert.rejects(fetchClip(neighborId, id),
+            {code: "permission-denied"});
+      });
 });

@@ -39,7 +39,8 @@ const harness = ({camera = {}, event = {}, receipt = {},
       source: "local-ai", externalEventId: uuid, result: {eventId},
       occurredAt: new Date(occurredAtMillis).toISOString(), ...receipt});
   }
-  const ref = (name) => ({path: name,
+  const ref = (name) => ({path: name, id: name.split("/").at(-1),
+    firestore: db,
     collection: (part) => ({doc: (id) => ref(`${name}/${part}/${id}`)}),
     get: async () => ({exists: documents.has(name),
       data: () => documents.get(name)}),
@@ -344,4 +345,16 @@ test("ponownie kontroluje uprawnienia przed podpięciem filmu", async () => {
   assert.equal((await h.send()).status, 403);
   assert.equal(h.stored(), null);
   assert.equal(h.documents.get(`cameraEvents/${eventId}`).clipPath, undefined);
+});
+
+test("późne nagranie staje się dostępne uczestnikom", async () => {
+  const h = harness({event: {status: "escalated", incidentId: "report"}});
+  h.documents.set("incidents/report", {eventMediaShared: true,
+    reporterId: ownerId, cameraEventId: eventId, cameraId, status: "active",
+    expiresAt: Timestamp.fromMillis(Date.now() + 60000)});
+  assert.equal((await h.send()).status, 200);
+  const report = h.documents.get("incidents/report");
+  assert.equal(report.hasRecording, true);
+  assert.equal(report.eventClipShared, true);
+  assert.equal(report.clipPath, undefined);
 });

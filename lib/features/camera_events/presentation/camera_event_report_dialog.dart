@@ -1,24 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../domain/camera_event.dart';
-import 'widgets/clip_preparation_notice.dart';
-
 class CameraEventReportResult {
   final String title;
   final String description;
 
-  final bool attachClip;
   const CameraEventReportResult({
     required this.title,
     required this.description,
-    required this.attachClip,
   });
 }
 
 class CameraEventReportDialog extends StatefulWidget {
-  final CameraEvent? event;
-  bool get canAttachClip => event?.privateClipPath != null;
-  const CameraEventReportDialog({super.key, required this.event});
+  const CameraEventReportDialog({super.key});
 
   @override
   State<CameraEventReportDialog> createState() =>
@@ -40,15 +33,6 @@ class _CameraEventReportDialogState extends State<CameraEventReportDialog> {
   final TextEditingController _descriptionController = TextEditingController();
 
   bool _closing = false;
-  bool _attachClip = false;
-
-  @override
-  void didUpdateWidget(CameraEventReportDialog oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.event?.privateClipPath != widget.event?.privateClipPath) {
-      _attachClip = false;
-    }
-  }
 
   @override
   void dispose() {
@@ -81,7 +65,6 @@ class _CameraEventReportDialogState extends State<CameraEventReportDialog> {
       CameraEventReportResult(
         title: _selectedType,
         description: _descriptionController.text.trim(),
-        attachClip: widget.canAttachClip && _attachClip,
       ),
     );
   }
@@ -132,22 +115,11 @@ class _CameraEventReportDialogState extends State<CameraEventReportDialog> {
                 border: OutlineInputBorder(),
               ),
             ),
-            if (widget.canAttachClip)
-              CheckboxListTile(
-                value: _attachClip,
-                onChanged: _closing
-                    ? null
-                    : (v) => setState(() {
-                        _attachClip = v == true;
-                      }),
-                title: const Text('Dołącz nagranie'),
-                subtitle: const Text(
-                  'Uczestnicy obejrzą tylko ten film, dopóki zgłoszenie jest aktywne.',
-                ),
-                contentPadding: EdgeInsets.zero,
-              )
-            else if (widget.event?.clipPendingUntil case final until?)
-              ClipPreparationNotice(until: until, reporting: true),
+            const SizedBox(height: 8),
+            const Text(
+              'Uczestnicy zgłoszenia zobaczą zdjęcie i nagranie z tego '
+              'wykrycia, jeśli są dostępne. Obraz na żywo udostępnisz osobno.',
+            ),
           ],
         ),
       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +9,7 @@ import '../domain/incident.dart';
 import 'incident_chat_screen.dart';
 import 'incident_live_panel.dart';
 import 'incident_clip_panel.dart';
+import 'incident_snapshot_panel.dart';
 
 class IncidentDetailsScreen
     extends StatefulWidget {
@@ -33,8 +36,14 @@ class _IncidentDetailsScreenState
   bool _loadingContact = false;
   bool _savingResponse = false;
 
-  Incident get incident =>
-      widget.incident;
+  late Incident _incident = widget.incident;
+  late final String? _initialUid = _currentUid;
+  StreamSubscription<Incident?>? _updates;
+  StreamSubscription<User?>? _authChanges;
+  Timer? _expiry;
+  bool _unavailable = false;
+
+  Incident get incident => _incident;
 
   String? get _currentUid =>
       FirebaseAuth.instance.currentUser?.uid;
@@ -62,10 +71,49 @@ class _IncidentDetailsScreenState
   @override
   void initState() {
     super.initState();
-
+    final uid = _initialUid;
+    _updates = _incidentService.watchIncident(incident.id).listen(
+      (value) {
+        if (!mounted) return;
+        setState(() {
+          _unavailable = value == null ||
+              _currentUid != uid ||
+              !value.participantIds.contains(uid);
+          if (!_unavailable) _incident = value!;
+        });
+        if (!_unavailable) _scheduleExpiry();
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _unavailable = true);
+      },
+    );
+    _authChanges = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (mounted && user?.uid != uid) {
+        setState(() => _unavailable = true);
+      }
+    });
+    _scheduleExpiry();
     if (_isActive && !_isReporter) {
       _loadReporterContact();
     }
+  }
+
+  void _scheduleExpiry() {
+    _expiry?.cancel();
+    final expires = incident.expiresAt;
+    if (expires != null && expires.isAfter(DateTime.now())) {
+      _expiry = Timer(expires.difference(DateTime.now()), () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    unawaited(_updates?.cancel());
+    unawaited(_authChanges?.cancel());
+    super.dispose();
   }
 
   Future<void> _loadReporterContact() async {
@@ -198,6 +246,12 @@ class _IncidentDetailsScreenState
   @override
   Widget build(BuildContext context) {
     final isActive = _isActive;
+    if (_unavailable || _currentUid != _initialUid) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Szczegóły zgłoszenia')),
+        body: const Center(child: Text('Zgłoszenie jest niedostępne.')),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -329,50 +383,46 @@ class _IncidentDetailsScreenState
 
           const SizedBox(height: 20),
 
-          Text(
-            isActive
-                ? 'Transmisja zdarzenia'
-                : 'Nagranie zdarzenia',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(
-                  fontWeight:
-                      FontWeight.bold,
+          if (isActive && incident.participantIds.contains(_currentUid)) ...[
+            if (incident.eventMediaShared) ...[
+              IncidentSnapshotPanel(
+                key: ValueKey((
+                  incident.id,
+                  incident.eventSnapshotAvailable,
+                  incident.eventSnapshotUpdatedAt,
+                )),
+                incident: incident,
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (incident.eventClipShared)
+              IncidentClipPanel(
+                key: ValueKey('clip-${incident.id}-$_currentUid'),
+                incident: incident,
+              )
+            else if (incident.eventMediaShared)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.movie_outlined),
+                  title: Text('Nagranie zdarzenia'),
+                  subtitle: Text('Pojawi się, gdy kamera zapisze nagranie.'),
                 ),
-          ),
-
-          const SizedBox(height: 8),
-
-          if (isActive)
-            IncidentLivePanel(key: ValueKey(incident.id), incident: incident)
-          else
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(incident.eventClipShared
-                    ? 'Dostęp do nagrania zakończył się wraz ze zgłoszeniem.'
-                    : 'Brak dostępnego nagrania'),
+              ),
+            const SizedBox(height: 16),
+            Text(
+              'Transmisja na żywo',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
-
-          if (isActive && incident.eventClipShared &&
-              incident.participantIds.contains(_currentUid))
-            IncidentClipPanel(key: ValueKey('clip-${incident.id}-$_currentUid'), incident: incident),
-
-          if (isActive && incident.eventClipShared && incident.hasRecording &&
-              incident
-                      .recordingDurationSeconds !=
-                  null) ...[
             const SizedBox(height: 8),
-            Text(
-              'Długość nagrania: '
-              '${_formatDuration(
-                incident
-                    .recordingDurationSeconds!,
-              )}',
+            IncidentLivePanel(key: ValueKey(incident.id), incident: incident),
+          ] else if (incident.eventMediaShared || incident.eventClipShared)
+            const Card(
+              child: ListTile(
+                title: Text('Dostęp do materiałów zakończył się wraz ze zgłoszeniem.'),
+              ),
             ),
-          ],
 
           if (isActive) ...[
             const SizedBox(height: 24),
@@ -794,17 +844,6 @@ class _IncidentDetailsScreenState
       case IncidentResponseStatus.onSite:
         return 'Jest na miejscu';
     }
-  }
-
-  static String _formatDuration(
-    int seconds,
-  ) {
-    final minutes = seconds ~/ 60;
-    final remainingSeconds =
-        seconds % 60;
-
-    return '$minutes:'
-        '${remainingSeconds.toString().padLeft(2, '0')}';
   }
 
   static String _formatDateTime(

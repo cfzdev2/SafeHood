@@ -116,18 +116,27 @@ class CameraLivePlayback {
   static String? frameSessionFor(VideoPlayerController player) =>
       _frameSessions[player];
 
-  static Future<Uint8List?> readShareFrame(VideoPlayerController player) {
+  static Future<Uint8List?> readShareFrame(
+    VideoPlayerController player, {
+    required int maximumBytes,
+  }) async {
     final session = frameSessionFor(player);
     final size = player.value.size;
-    if (session == null || size.isEmpty || !size.isFinite) {
-      return Future.value(null);
+    if (session == null || size.isEmpty || !size.isFinite) return null;
+
+    Future<Uint8List?> sample(double maxSide) {
+      final scale = math.min(1.0, maxSide / math.max(size.width, size.height));
+      return _frameChannel.invokeMethod<Uint8List>('snapshot', {
+        'session': session,
+        'width': math.max(1, (size.width * scale).round()),
+        'height': math.max(1, (size.height * scale).round()),
+      });
     }
-    final scale = math.min(1.0, 320.0 / math.max(size.width, size.height));
-    return _frameChannel.invokeMethod<Uint8List>('snapshot', {
-      'session': session,
-      'width': math.max(1, (size.width * scale).round()),
-      'height': math.max(1, (size.height * scale).round()),
-    });
+
+    final full = await sample(640);
+    if (full == null || full.length <= maximumBytes) return full;
+    final smaller = await sample(320);
+    return smaller != null && smaller.length <= maximumBytes ? smaller : null;
   }
 
   static Future<CameraLiveFrameStats?> readFrameStats(

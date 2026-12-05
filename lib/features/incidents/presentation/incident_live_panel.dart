@@ -53,6 +53,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
   bool _foreground = true;
   bool _routeCurrent = false;
   bool _startingShare = false;
+  bool _restoringShare = false;
   bool _closed = false;
 
   Incident get _incident => widget.incident;
@@ -112,7 +113,9 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       _active = true;
       final generation = ++_visibility;
       if (_isOwner) {
-        unawaited(_openOwnerPreview(generation));
+        // A direct player takes the camera away from Bridge. Opening or
+        // returning to a report should never reserve that camera.
+        _restoringShare = true;
         unawaited(_restoreShare(generation));
       }
       _watchFrames(generation);
@@ -127,15 +130,18 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       _canWatch &&
       _auth.currentUser?.uid == _uid;
 
-  Future<void> _openOwnerPreview(int generation) async {
+  Future<void> _openPhonePreview(int attempt, String id) async {
+    bool current() =>
+        _canShare &&
+        _shareAttempt == attempt &&
+        _shareId == id &&
+        _share?.independent == false;
     try {
       final camera = await CameraService()
           .getCamera(_incident.cameraId)
           .timeout(const Duration(seconds: 10));
-      if (!_current(generation) || !_isOwner) return;
-      if (camera == null) {
-        throw StateError('Brak kamery zgłoszenia.');
-      }
+      if (!current()) return;
+      if (camera == null) throw StateError('Brak kamery zgłoszenia.');
       final session = CameraLiveSession(
         CameraProviderFactory.create(camera),
         initialVolume: 0,
@@ -146,10 +152,19 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       _redraw();
       await session.resume();
     } catch (error) {
-      if (!_current(generation)) return;
+      if (!current()) return;
       _cameraError = 'Brak podglądu z kamery zgłoszenia.';
       _redraw();
     }
+  }
+
+  void _closePhonePreview() {
+    _motion?.dispose();
+    _motion = null;
+    _session?.removeListener(_redraw);
+    _session?.dispose();
+    _session = null;
+    _cameraError = null;
   }
 
   void _watchFrames(int generation) {
@@ -204,7 +219,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       _supportsCapture(player);
 
   Future<void> _startSharing() async {
-    if (!_canShare || _startingShare) {
+    if (!_canShare || _startingShare || _restoringShare) {
       return;
     }
     final attempt = ++_shareAttempt;
@@ -215,17 +230,17 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       final share = await _relay.start(_incident.id);
       final id = share.id;
       if (!_canShare || attempt != _shareAttempt) {
-        if (!share.independent || _cancelledShares.remove(attempt)) {
+        final cancelled = _cancelledShares.remove(attempt);
+        if (!share.independent || cancelled) {
           await _releaseShare(id);
         }
         return;
       }
-      if (!share.independent && !_supportsCapture(_session?.controller)) {
-        await _releaseShare(id);
-        throw StateError('Brak dostępnego źródła obrazu.');
-      }
       _setShare(share);
-      if (!share.independent) unawaited(_publish(attempt, id));
+      if (!share.independent && _shareId == id) {
+        unawaited(_openPhonePreview(attempt, id));
+        unawaited(_publish(attempt, id));
+      }
     } catch (_) {
       if (attempt == _shareAttempt && _canShare) {
         _shareError = 'Nie udało się udostępnić obrazu.';
@@ -244,10 +259,14 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       final share = await _relay.status(_incident.id);
       if (_current(generation) && attempt == _shareAttempt && !_startingShare) {
         _setShare(share);
-        _redraw();
       }
     } catch (_) {
       // A temporary status failure must not stop an independent publisher.
+    } finally {
+      if (_current(generation)) {
+        _restoringShare = false;
+        _redraw();
+      }
     }
   }
 
@@ -263,11 +282,17 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
     _shareExpiry = Timer(remaining, () {
       _share = null;
       _capture?.cancel();
+      if (!share.independent) _closePhonePreview();
       _redraw();
     });
   }
 
-  Future<void> _publish(int attempt, String id, [int misses = 0]) async {
+  Future<void> _publish(
+    int attempt,
+    String id, {
+    int misses = 0,
+    bool hasPublished = false,
+  }) async {
     bool current() => _canShare && _shareAttempt == attempt && _shareId == id;
     if (!current()) return;
     try {
@@ -275,17 +300,26 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
       final jpeg = _hasFrame(player)
           ? await CameraLivePlayback.readShareFrame(
               player!,
-            ).timeout(const Duration(milliseconds: 1500))
+              maximumBytes: IncidentLiveService.maximumFrameBytes,
+            ).timeout(const Duration(milliseconds: 1500), onTimeout: () => null)
           : null;
       if (!current()) return;
       if (jpeg == null || !identical(player, _session?.controller)) {
-        if (++misses >= 6) throw StateError('Brak obrazu.');
+        // A fallback phone player may need time to connect the first time.
+        if (++misses >= (hasPublished ? 6 : 35)) {
+          throw StateError('Brak obrazu.');
+        }
       } else {
         await _relay.send(_incident.id, id, jpeg);
         misses = 0;
+        hasPublished = true;
       }
       if (current()) {
-        _capture = Timer(_captureDelay, () => _publish(attempt, id, misses));
+        _capture = Timer(
+          _captureDelay,
+          () =>
+              _publish(attempt, id, misses: misses, hasPublished: hasPublished),
+        );
       }
     } catch (_) {
       if (current()) {
@@ -311,12 +345,14 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
     _capture?.cancel();
     final id = _shareId;
     _setShare(null);
+    _closePhonePreview();
     if (id != null) unawaited(_releaseShare(id));
   }
 
   void _leave() {
     _visibility++;
     _active = false;
+    _restoringShare = false;
     if (_share?.independent == true) {
       // The receiver keeps the explicitly shared report live after navigation.
       _shareAttempt++;
@@ -331,13 +367,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
     unawaited(_frames?.cancel());
     _frames = null;
     _frame = null;
-    _cameraError = null;
     _shareError = null;
-    _motion?.dispose();
-    _motion = null;
-    _session?.removeListener(_redraw);
-    _session?.dispose();
-    _session = null;
   }
 
   @override
@@ -353,16 +383,26 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
   Widget _picture() {
     if (!_isOpen) return _message('Transmisja zakończona.');
     if (!_canWatch) return _message('Brak dostępu do transmisji.');
-    if (!_isOwner || (_frame != null && _share?.independent == true)) {
+    if (!_isOwner || _share?.independent == true) {
       final frame = _frame;
       return frame == null
-          ? _message('Czekam, aż autor zgłoszenia udostępni obraz.')
+          ? _message(
+              _isOwner
+                  ? 'Czekam na obraz z Bridge…'
+                  : 'Czekam, aż autor zgłoszenia udostępni obraz.',
+            )
           : Image.memory(
               frame.jpeg,
-              cacheWidth: 320,
               fit: BoxFit.contain,
               gaplessPlayback: true,
             );
+    }
+    if (_shareId == null) {
+      return _message(
+        _restoringShare
+            ? 'Sprawdzam udostępnianie…'
+            : 'Transmisja jest wyłączona.',
+      );
     }
     final session = _session;
     if (session == null) {
@@ -431,7 +471,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
             )
           else
             FilledButton.icon(
-              onPressed: _startSharing,
+              onPressed: _restoringShare ? null : _startSharing,
               icon: const Icon(Icons.share_outlined),
               label: const Text('Udostępnij obraz uczestnikom'),
             ),

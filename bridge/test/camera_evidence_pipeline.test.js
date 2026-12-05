@@ -135,21 +135,28 @@ test('one real FFmpeg connection provides motion samples, JPEGs and recording se
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-media-worker-'));
     const input = path.join(root, 'input.mp4');
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
-      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=5',
+      '-f', 'lavfi', '-i', 'testsrc2=size=800x450:rate=10:duration=5',
       '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', input]);
     const samples = [];
     const images = [];
+    const previews = [];
     const errors = [];
     const buffer = new EventVideoBuffer({input, directory: path.join(root, 'buffer'),
       workDirectory: path.join(root, 'work'), emitFrames: true,
       onSample: (frame) => samples.push(frame), onSnapshot: (photo) => images.push(photo),
+      onPreview: (photo) => previews.push(photo),
       onError: (error) => errors.push(error)});
     t.after(async () => { await buffer.stop(); await fs.rm(root, {recursive: true, force: true}); });
     await buffer.start();
-    await waitFor(() => samples.length >= 2 && images.length >= 2 && buffer.latestMediaSeconds >= 2);
+    await waitFor(() => samples.length >= 2 && images.length >= 2 &&
+      previews.length > 0 && buffer.latestMediaSeconds >= 2);
     assert.equal(samples[0].length, 64 * 36);
     assert.equal(images[0].readUInt16BE(0), 0xffd8);
     assert.notDeepEqual(images[0], images[1]);
+    const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', 'pipe:0'],
+    {input: previews[0], encoding: 'utf8'});
+    assert.equal(size.trim(), '640x360');
     assert.deepEqual(errors, []);
   });
 

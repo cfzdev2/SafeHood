@@ -28,6 +28,9 @@ class Incident {
 
   final IncidentStatus status;
 
+  final bool eventMediaShared;
+  final bool eventSnapshotAvailable;
+  final DateTime? eventSnapshotUpdatedAt;
   final bool eventClipShared;
   final bool hasRecording;
   final int? recordingDurationSeconds;
@@ -45,6 +48,9 @@ class Incident {
     required this.createdAt,
     this.expiresAt,
     required this.status,
+    this.eventMediaShared = false,
+    this.eventSnapshotAvailable = false,
+    this.eventSnapshotUpdatedAt,
     this.eventClipShared = false,
     required this.hasRecording,
     this.recordingDurationSeconds,
@@ -69,6 +75,9 @@ class Incident {
       'createdAt': createdAt,
       'expiresAt': expiresAt,
       'status': status.name,
+      'eventMediaShared': eventMediaShared,
+      'eventSnapshotAvailable': eventSnapshotAvailable,
+      'eventSnapshotUpdatedAt': eventSnapshotUpdatedAt,
       'eventClipShared': eventClipShared,
       'hasRecording': hasRecording,
       'recordingDurationSeconds':
@@ -116,6 +125,11 @@ class Incident {
       status: _statusFromString(
         map['status'] as String?,
       ),
+      eventMediaShared: map['eventMediaShared'] == true,
+      eventSnapshotAvailable: map['eventSnapshotAvailable'] == true,
+      eventSnapshotUpdatedAt: map['eventSnapshotUpdatedAt'] == null
+          ? null
+          : _dateFromValue(map['eventSnapshotUpdatedAt']),
       eventClipShared: map['eventClipShared'] == true,
       hasRecording:
           map['hasRecording'] as bool? ?? false,

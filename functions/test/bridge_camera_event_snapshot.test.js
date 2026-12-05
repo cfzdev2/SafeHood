@@ -10,6 +10,7 @@ const {Timestamp, FieldValue} = require("firebase-admin/firestore");
 const {HttpsError} = require("firebase-functions/v2/https");
 const snapshotHelpers = require("../camera_event_snapshot");
 const aiMetadataHelpers = require("../camera_event_ai_metadata");
+const {updateLinkedIncidentMedia} = require("../incident_event_media");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
 const readBlock = (startMarker, endMarker = "\n/**") => {
@@ -76,6 +77,7 @@ const createHarness = ({
   let transactionTail = Promise.resolve();
   const makeRef = (documentPath) => ({
     path: documentPath,
+    firestore: db,
     id: documentPath.split("/").pop(),
     collection: (name) => makeCollection(`${documentPath}/${name}`),
     get: async () => ({
@@ -161,7 +163,7 @@ const createHarness = ({
   const exported = {};
   vm.runInNewContext(uploadCode, {
     ...snapshotHelpers, createHash, normalizeBridgeExternalEventId: (id) => id,
-    exports: exported, db, FieldValue,
+    exports: exported, db, FieldValue, updateLinkedIncidentMedia,
     onRequest: (_options, handler) => handler,
     authenticateBridgeRequest: async () => authenticated ?
       {ownerId, bridgeId: "test-bridge"} : null,
@@ -768,3 +770,17 @@ test("zdjęcie osoby ma pierwszeństwo przed ruchem", async () => {
   assert.equal(h.documents.get(eventPath).snapshotPath,
       `users/${ownerId}/cameraEvents/${eventId}/person.jpg`);
 });
+
+test("późne zdjęcie udostępnia się w zgłoszeniu bez ujawniania ścieżki",
+    async () => {
+      const h = createHarness({event: {status: "escalated",
+        incidentId: "report"}});
+      h.documents.set("incidents/report", {eventMediaShared: true,
+        reporterId: ownerId, cameraEventId: eventId, cameraId, status: "active",
+        expiresAt: Timestamp.fromMillis(Date.now() + 60000)});
+      assert.equal((await h.send()).statusCode, 200);
+      const report = h.documents.get("incidents/report");
+      assert.equal(report.eventSnapshotAvailable, true);
+      assert.equal(report.snapshotPath, undefined);
+      assert.equal(report.hasRecording, false);
+    });

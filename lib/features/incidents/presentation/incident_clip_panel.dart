@@ -193,7 +193,7 @@ class _IncidentClipPanelState extends State<IncidentClipPanel>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Nagranie dołączone do zgłoszenia',
+              'Nagranie zdarzenia',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (!_allowed)

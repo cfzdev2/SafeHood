@@ -29,8 +29,8 @@ function buildBufferArguments({input, realtimeInput = true, emitFrames = false})
     '-segment_list_size', '12', '-segment_list_flags', '+live',
     '-segment_wrap', '16', 'segment_%02d.mp4'];
   if (emitFrames) result.push(
-    '-map', '0:v:0', '-an', '-vf', 'fps=1,scale=320:320:force_original_aspect_ratio=decrease',
-    '-c:v', 'mjpeg', '-q:v', '6', '-threads', '1', '-f', 'image2pipe', 'pipe:3',
+    '-map', '0:v:0', '-an', '-vf', "fps=2,scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease",
+    '-c:v', 'mjpeg', '-q:v', '7', '-threads', '1', '-f', 'image2pipe', 'pipe:3',
     '-map', '0:v:0', '-an', '-vf', 'fps=2,scale=64:36',
     '-pix_fmt', 'gray', '-threads', '1', '-f', 'rawvideo', 'pipe:4',
     '-map', '0:v:0', '-an', '-vf', "fps=2,scale=w='min(960,iw)':h=-2",

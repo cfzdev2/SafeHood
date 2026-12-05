@@ -1,5 +1,7 @@
 "use strict";
 
+const {updateLinkedIncidentMedia} = require("./incident_event_media");
+
 const maximumSnapshotBytes =
     5 * 1024 * 1024;
 
@@ -216,9 +218,11 @@ async function savePhoneMotionSnapshot({
     const fresh = (await transaction.get(eventRef)).data();
     if (!fresh || fresh.ownerId !== ownerId || fresh.cameraId !== cameraId ||
         fresh.snapshotPath) return;
-    transaction.update(eventRef, {
+    const media = {
       snapshotPath, snapshotUpdatedAt: timestamp, updatedAt: timestamp,
-    });
+    };
+    await updateLinkedIncidentMedia(transaction, eventRef, fresh, media);
+    transaction.update(eventRef, media);
   });
 }
 

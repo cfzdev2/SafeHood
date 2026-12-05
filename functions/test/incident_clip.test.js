@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {prepareGrant, createIncidentClipHandler} = require("../incident_clip");
+const {createIncidentSnapshotHandler} = require("../incident_event_media");
+const {isJpeg, maximumSnapshotBytes} = require("../camera_event_snapshot");
 
 /** Minimal callable error used by the handler under test. */
 class HttpsError extends Error {
@@ -92,3 +94,48 @@ test("membership revoked during download prevents delivery", async () => {
   f.hooks.download = () => f.i.participantIds.pop();
   await assert.rejects(f.run(), {code: "permission-denied"});
 });
+
+test("automatycznie dołączony klip nie wymaga starego ręcznego grantu",
+    async () => {
+      const f = setup();
+      delete f.i.eventClipGeneration;
+      f.i.eventMediaShared = true;
+      assert.deepEqual(Buffer.from((await f.run()).mp4Base64, "base64"),
+          f.movie);
+    });
+
+test("zdjęcie trafia wyłącznie do aktywnego uczestnika nowego zgłoszenia",
+    async () => {
+      const f = setup();
+      f.i.eventMediaShared = true;
+      f.e.snapshotPath = "users/owner/cameraEvents/event/person.jpg";
+      const jpeg = Buffer.from(readFileSync(join(__dirname,
+          "fixtures/incident_live_frame.jpg.b64"), "utf8"), "base64");
+      const db = {collection: (name) => ({doc: (id) => ({
+        get: async () => ({data: () => f.doc[name][id]}),
+      })})};
+      let downloads = 0;
+      const bucket = {file: (path, opts) => {
+        assert.equal(path, "users/owner/cameraEvents/event/person.jpg");
+        return {getMetadata: async () => [{size: jpeg.length,
+          generation: "7", contentType: "image/jpeg",
+          metadata: {ownerId: "owner", cameraId: "cam", eventId: "event"}}],
+        download: async () => {
+          assert.equal(opts.generation, "7");
+          downloads++;
+          return [jpeg];
+        }};
+      }};
+      const run = createIncidentSnapshotHandler({
+        db, getBucket: () => bucket, HttpsError, isJpeg, maximumSnapshotBytes,
+      });
+      assert.deepEqual(await run(f.req), {jpegBase64: jpeg.toString("base64")});
+      await assert.rejects(run({...f.req, auth: {uid: "outsider",
+        token: {email_verified: true}}}), {code: "permission-denied"});
+      f.i.eventMediaShared = false;
+      await assert.rejects(run(f.req), {code: "permission-denied"});
+      f.i.eventMediaShared = true;
+      f.i.expiresAt = {toMillis: () => Date.now() - 1};
+      await assert.rejects(run(f.req), {code: "permission-denied"});
+      assert.equal(downloads, 1);
+    });

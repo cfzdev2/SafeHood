@@ -256,18 +256,10 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
       return;
     }
 
-    final changes = _eventService.watchEvent(event.id);
     final result = await showDialog<CameraEventReportResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) {
-        return StreamBuilder<CameraEvent?>(
-          stream: changes,
-          initialData: event,
-          builder: (_, snapshot) =>
-              CameraEventReportDialog(event: snapshot.data),
-        );
-      },
+      builder: (_) => const CameraEventReportDialog(),
     );
 
     if (result == null || !mounted) {
@@ -288,7 +280,6 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
         eventId: event.id,
         title: result.title,
         description: result.description,
-        attachClip: result.attachClip,
       );
 
       debugPrint(

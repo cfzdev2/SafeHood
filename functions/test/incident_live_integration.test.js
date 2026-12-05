@@ -19,6 +19,10 @@ const jpeg = readFileSync(
     path.join(__dirname, "fixtures/incident_live_frame.jpg.b64"), "utf8",
 ).trim();
 
+const bridgeJpeg = readFileSync(
+    path.join(__dirname, "fixtures/incident_bridge_frame.jpg.b64"), "utf8",
+).replace(/\s+/g, "");
+
 test("incident frames are visible only to participants during the share",
     async (t) => {
       const app = initializeApp({projectId}, projectId);
@@ -111,8 +115,9 @@ test("the receiver shares only an authorized report after the owner leaves",
           status: "active", participantIds: ["bridge-owner", "neighbor"],
           expiresAt: Timestamp.fromMillis(now + 30 * 60 * 1000)}),
         camera.set({bridgeId: "receiver", monitoringMode: "bridge",
-          motionDetectionEnabled: true, bridgeMonitoringStatus: "online",
-          bridgeMonitoringUpdatedAt: Timestamp.fromMillis(now)}),
+          connectionType: "onvif", motionDetectionEnabled: true,
+          bridgeMonitoringStatus: "offline",
+          bridgeMonitoringUpdatedAt: Timestamp.fromMillis(now - 120000)}),
         db.doc("users/bridge-owner/bridges/receiver").set({status: "online",
           lastSeenAt: Timestamp.fromMillis(now)}),
         db.doc("bridgeCredentials/receiver").set({ownerId: "bridge-owner",
@@ -148,7 +153,7 @@ test("the receiver shares only an authorized report after the owner leaves",
         bridgeId: "receiver"});
       assert.deepEqual(foreign.body.sessions, []);
       const frame = {incidentId: "bridge-report", sessionId: session.sessionId,
-        jpegBase64: jpeg, capturedAtMillis: now};
+        jpegBase64: bridgeJpeg, capturedAtMillis: now};
       assert.equal((await send(api.publish, frame, {ownerId: "bridge-owner",
         bridgeId: "another"})).status, 403);
       assert.equal((await send(api.publish, frame, null)).status, 401);
@@ -163,7 +168,7 @@ test("the receiver shares only an authorized report after the owner leaves",
       }).firestore();
       const liveRef = doc(neighbor, "incidents/bridge-report/live/current");
       assert.equal((await assertSucceeds(getDoc(liveRef)))
-          .data().jpeg.toBase64(), jpeg);
+          .data().jpeg.toBase64(), bridgeJpeg);
       await assertFails(getDoc(doc(neighbor,
           `incidentLiveGrants/${session.sessionId}`)));
       // No owner-phone calls are needed while publishing continues.

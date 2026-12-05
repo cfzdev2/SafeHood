@@ -2,6 +2,7 @@
 
 const {createHash} = require("node:crypto");
 const {normalizeDocumentId} = require("./camera_event_snapshot");
+const {updateLinkedIncidentMedia} = require("./incident_event_media");
 
 const maximumClipBytes = 6 * 1024 * 1024;
 const maximumPhoneClipBytes = maximumClipBytes;
@@ -239,14 +240,16 @@ async function savePhoneMotionClip({db, getBucket, FieldValue, Timestamp,
       const currentEvent = await transaction.get(eventRef);
       const {event} = verify(currentCamera, currentEvent);
       if (!event.clipPath) {
-        transaction.update(eventRef, {
+        const media = {
           clipPath, clipPendingUntil: null, clipDurationMillis: duration,
           clipPrebufferMillis: prebuffer,
           clipStartedAt: Timestamp.fromMillis(started),
           clipEndedAt: Timestamp.fromMillis(started + duration),
           clipUpdatedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
-        });
+        };
+        await updateLinkedIncidentMedia(transaction, eventRef, event, media);
+        transaction.update(eventRef, media);
       }
     });
     return {clipPath};
@@ -398,8 +401,9 @@ function createClipUploadHandler({db, authenticate, getBucket,
         const currentEvent = await transaction.get(eventRef);
         checkCamera(currentCamera);
         checkEvent(currentEvent);
-        if (currentEvent.data().clipPath !== clipPath) {
-          transaction.update(eventRef, {
+        const event = currentEvent.data();
+        if (event.clipPath !== clipPath) {
+          const media = {
             clipPath, clipPendingUntil: null, clipDurationMillis: duration,
             clipPrebufferMillis: prebuffer,
             clipStartedAt: Timestamp.fromMillis(occurredAt - prebuffer),
@@ -408,7 +412,9 @@ function createClipUploadHandler({db, authenticate, getBucket,
             ),
             clipUpdatedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
-          });
+          };
+          await updateLinkedIncidentMedia(transaction, eventRef, event, media);
+          transaction.update(eventRef, media);
         }
       });
       response.status(200).json({ok: true, externalEventId, eventId,

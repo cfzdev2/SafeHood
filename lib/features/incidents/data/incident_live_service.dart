@@ -36,7 +36,7 @@ class IncidentLiveShare {
 }
 
 class IncidentLiveService {
-  static const maximumFrameBytes = 96 * 1024;
+  static const maximumFrameBytes = 128 * 1024;
   final _db = FirebaseFirestore.instance;
   final _functions = FirebaseFunctions.instanceFor(region: 'europe-central2');
 

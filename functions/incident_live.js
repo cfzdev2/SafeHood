@@ -3,10 +3,13 @@
 const {randomBytes} = require("node:crypto");
 const {decodeJpegBase64, normalizeDocumentId} =
   require("./camera_event_snapshot");
+const {normalizeCameraAiZoneConfiguration} = require("./camera_ai_zones");
 
 const leaseMillis = 12000;
 const minimumFrameInterval = 500;
-const maximumFrameBytes = 96 * 1024;
+const phoneStartupLeaseMillis = 35000;
+const maximumFrameBytes = 128 * 1024;
+const maximumFrameEdge = 640;
 const validSessionId = /^[a-f0-9]{32}$/;
 
 /**
@@ -28,12 +31,26 @@ function smallJpeg(bytes) {
       if (length < 8) return false;
       const height = bytes.readUInt16BE(offset + 3);
       const width = bytes.readUInt16BE(offset + 5);
-      return width > 0 && width <= 320 && height > 0 && height <= 320;
+      return width > 0 && width <= maximumFrameEdge &&
+          height > 0 && height <= maximumFrameEdge;
     }
     offset += length;
   }
   return false;
 }
+
+const cameraHasBridgeFrames = (camera, profile) => {
+  if (!camera || camera.deletionPending || camera.connectionType !== "onvif" ||
+      (camera.monitoringMode && camera.monitoringMode !== "bridge")) {
+    return false;
+  }
+  const ai = profile?.localAiEnabled === true && camera.aiEnabled === true &&
+    (camera.aiPersonEnabled !== false || camera.aiVehicleEnabled !== false) &&
+    normalizeCameraAiZoneConfiguration(camera).valid;
+  if (camera.liveMotionEnabled === true && !ai) return false;
+  return camera.motionDetectionEnabled !== false ||
+    (ai && camera.aiRecordingEnabled === true);
+};
 
 /**
  * One transient, silent preview per incident. Only its reporter can publish.
@@ -128,13 +145,16 @@ function createIncidentLiveHandler({
             "failed-precondition", "Zgłoszenie jest nieaktywne.",
         );
       }
-      const leaseUntil = Timestamp.fromMillis(
-          Math.min(timestamp + leaseMillis, end.toMillis()),
-      );
       if (action === "start") {
-        const camera = (await transaction.get(db.collection("users")
-            .doc(auth.uid).collection("cameras").doc(incident.cameraId)))
-            .data();
+        const userRef = db.collection("users").doc(auth.uid);
+        const camera = (await transaction.get(userRef.collection("cameras")
+            .doc(incident.cameraId))).data();
+        const profile = (await transaction.get(userRef)).data();
+        if (camera?.deletionPending) {
+          throw new HttpsError(
+              "failed-precondition", "Kamera jest niedostępna.",
+          );
+        }
         let bridge = null;
         let credential = null;
         if (camera?.bridgeId && typeof camera.bridgeId === "string" &&
@@ -148,11 +168,9 @@ function createIncidentLiveHandler({
         const recent = (time) => time?.toMillis &&
           timestamp - time.toMillis() >= -5000 &&
           timestamp - time.toMillis() <= 90000;
-        const independent = camera && !camera.deletionPending &&
-          camera.monitoringMode === "bridge" &&
-          camera.motionDetectionEnabled !== false &&
-          camera.bridgeMonitoringStatus === "online" &&
-          recent(camera.bridgeMonitoringUpdatedAt) &&
+        // Camera status can be offline while the phone releases a local
+        // preview. Pick the paired receiver from its own heartbeat instead.
+        const independent = cameraHasBridgeFrames(camera, profile) &&
           bridge?.status === "online" && recent(bridge.lastSeenAt) &&
           credential?.status === "active" && credential.ownerId === auth.uid;
         const publisher = independent ? "bridge" : "phone";
@@ -170,20 +188,30 @@ function createIncidentLiveHandler({
             expiresAt: Timestamp.fromMillis(expiresAtMillis),
           });
         }
-        transaction.set(previewRef, {sessionId, leaseUntil, publisher});
+        const shareUntil = Timestamp.fromMillis(expiresAtMillis);
+        const leaseUntil = Timestamp.fromMillis(Math.min(expiresAtMillis,
+            timestamp + (independent ? leaseMillis : phoneStartupLeaseMillis)));
+        transaction.set(previewRef, {
+          sessionId, leaseUntil, publisher, shareUntil,
+        });
         return {sessionId, publisher, expiresAtMillis};
       }
       if (!preview || preview.sessionId !== sessionId ||
           preview.publisher === "bridge" ||
-          preview.leaseUntil.toMillis() <= timestamp) {
+          preview.leaseUntil.toMillis() <= timestamp ||
+          preview.shareUntil?.toMillis() <= timestamp) {
         throw new HttpsError("failed-precondition", "Transmisja zakończona.");
       }
       if (preview.lastFrameAt &&
           timestamp - preview.lastFrameAt.toMillis() < minimumFrameInterval) {
         return {ok: true, accepted: false};
       }
+      const shareUntil = preview.shareUntil || end;
+      const leaseUntil = Timestamp.fromMillis(Math.min(
+          timestamp + leaseMillis, end.toMillis(), shareUntil.toMillis(),
+      ));
       transaction.set(previewRef, {
-        sessionId, leaseUntil, jpeg, publisher: "phone",
+        sessionId, leaseUntil, jpeg, publisher: "phone", shareUntil,
         lastFrameAt: Timestamp.fromMillis(timestamp),
       });
       return {ok: true, accepted: true};
@@ -191,4 +219,6 @@ function createIncidentLiveHandler({
   };
 }
 
-module.exports = {createIncidentLiveHandler, smallJpeg};
+module.exports = {
+  createIncidentLiveHandler, smallJpeg, maximumFrameBytes, minimumFrameInterval,
+};

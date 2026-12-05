@@ -60,6 +60,12 @@ class IncidentService {
     return watchIncidents();
   }
 
+  Stream<Incident?> watchIncident(String id) =>
+      _incidents.doc(id).snapshots().map((document) {
+        final data = document.data();
+        return data == null ? null : Incident.fromMap(id, data);
+      });
+
   Stream<List<IncidentResponse>> watchResponses(
     String incidentId,
   ) {

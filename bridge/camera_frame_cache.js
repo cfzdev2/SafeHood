@@ -1,5 +1,7 @@
 'use strict';
 
+const maximumPreviewBytes = 128 * 1024;
+
 // One bounded JPEG and small motion samples from the same camera connection.
 class CameraFrameCache {
   constructor({now = Date.now, maximumBytes = 512 * 1024} = {}) {
@@ -37,7 +39,7 @@ class CameraFrameCache {
   }
 
   preview(cameraId, jpeg) {
-    if (Buffer.isBuffer(jpeg) && jpeg.length >= 4 && jpeg.length <= 96 * 1024) {
+    if (Buffer.isBuffer(jpeg) && jpeg.length >= 4 && jpeg.length <= maximumPreviewBytes) {
       this.previews.set(cameraId, {jpeg: Buffer.from(jpeg), capturedAtMillis: this.now()});
     }
   }
@@ -79,7 +81,7 @@ class CameraFrameCache {
 }
 
 class JpegFrameParser {
-  constructor(onFrame, maximumBytes = 96 * 1024) {
+  constructor(onFrame, maximumBytes = maximumPreviewBytes) {
     this.onFrame = onFrame;
     this.maximumBytes = maximumBytes;
     this.pending = Buffer.alloc(0);

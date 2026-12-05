@@ -18,7 +18,7 @@ class IncidentLivePublisher {
           !Number.isFinite(value.expiresAtMillis) || value.expiresAtMillis <= this.now()) continue;
       desired.add(value.sessionId);
       if (!this.sessions.has(value.sessionId)) {
-        const session = {...value, controller: new AbortController(), timer: null};
+        const session = {...value, controller: new AbortController(), timer: null, lastFrameAt: null};
         this.sessions.set(value.sessionId, session);
         void this._tick(session);
       }
@@ -35,18 +35,19 @@ class IncidentLivePublisher {
       return;
     }
     const frame = this.frameCache.readPreview(session.cameraId);
-    if (frame && this.active < 4) {
+    if (frame && frame.capturedAtMillis !== session.lastFrameAt && this.active < 4) {
       this.active++;
       try {
         await this.publish({incidentId: session.incidentId, sessionId: session.sessionId,
           capturedAtMillis: frame.capturedAtMillis, jpegBase64: frame.jpeg.toString('base64')},
         session.controller.signal);
+        session.lastFrameAt = frame.capturedAtMillis;
       } catch (error) {
         if ([400, 401, 403, 404].includes(Number(error.statusCode))) this._stop(session);
       } finally { this.active--; }
     }
     if (!this.closed && this.sessions.get(session.sessionId) === session) {
-      session.timer = setTimeout(() => void this._tick(session), 1100);
+      session.timer = setTimeout(() => void this._tick(session), 550);
       session.timer.unref?.();
     }
   }

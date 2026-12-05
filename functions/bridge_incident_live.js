@@ -2,7 +2,8 @@
 
 const {decodeJpegBase64, normalizeDocumentId} =
   require("./camera_event_snapshot");
-const {smallJpeg} = require("./incident_live");
+const {smallJpeg, maximumFrameBytes, minimumFrameInterval} =
+  require("./incident_live");
 
 /**
  * Restricted receiver API. Clients never receive the camera URI or login.
@@ -22,7 +23,8 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
     report.participantIds.includes(identity.ownerId) &&
     camera && !camera.deletionPending &&
     camera.bridgeId === identity.bridgeId &&
-    camera.monitoringMode === "bridge";
+    camera.connectionType === "onvif" &&
+    (!camera.monitoringMode || camera.monitoringMode === "bridge");
 
   const list = async (request, response) => {
     if (request.method !== "POST") {
@@ -82,8 +84,9 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
       const incidentId = normalizeDocumentId(data.incidentId, "incidentId");
       const sessionId = data.sessionId;
       if (!/^[a-f0-9]{32}$/.test(sessionId || "")) throw new TypeError();
-      const jpeg = decodeJpegBase64(data.jpegBase64,
-          {maximumBytes: 96 * 1024});
+      const jpeg = decodeJpegBase64(data.jpegBase64, {
+        maximumBytes: maximumFrameBytes,
+      });
       if (!smallJpeg(jpeg) || !Number.isSafeInteger(data.capturedAtMillis) ||
           now() - data.capturedAtMillis > 8000 ||
           data.capturedAtMillis - now() > 5000) throw new TypeError();
@@ -105,7 +108,9 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
         const timestamp = now();
         if (!valid(grant, report, camera, identity, timestamp)) return null;
         if (preview.lastFrameAt &&
-            timestamp - preview.lastFrameAt.toMillis() < 1000) return false;
+            timestamp - preview.lastFrameAt.toMillis() < minimumFrameInterval) {
+          return false;
+        }
         transaction.set(previewRef, {sessionId, publisher: "bridge", jpeg,
           lastFrameAt: Timestamp.fromMillis(timestamp),
           leaseUntil: Timestamp.fromMillis(Math.min(timestamp + 12000,
