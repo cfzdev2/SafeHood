@@ -23,6 +23,11 @@ class _Hotspot {
     caseSensitive: false,
   ).hasMatch(name);
 
+  bool get isFocus72Camera => RegExp(
+    r'^camerahd-0172[0-9a-f]{6}$',
+    caseSensitive: false,
+  ).hasMatch(name);
+
   bool get resemblesCamera =>
       isRobotCamera ||
       RegExp(
@@ -212,7 +217,11 @@ class _CameraPairingScreenState extends State<CameraPairingScreen> {
       'port': port,
     };
     String? label;
-    if (host.isEmpty && port == null && _selected?.isRobotCamera == true) {
+    if (host.isEmpty && port == null && _selected?.isFocus72Camera == true) {
+      label = await _channel.invokeMethod<String>('inspectMotorola');
+    } else if (host.isEmpty &&
+        port == null &&
+        _selected?.isRobotCamera == true) {
       try {
         // Read-only: firmware using this pairing profile is verified again by
         // the native client before it is allowed to receive home Wi-Fi data.
@@ -327,6 +336,17 @@ class _CameraPairingScreenState extends State<CameraPairingScreen> {
     'noOnvifWifi' => 'SafeHood nie może ustawić Wi‑Fi w tej wersji kamery.',
     'dvripDhcp' => 'Nie potwierdzono oczekiwanych ustawień DHCP kamery.',
     'dvripWrite' => 'Kamera odrzuciła zapis ustawień Wi‑Fi.',
+    'motorolaProfile' =>
+      'SafeHood nie potwierdził obsługi tej wersji Motoroli.',
+    'motorolaUnavailable' =>
+      'Motorola nie odpowiedziała. Sprawdź, czy nadal jest w trybie parowania.',
+    'motorolaHomeNetwork' =>
+      'Motorola nie widzi wpisanej sieci. Sprawdź nazwę i pasmo 2,4 GHz.',
+    'motorolaWifiFormat' =>
+      'Ta Motorola obsługuje tutaj nazwy i hasła z literami A–Z, cyframi, '
+          'spacjami, kropką, myślnikiem lub podkreśleniem. Użyj sieci WPA2.',
+    'motorolaWifiRejected' =>
+      'Motorola odrzuciła ustawienia. Sprawdź hasło i tryb WPA2 sieci.',
     'ambiguousWifi' =>
       'Kamera zgłasza kilka konfiguracji Wi-Fi. Wybierz właściwą sieć '
           'w konfiguratorze producenta.',

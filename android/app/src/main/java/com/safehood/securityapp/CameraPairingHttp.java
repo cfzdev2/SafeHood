@@ -48,7 +48,7 @@ final class CameraPairingHttp implements CameraPairingOnvif.Transport {
     @Override
     public CameraPairingOnvif.Reply post(String action, byte[] body, String authorization)
             throws IOException {
-        return post(path, "application/soap+xml; charset=utf-8; action=\""
+        return request("POST", path, "application/soap+xml; charset=utf-8; action=\""
                 + action + "\"", body, authorization);
     }
 
@@ -56,26 +56,35 @@ final class CameraPairingHttp implements CameraPairingOnvif.Transport {
         if (!endpoint.matches("/cgi-bin/api\\.cgi\\?cmd=[A-Za-z]+&token=[A-Za-z0-9_-]{1,128}")) {
             throw new IOException("Invalid camera CGI endpoint");
         }
-        final var reply = post(endpoint, "application/json; charset=utf-8", body, null);
+        final var reply = request("POST", endpoint, "application/json; charset=utf-8", body, null);
         if (reply.status() != 200) throw new IOException("Camera HTTP error");
         return reply.body();
     }
 
-    private CameraPairingOnvif.Reply post(
-            String path, String contentType, byte[] body, String authorization) throws IOException {
+    CameraPairingOnvif.Reply getMotorola(String endpoint) throws IOException {
+        if (!endpoint.matches("/\\?action=command&command=(?:get_version|get_rt_list|restart_system|"
+                + "setup_wireless_save&setup=[A-Za-z0-9._+%\\-]{1,512})")) {
+            throw new IOException("Invalid camera setup endpoint");
+        }
+        return request("GET", endpoint, null, null, null);
+    }
+
+    private CameraPairingOnvif.Reply request(
+            String method, String path, String contentType, byte[] body, String authorization)
+            throws IOException {
         final long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
         try (Socket socket = sockets.createSocket()) {
             socket.connect(new InetSocketAddress(host, port), timeoutMs);
-            final String headers = "POST " + path + " HTTP/1.0\r\n"
+            final String headers = method + " " + path + " HTTP/1.0\r\n"
                     + "Host: " + host.getHostAddress() + ":" + port + "\r\n"
-                    + "Content-Type: " + contentType + "\r\n"
-                    + "Content-Length: " + body.length + "\r\n"
+                    + (body == null ? "" : "Content-Type: " + contentType + "\r\n"
+                            + "Content-Length: " + body.length + "\r\n")
                     + "Connection: close\r\n"
                     + (authorization == null ? "" : "Authorization: " + authorization + "\r\n")
                     + "\r\n";
             final var output = socket.getOutputStream();
             output.write(headers.getBytes(StandardCharsets.UTF_8));
-            output.write(body);
+            if (body != null) output.write(body);
             output.flush();
             final Reader reader = new Reader(socket, deadline);
             final String statusLine = reader.line();

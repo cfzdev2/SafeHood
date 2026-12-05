@@ -152,6 +152,75 @@ void main() {
     expect(find.textContaining('DVRIP'), findsNothing);
   });
 
+  for (final verified in [true, false]) {
+    testWidgets(
+      'Motorola asks for Wi-Fi only with a verified profile: $verified',
+      (tester) async {
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'scan' => {
+              'fresh': true,
+              'homeSsid': 'Dom Test',
+              'networks': [
+                {
+                  'ssid': 'CameraHD-0172A1B2C3',
+                  'bssid': '00:0A:E2:A1:B2:C3',
+                  'security': 'open',
+                },
+              ],
+            },
+            'inspectMotorola' =>
+              verified
+                  ? 'Motorola FOCUS72-W'
+                  : throw PlatformException(code: 'motorolaProfile'),
+            'configure' => 'UNCONFIRMED',
+            _ => null,
+          };
+        });
+        await tester.pumpWidget(const MaterialApp(home: CameraPairingScreen()));
+        await tester.tap(find.text('Wyszukaj sieć kamery'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('CameraHD-0172A1B2C3'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Połącz z siecią kamery'));
+        await tester.pumpAndSettle();
+        expect(calls.map((call) => call.method), [
+          'scan',
+          'connect',
+          'inspectMotorola',
+        ]);
+        expect(calls.last.arguments, isNull);
+        if (!verified) {
+          expect(
+            find.textContaining('nie potwierdził obsługi'),
+            findsOneWidget,
+          );
+          expect(find.text('Hasło domowego Wi-Fi'), findsNothing);
+          return;
+        }
+        expect(find.text('Kamera: Motorola FOCUS72-W'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Hasło domowego Wi-Fi'),
+          'Testwifi-123',
+        );
+        await tester.tap(find.text('Połącz kamerę z Wi‑Fi'));
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'configure');
+        expect(calls.last.arguments, {
+          'ssid': 'Dom Test',
+          'password': 'Testwifi-123',
+        });
+        expect(
+          find.textContaining('Nie otrzymaliśmy potwierdzenia'),
+          findsOneWidget,
+        );
+        expect(find.text('Kamera przyjęła konfigurację.'), findsNothing);
+      },
+    );
+  }
+
   testWidgets(
     'asks for the camera login without switching after an auth error',
     (tester) async {

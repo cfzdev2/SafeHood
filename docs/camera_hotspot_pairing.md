@@ -15,6 +15,16 @@ the service must report a single configurable wireless interface over HTTP.
 The app asks for camera credentials if needed. A manual address is available
 for cases where the automatic check cannot find a service.
 
+For the Motorola FOCUS72-W pilot, the `CameraHD-0172…` hotspot must match
+the camera's radio address and the camera must identify itself as firmware
+03.10.34. SafeHood checks that the camera can see the selected home network
+before it passes the Wi-Fi settings. Use a visible 2.4 GHz WPA2-Personal
+network. This legacy setup currently accepts letters A–Z (either case), digits,
+spaces, dots, underscores and hyphens in the network name and passphrase.
+It does not set a camera account or use a vendor account. Treat the home
+network and LIVE image as separate checks; the pilot does not imply either
+has been verified on hardware.
+
 After the app identifies the camera, enter the SSID and password of a
 supported **WPA2-Personal** network. The app requests DHCP and changes
 only the verified wireless interface. If the camera requests a reboot after
@@ -47,7 +57,7 @@ be a prerequisite for this test. Bridge monitoring and AI are separate.
 
 | Test camera | Confirmed | Still to verify |
 | --- | --- | --- |
-| Motorola FOCUS72-W (03.10.34) | SafeHood joined the camera hotspot; its ONVIF probe did not find a setup service. In Safari at `192.168.193.1`, `get_rt_list` listed the test network, `setup_wireless_save` returned `0`, and Xiaomi's `ap0` DHCP log assigned and renewed `192.168.247.169` for the known camera MAC after `restart_system`. Address resolution failed later, and the hotspot client count fell to zero. The camera was not found by MAC at its previous home IP after a probe. The result does not establish why the camera disconnected. | Check whether a test access point with verified internet access stays associated and reachable without the Hubble app. Verify a direct LIVE stream, then separately verify operation with the camera's internet access blocked. The earlier Hubble relay only proved that the relayed video could be decoded. |
+| Motorola FOCUS72-W (03.10.34) | Xiaomi sees the camera hotspot and the camera lists the current home network. In the previous manual trial the camera acknowledged the settings and got a DHCP lease on a test hotspot after restarting, but disconnected later. | Run the new SafeHood setup path on this firmware. Confirm the same camera stays reachable on the home network after restart with Hubble closed, then verify direct moving LIVE video. The earlier Hubble relay does not confirm a direct stream. |
 | NVT | SafeHood discovered its ONVIF endpoint with Ethernet connected. | Whether its pairing mode broadcasts a hotspot with ONVIF Wi-Fi configuration, and whether LIVE works over Wi-Fi after this setup. |
 
 ## Verification
@@ -57,6 +67,9 @@ be a prerequisite for this test. Bridge monitoring and AI are separate.
 - The standalone JVM check in `test/native/CameraPairingOnvifTest.java`
   exercises the SOAP request, authentication, rejection of wired and
   ambiguous interfaces, lost reply handling and HTTP framing.
+- `test/native/CameraPairingMotorolaTest.java` checks that this setup path
+  requires the known profile and a visible network, and checks when a missing
+  reply must stop the write or restart sequence.
 - On Android hardware, start with a supported camera in pairing mode and
   no Ethernet. Join the camera hotspot, configure a test Wi-Fi network,
   then verify the camera appears there and opens LIVE. Also try cancelling

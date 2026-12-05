@@ -73,6 +73,7 @@ internal class CameraPairingChannel(
     private var candidates = emptyMap<String, Candidate>()
     private var homeSsid: String? = null
     private var verified: VerifiedCamera? = null
+    private var verifiedMotorola: VerifiedMotorola? = null
     private var needsReboot = false
 
     init {
@@ -114,6 +115,7 @@ internal class CameraPairingChannel(
             }
             "inspect" -> inspect(call, reply)
             "inspectDvrip" -> inspectDvrip(call, reply)
+            "inspectMotorola" -> inspectMotorola(reply)
             "configure" -> configure(call, reply)
             "reboot" -> reboot(reply)
             "wifiSettings", "locationSettings" -> {
@@ -327,6 +329,7 @@ internal class CameraPairingChannel(
         val credentials = CameraPairingOnvif.Credentials(user, password)
         verifiedDvrip = null
         verified = null
+        verifiedMotorola = null
         needsReboot = false
         runOperation(reply, {
             val factory = network.socketFactory
@@ -373,6 +376,7 @@ internal class CameraPairingChannel(
         }
         verified = null
         verifiedDvrip = null
+        verifiedMotorola = null
         needsReboot = false
         runOperation(reply, {
             CameraPairingDvrip.inspect(network.socketFactory, host, user, password)
@@ -401,7 +405,49 @@ internal class CameraPairingChannel(
         })
     }
 
+    private data class VerifiedMotorola(val network: Network, val camera: CameraPairingMotorola)
+
+    private fun inspectMotorola(reply: MethodChannel.Result) {
+        val network = pairingNetwork ?: return fail(reply, "hotspotLost")
+        val properties = links ?: return fail(reply, "hotspotLost")
+        val candidate = activeBssid?.let { candidates[it] } ?: return fail(reply, "scanAgain")
+        val host = ipv4(CameraPairingMotorola.HOTSPOT_ADDRESS) ?: return fail(reply, "motorolaProfile")
+        if (!CameraPairingMotorola.matchesHotspot(candidate.ssid, candidate.bssid) ||
+            !onHotspot(properties, host)) {
+            return fail(reply, "motorolaProfile")
+        }
+        verified = null
+        verifiedDvrip = null
+        verifiedMotorola = null
+        needsReboot = false
+        runOperation(reply, {
+            val http = CameraPairingHttp(network.socketFactory, host, 80, 5_000)
+            val camera = CameraPairingMotorola { endpoint -> http.getMotorola(endpoint) }
+            camera.inspect()
+            VerifiedMotorola(network, camera)
+        }, { found ->
+            if (pairingNetwork != network) throw CameraPairingOnvif.PairingException("hotspotLost")
+            verifiedMotorola = found
+            "Motorola FOCUS72-W"
+        })
+    }
+
+    private fun configureMotorola(call: MethodCall, reply: MethodChannel.Result, found: VerifiedMotorola) {
+        if (found.network != pairingNetwork) return fail(reply, "hotspotLost")
+        val ssid = call.argument<String>("ssid").orEmpty()
+        val password = call.argument<String>("password").orEmpty()
+        if (activeBssid?.let { candidates[it] }?.ssid == ssid) return fail(reply, "sameSsid")
+        runOperation(reply, {
+            found.camera.configure(ssid, password)
+        }, { outcome ->
+            releaseNetwork()
+            outcome.name
+        })
+    }
+
     private fun configure(call: MethodCall, reply: MethodChannel.Result) {
+        val motorola = verifiedMotorola
+        if (motorola != null) return configureMotorola(call, reply, motorola)
         val xm = verifiedDvrip
         if (xm != null) return configureDvrip(call, reply, xm)
         val camera = verified ?: return fail(reply, "inspectFirst")
@@ -469,6 +515,7 @@ internal class CameraPairingChannel(
         links = null
         verifiedDvrip = null
         verified = null
+        verifiedMotorola = null
         needsReboot = false
         activeBssid = null
     }
