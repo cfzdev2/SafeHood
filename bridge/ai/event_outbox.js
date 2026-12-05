@@ -59,6 +59,7 @@ class AiEventOutbox {
   constructor({
     directory, deliver, maximumJobs = 1000,
     retryDelaysMs = [1000, 2000, 5000, 10000, 30000, 60000],
+    conflictRetryDelaysMs = [60000],
     onDelivered = () => {}, onError = () => {}, onRestored = () => {},
     now = Date.now, createId = randomUUID, fileSystem = fs,
     setTimer = setTimeout, clearTimer = clearTimeout,
@@ -69,12 +70,14 @@ class AiEventOutbox {
       !Number.isInteger(maximumJobs) || maximumJobs < 1 ||
       !Array.isArray(retryDelaysMs) || !retryDelaysMs.length ||
       retryDelaysMs.some((delay) => !Number.isInteger(delay) || delay < 1) ||
+      !Array.isArray(conflictRetryDelaysMs) || !conflictRetryDelaysMs.length ||
+      conflictRetryDelaysMs.some((delay) => !Number.isInteger(delay) || delay < 1) ||
       typeof payloadNormalizer !== 'function' || typeof resultNormalizer !== 'function' ||
       typeof selectReady !== 'function' ||
       !Number.isSafeInteger(maximumAgeMs) || maximumAgeMs < 0) {
       throw new TypeError('Nieprawidłowe opcje trwałej kolejki AI.');
     }
-    Object.assign(this, {directory, deliver, maximumJobs, retryDelaysMs,
+    Object.assign(this, {directory, deliver, maximumJobs, retryDelaysMs, conflictRetryDelaysMs,
       onDelivered, onError, onRestored, now, createId, fileSystem, setTimer, clearTimer,
       payloadNormalizer, resultNormalizer, maximumAgeMs, selectReady});
     this._jobs = new Map();
@@ -233,8 +236,8 @@ class AiEventOutbox {
           error = diskError;
         }
       }
-      const delay = status === 409 ? 60000 :
-        this.retryDelaysMs[Math.min(Math.max(job.attempts - 1, 0), this.retryDelaysMs.length - 1)];
+      const delays = status === 409 ? this.conflictRetryDelaysMs : this.retryDelaysMs;
+      const delay = delays[Math.min(Math.max(job.attempts - 1, 0), delays.length - 1)];
       job.notBeforeMillis = this.now() + delay;
       if (status !== 409) this._serverBlockedUntil = job.notBeforeMillis;
       await this._serial(() => this._write(job)).catch((diskError) => {

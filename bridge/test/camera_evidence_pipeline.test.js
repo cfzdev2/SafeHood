@@ -87,6 +87,49 @@ test('a photo survives a receiver restart and retry without recapturing', async 
   assert.equal(uploaded.externalEventId, externalEventId);
 });
 
+test('a photo retries shortly after a missing event receipt without blocking another photo', {
+  timeout: 5000,
+}, async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-photo-receipt-'));
+  const motionId = randomUUID();
+  const readyId = randomUUID();
+  const attempts = [];
+  const errors = [];
+  const saved = [];
+  let motionReceiptReady = false;
+  const occurredAtMillis = Date.now();
+  let now = occurredAtMillis;
+  const queue = new DurableSnapshotQueue({directory, now: () => now,
+    upload: async (job) => {
+      attempts.push(job);
+      if (job.externalEventId === motionId && !motionReceiptReady) {
+        throw Object.assign(new Error('Zdarzenie oczekuje.'), {statusCode: 409});
+      }
+      const eventId = job.externalEventId === motionId ? 'event-motion' : 'event-ready';
+      return {ok: true, eventId, externalEventId: job.externalEventId,
+        snapshotPath: `users/owner/cameraEvents/${eventId}/snapshot.jpg`};
+    },
+    onError: (details) => errors.push(details),
+    onSaved: (details) => saved.push(details),
+  });
+  t.after(async () => { await queue.close(); await fs.rm(directory, {recursive: true, force: true}); });
+  const enqueue = (externalEventId) => queue.enqueue({cameraId: 'robot',
+    externalEventId, occurredAtMillis, capturedAtMillis: occurredAtMillis, jpeg});
+  await enqueue(motionId);
+  await waitFor(() => errors.length > 0);
+  assert.equal(errors[0].retryInMs, 1000);
+  await enqueue(readyId);
+  await waitFor(() => saved.some((photo) => photo.eventId === 'event-ready'));
+  motionReceiptReady = true;
+  now += 1000;
+  await waitFor(() => saved.length === 2);
+  assert.deepEqual(attempts.map(({externalEventId}) => externalEventId),
+    [motionId, readyId, motionId]);
+  assert.deepEqual(attempts[2], attempts[0]);
+  assert.equal(saved[1].eventId, 'event-motion');
+  assert.equal(saved[1].attempts, 2);
+});
+
 test('one real FFmpeg connection provides motion samples, JPEGs and recording segments',
   {timeout: 18000}, async (t) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-media-worker-'));

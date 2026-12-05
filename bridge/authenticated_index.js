@@ -218,8 +218,11 @@ const recordingManager = new EventRecordingManager({directory: recordingDirector
 const evidenceSnapshots = new DurableSnapshotQueue({
   directory: path.join(recordingDirectory, 'snapshots'),
   upload: (payload, signal) => callBridgeEndpoint('uploadBridgeCameraEventSnapshot', payload, 30000, signal),
-  onError: ({payload, error}) => console.error(
-    `[BRIDGE SNAPSHOT][${payload?.cameraId ?? '-'}] ${safeAiErrorMessage(error)}`),
+  onSaved: ({cameraId, eventId, attempts, elapsedMs}) => console.log(
+    `[BRIDGE SNAPSHOT][${cameraId}] event=${eventId}, savedAfterMs=${elapsedMs}, attempt=${attempts}`),
+  onError: ({payload, error, retryInMs}) => console.error(
+    `[BRIDGE SNAPSHOT][${payload?.cameraId ?? '-'}] ${safeAiErrorMessage(error)}` +
+    (retryInMs ? ` Ponowienie za ${retryInMs} ms.` : '')),
 });
 const evidencePipeline = new CameraEvidencePipeline({eventOutbox, frameCache,
   snapshotQueue: evidenceSnapshots, recordingManager,

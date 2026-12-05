@@ -24,12 +24,15 @@ function normalizeJob(job) {
 
 class DurableSnapshotQueue {
   constructor({directory, upload, maximumJobs = 16, now = Date.now, retryDelaysMs,
-    onError = () => {}}) {
+    onError = () => {}, onSaved = () => {}}) {
     Object.assign(this, {directory, upload, maximumJobs, now, onError});
     this._writes = Promise.resolve();
     this._closed = false;
     this.outbox = new AiEventOutbox({directory, now, maximumJobs,
       maximumAgeMs: 24 * 60 * 60 * 1000,
+      // Motion can wait briefly for AI classification. A JPEG arriving first
+      // gets 409 until its event receipt exists; retry without a full-minute pause.
+      conflictRetryDelaysMs: [1000, 2000, 5000, 10000, 30000, 60000],
       ...(retryDelaysMs ? {retryDelaysMs} : {}),
       payloadNormalizer: normalizeJob, createId: (job) => job.externalEventId,
       resultNormalizer: (value, id) => {
@@ -53,8 +56,11 @@ class DurableSnapshotQueue {
           occurredAtMillis: job.occurredAtMillis, capturedAtMillis: job.capturedAtMillis,
           jpegBase64: jpeg.toString('base64')}, signal);
       },
-      onDelivered: ({payload}) => void fs.rm(this._file(payload.externalEventId), {force: true})
-        .catch(() => {}),
+      onDelivered: ({payload, result, attempts}) => {
+        void fs.rm(this._file(payload.externalEventId), {force: true}).catch(() => {});
+        onSaved({cameraId: payload.cameraId, eventId: result.eventId, attempts,
+          elapsedMs: Math.max(0, now() - payload.occurredAtMillis)});
+      },
       onError: (details) => {
         if (!details.willRetry && details.payload) {
           void fs.rm(this._file(details.payload.externalEventId), {force: true}).catch(() => {});
