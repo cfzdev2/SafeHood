@@ -24,7 +24,7 @@ backendu z prywatnym adresem kamery.
 | Logika pakietu | Analiza Darta bez problemów; 96 testów Fluttera, zestawy Bridge i backendu oraz próby na emulatorach przeszły. Szczegóły poniżej. | Działanie tej wersji na Xiaomi i obu kamerach. |
 | Chińska kamera `robot…` / NVT | Użytkownik wcześniej potwierdził lokalny LIVE oraz zdarzenie ruchu ze zdjęciem przy otwartym podglądzie. | Automatyczny start bez LIVE, minimalizacja, rzeczywiste media i monitoring niezależny od telefonu. |
 | Połączenie komputera z chińską kamerą | W poprzednich logach TCP z Windows do kamery kończył się timeoutem, mimo działającego połączenia telefonu. | Osiągalność kamery przez niezależny odbiornik; znany problem P0. Dawne IP `192.168.1.9` wymaga aktualnego potwierdzenia. |
-| Motorola FOCUS72-W | Wcześniej obraz działał przez Hubble i przekierowanie ADB. | Samodzielne parowanie, obraz i zdarzenia w SafeHood bez Hubble/ADB jako przekaźnika. |
+| Motorola FOCUS72-W | Samodzielna konfiguracja Wi-Fi przez SafeHood potwierdzona na hotspocie Windows. Pod znanym adresem kamera odpowiada, ale próby bezpośredniego obrazu nie zwróciły klatek. | Potwierdzony strumień obrazu bez przekaźnika Hubble/ADB, potem zdarzenia. |
 | Klipy zdarzeń | Zwykły ruch Bridge/ONVIF używa wspólnego bufora i trwałych kolejek, także przy wyłączonej AI. Emulator sprawdza prawdziwy zapis JPEG/MP4 i ponowienia. | Prawdziwe nagrania z odpowiedniej kamery przy każdym obsługiwanym sposobie wykrywania. |
 | Obraz w zgłoszeniu | Jest osadzony, dostępny tylko uczestnikom. Aktywny odbiornik Bridge może publikować bez otwartego telefonu autora; uprawnienia sprawdzono na emulatorze. | Odbiór na drugim koncie i źródło na sprzęcie. Obecny podgląd to do 1 klatki/s, 320 px, bez dźwięku, maksymalnie 10 minut. |
 
@@ -163,7 +163,7 @@ wcześniejszego sukcesu podglądu na wyniki monitoringu, nagrań czy powiadomie�
 | G16 | Bridge działa, ale nie może połączyć się z kamerą; później przestaje wysyłać heartbeat. | Nie pojawia się fałszywy aktywny monitoring. Wygasłe potwierdzenie kamery po 90 sekundach nie utrzymuje zielonego statusu. | ODŁOŻONE |
 | G17 | Dwie kamery mają włączony ruch, potem wyłączamy lub usuwamy jedną. | Każda ma własny prawdziwy stan; nie ma mylenia zdjęć ani globalnego wyłączenia drugiej. Limit odbiornika telefonu nie jest ukrywany jako pełne działanie obu. | ODŁOŻONE |
 | G18 | Ruch, historia, alert i zgłoszenie przy wyłączonych opcjonalnych dodatkach AI. Osobno osoba i pojazd, jeśli sprzęt/odbiornik ma ich obsługę. | Darmowa podstawa działa. Nazwa wykrytej klasy odpowiada rzeczywistości; sam ruch nie jest automatycznie oznaczany jako osoba. | ODŁOŻONE |
-| G19 | Motorola: powtórzenie G02–G18 dla faktycznie dostępnych funkcji, z zamkniętym Hubble i bez tunelu ADB. | Własny wynik zgodności Motoroli, bez uznania jej za działającą tylko dlatego, że działa chińska kamera. | ODŁOŻONE |
+| G19 | Motorola: powtórzenie G02–G18 dla faktycznie dostępnych funkcji, z zamkniętym Hubble i bez tunelu ADB. | Własny wynik zgodności Motoroli, bez uznania jej za działającą tylko dlatego, że działa chińska kamera. | Wi-Fi potwierdzone; brak działającego źródła obrazu. |
 | G20 | Po zaliczeniu prób podstawowych: kilka godzin działania bez interakcji i następnie próba przez noc. | Zdarzenia nadal zapisują się we właściwym czasie; brak narastających opóźnień, ciągłych restartów i fałszywego statusu ochrony. | ODŁOŻONE |
 
 ## Jak wykonamy próbę

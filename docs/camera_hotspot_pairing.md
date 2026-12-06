@@ -23,9 +23,9 @@ from the camera, and retries the read briefly in case the scan is still
 running. Use a visible 2.4 GHz WPA2-Personal
 network. This legacy setup currently accepts letters A–Z (either case), digits,
 spaces, dots, underscores and hyphens in the network name and passphrase.
-It does not set a camera account or use a vendor account. Treat the home
-network and LIVE image as separate checks; the pilot does not imply either
-has been verified on hardware.
+It does not set a camera account or use a vendor account. The hardware pilot
+confirmed Wi-Fi provisioning on a Windows hotspot. Direct LIVE is still
+unverified; see the results below.
 
 After the app identifies the camera, enter the SSID and password of a
 supported **WPA2-Personal** network. The app requests DHCP and changes
@@ -59,8 +59,15 @@ be a prerequisite for this test. Bridge monitoring and AI are separate.
 
 | Test camera | Confirmed | Still to verify |
 | --- | --- | --- |
-| Motorola FOCUS72-W (03.10.34) | Xiaomi sees the camera hotspot and the camera lists the current home network. In the previous manual trial the camera acknowledged the settings and got a DHCP lease on a test hotspot after restarting, but disconnected later. | Run the new SafeHood setup path on this firmware. Confirm the same camera stays reachable on the home network after restart with Hubble closed, then verify direct moving LIVE video. The earlier Hubble relay does not confirm a direct stream. |
+| Motorola FOCUS72-W (03.10.34) | SafeHood configured the camera from Xiaomi without Hubble installed. The Windows test hotspot assigned an IPv4 address to the camera's known MAC, and the same camera answered HTTP from Windows. | Direct LIVE is blocked until a working stream or supported manufacturer interface is found. The home router did not yield a verified result, so the hotspot result does not establish compatibility with that router. |
 | NVT | SafeHood discovered its ONVIF endpoint with Ethernet connected. | Whether its pairing mode broadcasts a hotspot with ONVIF Wi-Fi configuration, and whether LIVE works over Wi-Fi after this setup. |
+
+On that FOCUS72-W, the two documented community MJPEG paths gave HTTP 404 on
+port 8080 and no HTTP response on port 80. The PC could not establish RTSP
+connections on 554, 6667 or 8554, and the SafeHood image check received no
+frames. This rules out the tested connections on that setup, rather than
+proving that the firmware has no other interface. The previous Hubble relay
+does not qualify as direct LIVE in SafeHood.
 
 ## Verification
 

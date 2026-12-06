@@ -56,10 +56,15 @@ Wi-Fi. Odpowiedź BLE albo otwarty port nie oznacza działającego obrazu.
    ponowne wyszukanie po UID. Sprawdź też, czy inne kamery w pobliżu nie
    są wybierane automatycznie.
 
-Wersja pilotażowa nie potwierdza obsługi na realnym urządzeniu. Motorola
-FOCUS72-W / Hubble, iOS, parowanie kodem pokazywanym obiektywowi oraz inne
-firmware wymagają osobnych prób. Samo wykrycie ONVIF nie potwierdza, że
-ten model udostępnia ustawienia Wi-Fi.
+iOS, parowanie kodem pokazywanym obiektywowi oraz inne wersje firmware
+wymagają osobnych prób. Samo wykrycie ONVIF nie potwierdza, że dany model
+udostępnia ustawienia Wi-Fi.
+
+W próbie z Motorolą FOCUS72-W (03.10.34) SafeHood sam skonfigurował Wi-Fi
+kamery. Hotspot Windows przydzielił jej adres, z którego kamera odpowiedziała,
+jednak nie potwierdzono żadnego bezpośredniego strumienia. Do czasu
+potwierdzenia LIVE ten model nie jest zaliczany do kamer z działającym
+podglądem. [Wyniki próby](camera_hotspot_pairing.md).
 
 Po konfiguracji FOCUS72-W kreator nasłuchuje także ogłoszeń `_camera._tcp`.
 Jeśli znajdzie takie urządzenie, wybierz je na liście i kliknij **Sprawdź
