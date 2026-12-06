@@ -69,7 +69,10 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
 
     void publish(List<DetectedCamera> results) {
       if (cancelled()) return;
-      for (final device in results.where(canTryLocalCamera)) {
+      for (final device in results.where(
+        (camera) =>
+            canTryLocalCamera(camera) || camera.isCameraAdvertisementOnly,
+      )) {
         byAddress[device.ipAddress!] = device;
       }
       setState(() {
@@ -129,6 +132,17 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
   }
 
   Future<void> _openCamera(DetectedCamera device) async {
+    if (device.isCameraAdvertisementOnly) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Focus72DirectCheckScreen(
+            initialAddress: device.ipAddress,
+            cameraName: localCameraDisplayName(device),
+          ),
+        ),
+      );
+      return;
+    }
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (page) => AutomaticLocalCameraConnection(
@@ -220,8 +234,10 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
                     leading: const Icon(Icons.videocam_outlined),
                     title: Text(localCameraDisplayName(camera)),
                     subtitle: Text(
-                      _afterPairing &&
-                              !_previousAddresses.contains(camera.ipAddress)
+                      camera.isCameraAdvertisementOnly
+                          ? 'Znaleziona w Wi‑Fi · sprawdź obraz'
+                          : _afterPairing &&
+                                !_previousAddresses.contains(camera.ipAddress)
                           ? 'Nowa w sieci · ${camera.ipAddress}'
                           : camera.ipAddress!,
                     ),
@@ -232,7 +248,7 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
             ] else if (!_searching)
               Text(
                 _afterPairing
-                    ? 'Kamera może jeszcze łączyć się z Wi‑Fi. Odczekaj chwilę i spróbuj ponownie.'
+                    ? 'Nie znaleziono kamery po konfiguracji. Sprawdź, czy telefon wrócił do domowego Wi‑Fi, i wybierz „Szukaj ponownie”.'
                     : 'Nie znaleziono kamer. Sprawdź, czy kamera jest włączona.',
               ),
             const SizedBox(height: 12),

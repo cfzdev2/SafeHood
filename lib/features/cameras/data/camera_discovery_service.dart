@@ -15,6 +15,9 @@ import 'rtsp_probe.dart';
 
 enum CameraDiscoveryStage { preparing, standardNetwork, activeLan, finished }
 
+const _cameraServiceType = '_camera._tcp';
+const _cameraAdvertisementSource = 'camera-dns-sd';
+
 class CameraDiscoveryProgress {
   final CameraDiscoveryStage stage;
   final String message;
@@ -42,6 +45,10 @@ class DetectedCamera {
   final int confidence;
   final Set<int> openPorts;
   final Set<int> rtspPorts;
+
+  bool get isCameraAdvertisementOnly =>
+      connectionType == CameraConnectionType.unknown &&
+      discoverySources.contains(_cameraAdvertisementSource);
 
   const DetectedCamera({
     required this.deviceId,
@@ -271,7 +278,12 @@ class StandardNetworkDiscoveryStrategy implements CameraDiscoveryStrategy {
           LocalDiscoveryProtocol.wsDiscovery,
         },
       },
-      serviceTypes: const {'_http._tcp', '_https._tcp', '_rtsp._tcp'},
+      serviceTypes: {
+        '_http._tcp',
+        '_https._tcp',
+        '_rtsp._tcp',
+        if (useDirectUdp) _cameraServiceType,
+      },
       ssdpSearchTargets: useDirectUdp ? const {} : const {'ssdp:all'},
       wsDiscoveryTypes: useDirectUdp
           ? const {}
@@ -296,7 +308,7 @@ class StandardNetworkDiscoveryStrategy implements CameraDiscoveryStrategy {
 
     final snapshot = await _discovery.discover(request);
 
-    final results = <DetectedCamera>[];
+    final results = cameraServiceCandidates(snapshot.services);
 
     for (final device in snapshot.devices) {
       final wsDiscovery = device.discoveredBy.contains(
@@ -370,6 +382,61 @@ class StandardNetworkDiscoveryStrategy implements CameraDiscoveryStrategy {
 
     return results;
   }
+}
+
+/// A DNS-SD camera service identifies an address for checking the image. Its
+/// advertised port is not a verified stream and must not be used as RTSP.
+@visibleForTesting
+List<DetectedCamera> cameraServiceCandidates(Iterable<LocalService> services) {
+  final candidates = <DetectedCamera>[];
+  final focus72Name = RegExp(
+    r'^(?:CameraHD-)?0172[0-9a-f]{6}$',
+    caseSensitive: false,
+  );
+  for (final service in services) {
+    final type = service.serviceType.toLowerCase();
+    if (!service.resolved ||
+        !const {
+          _cameraServiceType,
+          '$_cameraServiceType.',
+          '$_cameraServiceType.local',
+          '$_cameraServiceType.local.',
+        }.contains(type) ||
+        !service.discoveredBy.any(
+          (protocol) =>
+              protocol == LocalDiscoveryProtocol.mdns ||
+              protocol == LocalDiscoveryProtocol.dnsSd,
+        )) {
+      continue;
+    }
+    final address = service.addresses
+        .where(
+          (ip) =>
+              ip.isIpv4 &&
+              parseLocalRtsp('rtsp://${ip.address}/')?.host == ip.address,
+        )
+        .firstOrNull;
+    if (address == null) continue;
+    final name = _cleanString(service.instanceName);
+    final hostname = service.hostname?.split('.').first ?? '';
+    final focus72 =
+        focus72Name.hasMatch(name ?? '') || focus72Name.hasMatch(hostname);
+    candidates.add(
+      DetectedCamera(
+        deviceId: 'camera-service:${service.id}',
+        displayName: focus72
+            ? 'Motorola FOCUS72-W'
+            : name ?? 'Kamera ${address.address}',
+        brand: focus72 ? 'Motorola' : 'Nieznany producent',
+        model: focus72 ? 'FOCUS72-W' : 'Nieznany model',
+        ipAddress: address.address,
+        connectionType: CameraConnectionType.unknown,
+        discoverySources: const {_cameraAdvertisementSource},
+        confidence: 70,
+      ),
+    );
+  }
+  return candidates;
 }
 
 ///

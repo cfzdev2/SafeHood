@@ -61,9 +61,12 @@ FOCUS72-W / Hubble, iOS, parowanie kodem pokazywanym obiektywowi oraz inne
 firmware wymagają osobnych prób. Samo wykrycie ONVIF nie potwierdza, że
 ten model udostępnia ustawienia Wi-Fi.
 
-W przypadku FOCUS72-W wybierz **Opcje zaawansowane → Sprawdź obraz
-Motoroli**. Kamerę i telefon połącz z domowym Wi-Fi, zamknij Hubble, wpisz
-adres IP kamery i porusz dłonią przed obiektywem. Test sprawdza dwa adresy
+Po konfiguracji FOCUS72-W kreator nasłuchuje także ogłoszeń `_camera._tcp`.
+Jeśli znajdzie takie urządzenie, wybierz je na liście i kliknij **Sprawdź
+obraz**. Adres jest już uzupełniony. Jeżeli kamera nie odpowiada na
+wyszukiwanie, jest dostępna próba po znanym adresie: **Opcje zaawansowane →
+Sprawdź obraz Motoroli**. Telefon i kamera muszą być w tym samym domowym Wi-Fi.
+Zamknij Hubble i porusz dłonią przed obiektywem. Test sprawdza dwa adresy
 obrazu podane w [bazie Agent DVR](https://www.ispyconnect.com/camera/hubble)
 i potwierdza obraz na żywo dopiero przy dwóch różnych zdekodowanych
 klatkach. Jedno zdjęcie, żądanie logowania lub brak odpowiedzi to wyniki

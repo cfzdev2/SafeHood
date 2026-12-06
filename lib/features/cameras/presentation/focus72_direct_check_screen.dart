@@ -3,7 +3,14 @@ import 'package:flutter/material.dart';
 import '../data/focus72_direct_probe.dart';
 
 class Focus72DirectCheckScreen extends StatefulWidget {
-  const Focus72DirectCheckScreen({super.key});
+  const Focus72DirectCheckScreen({
+    super.key,
+    this.initialAddress,
+    this.cameraName,
+  });
+
+  final String? initialAddress;
+  final String? cameraName;
 
   @override
   State<Focus72DirectCheckScreen> createState() =>
@@ -12,7 +19,7 @@ class Focus72DirectCheckScreen extends StatefulWidget {
 
 class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
     with WidgetsBindingObserver {
-  final _address = TextEditingController();
+  late final _address = TextEditingController(text: widget.initialAddress);
   Focus72DirectProbe? _probe;
   Focus72DirectResult? _result;
   String? _addressError;
@@ -90,45 +97,57 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
   @override
   Widget build(BuildContext context) {
     final busy = _probe != null;
+    final manual = widget.initialAddress == null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sprawdź obraz Motoroli')),
+      appBar: AppBar(
+        title: Text(manual ? 'Sprawdź obraz Motoroli' : 'Podgląd kamery'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              'FOCUS72-W · próba podglądu',
+              widget.cameraName ?? 'FOCUS72-W · próba podglądu',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Połącz telefon i kamerę z tym samym domowym Wi‑Fi. Zamknij Hubble, '
-              'wpisz adres kamery z listy urządzeń routera i porusz dłonią przed '
-              'obiektywem w trakcie próby.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _address,
-              enabled: !busy,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.go,
-              autocorrect: false,
-              onSubmitted: (_) => _check(),
-              onChanged: (_) {
-                if (_addressError != null || _result != null || _interrupted) {
-                  setState(() {
-                    _addressError = null;
-                    _result = null;
-                    _interrupted = false;
-                  });
-                }
-              },
-              decoration: InputDecoration(
-                labelText: 'Adres IP kamery',
-                hintText: '192.168.1.20',
-                errorText: _addressError,
+            if (manual) ...[
+              const Text(
+                'Połącz telefon i kamerę z tym samym domowym Wi‑Fi. Zamknij Hubble, '
+                'wpisz adres kamery z listy urządzeń routera i porusz dłonią przed '
+                'obiektywem w trakcie próby.',
               ),
-            ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _address,
+                enabled: !busy,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.go,
+                autocorrect: false,
+                onSubmitted: (_) => _check(),
+                onChanged: (_) {
+                  if (_addressError != null ||
+                      _result != null ||
+                      _interrupted) {
+                    setState(() {
+                      _addressError = null;
+                      _result = null;
+                      _interrupted = false;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: 'Adres IP kamery',
+                  hintText: '192.168.1.20',
+                  errorText: _addressError,
+                ),
+              ),
+            ] else ...[
+              Text('Adres kamery: ${widget.initialAddress}'),
+              const Text(
+                'Porusz dłonią przed obiektywem, gdy SafeHood sprawdza obraz.',
+              ),
+            ],
             const SizedBox(height: 12),
             FilledButton(
               onPressed: busy ? null : _check,

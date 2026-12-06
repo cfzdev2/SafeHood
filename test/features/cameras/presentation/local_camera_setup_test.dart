@@ -160,6 +160,39 @@ void main() {
     expect(find.text('Szukaj ponownie'), findsOneWidget);
   });
 
+  testWidgets('checks the image at the advertised address without saving', (
+    tester,
+  ) async {
+    const camera = DetectedCamera(
+      deviceId: 'motorola-advertisement',
+      displayName: 'Motorola FOCUS72-W',
+      brand: 'Motorola',
+      model: 'FOCUS72-W',
+      ipAddress: '192.168.1.20',
+      connectionType: CameraConnectionType.unknown,
+      discoverySources: {'camera-dns-sd'},
+      confidence: 70,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraSetupScreen(
+          discovery: _Discovery(
+            results: const [
+              [camera],
+            ],
+          ),
+          onSave: (_) async => fail('An advertisement must not save a camera'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Motorola FOCUS72-W'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adres kamery: 192.168.1.20'), findsOneWidget);
+    expect(find.text('Sprawdź obraz'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+
   testWidgets('imports the saved stream only after a frame and allows retry', (
     tester,
   ) async {
