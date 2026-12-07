@@ -57,7 +57,9 @@ void main() {
       urls.every((url) => url.userInfo.isEmpty && url.scheme == 'http'),
       isTrue,
     );
+    expect(urls.first.toString(), 'http://192.168.1.21:8080/blinkhd/');
     expect(urls.map((url) => url.path).toSet(), {
+      '/blinkhd/',
       '/axis-cgi/mjpg/video.cgi',
       '/image.cgi',
     });
@@ -78,6 +80,20 @@ void main() {
     expect(page.status, Focus72DirectStatus.unavailable);
     expect(page.image, isNull);
   });
+
+  test(
+    'live reader keeps the same connection and delivers subsequent frames',
+    () async {
+      final frames = <Focus72DirectResult>[];
+      final result = await inspectFocus72Image(
+        _parts([_red, _blue, _red, _blue]),
+        ContentType.parse('multipart/x-mixed-replace; boundary=video'),
+        onLiveFrame: frames.add,
+      );
+      expect(result.status, Focus72DirectStatus.video);
+      expect(frames.map((r) => r.image), [_blue, _red, _blue]);
+    },
+  );
 
   test('JPEG metadata differences alone do not confirm video', () async {
     final withComment = Uint8List.fromList([

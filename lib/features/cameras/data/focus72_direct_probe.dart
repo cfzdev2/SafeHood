@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -9,6 +10,7 @@ import 'local_camera_connection.dart';
 
 enum Focus72DirectStatus {
   unavailable,
+  reachable,
   loginRequired,
   photo,
   sameFrames,
@@ -35,6 +37,7 @@ List<Uri> focus72DirectCandidates(String input) {
 
   return [
     for (final port in [8080, 80]) ...[
+      Uri(scheme: 'http', host: address.address, port: port, path: '/blinkhd/'),
       Uri(
         scheme: 'http',
         host: address.address,
@@ -57,7 +60,10 @@ class Focus72DirectProbe {
   HttpClient? _client;
   bool _closed = false;
 
-  Future<Focus72DirectResult> check(String address) async {
+  Future<Focus72DirectResult> check(
+    String address, {
+    void Function(Focus72DirectResult)? onLiveFrame,
+  }) async {
     var best = const Focus72DirectResult(Focus72DirectStatus.unavailable);
     for (final uri in focus72DirectCandidates(address)) {
       if (_closed) break;
@@ -66,16 +72,31 @@ class Focus72DirectProbe {
         ..connectionTimeout = const Duration(seconds: 2)
         ..findProxy = (_) => 'DIRECT';
       _client = client;
-      final observation = _Focus72Observation();
+      Timer? deadline;
+      void arm() {
+        deadline?.cancel();
+        deadline = Timer(
+          const Duration(seconds: 4),
+          () => client.close(force: true),
+        );
+      }
+
+      final observation = _Focus72Observation(
+        onLiveFrame == null
+            ? null
+            : (frame) {
+                if (_closed) return;
+                arm();
+                onLiveFrame(frame);
+              },
+      );
       try {
-        await _read(
-          uri,
-          client,
-          observation,
-        ).timeout(const Duration(seconds: 4));
+        arm();
+        await _read(uri, client, observation);
       } catch (_) {
         // Try the next known endpoint, retaining evidence from a partial feed.
       } finally {
+        deadline?.cancel();
         client.close(force: true);
         _client = null;
       }
@@ -100,6 +121,9 @@ class Focus72DirectProbe {
       'multipart/x-mixed-replace, image/jpeg',
     );
     final response = await request.close();
+    observation.result = const Focus72DirectResult(
+      Focus72DirectStatus.reachable,
+    );
     if (response.statusCode == HttpStatus.unauthorized ||
         response.statusCode == HttpStatus.forbidden) {
       observation.result = const Focus72DirectResult(
@@ -119,14 +143,17 @@ class Focus72DirectProbe {
 @visibleForTesting
 Future<Focus72DirectResult> inspectFocus72Image(
   Stream<List<int>> body,
-  ContentType? contentType,
-) async {
-  final observation = _Focus72Observation();
+  ContentType? contentType, {
+  void Function(Focus72DirectResult)? onLiveFrame,
+}) async {
+  final observation = _Focus72Observation(onLiveFrame);
   await observation.read(body, contentType);
   return observation.result;
 }
 
 class _Focus72Observation {
+  _Focus72Observation(this.onLiveFrame);
+  final void Function(Focus72DirectResult)? onLiveFrame;
   static const _maxJpegBytes = 2 * 1024 * 1024;
   static const _maxResponseBytes = 8 * 1024 * 1024;
   static const _maxFrames = 24;
@@ -153,10 +180,16 @@ class _Focus72Observation {
 
     Uint8List? firstSample;
     var frames = 0;
-    final parts = _withByteLimit(
-      body,
-      _maxResponseBytes,
-    ).transform(MimeMultipartTransformer(boundary));
+    var bytesSinceFrame = 0;
+    final parts = body
+        .map((chunk) {
+          bytesSinceFrame += chunk.length;
+          if (bytesSinceFrame > _maxResponseBytes) {
+            throw const FormatException('Image sample is too large.');
+          }
+          return chunk;
+        })
+        .transform(MimeMultipartTransformer(boundary));
     await for (final part in parts) {
       final type = part.headers[HttpHeaders.contentTypeHeader];
       if (type != null &&
@@ -167,14 +200,22 @@ class _Focus72Observation {
       final jpeg = await _readJpeg(part);
       final sample = await _pixelSample(jpeg);
       if (sample == null) continue;
-      final status = firstSample == null
+      final status = result.status == Focus72DirectStatus.video
+          ? Focus72DirectStatus.video
+          : firstSample == null
           ? Focus72DirectStatus.photo
           : listEquals(firstSample, sample)
           ? Focus72DirectStatus.sameFrames
           : Focus72DirectStatus.video;
       result = Focus72DirectResult(status, image: jpeg);
       firstSample ??= sample;
-      if (++frames >= _maxFrames || status == Focus72DirectStatus.video) return;
+      if (status == Focus72DirectStatus.video) {
+        if (onLiveFrame == null) return;
+        bytesSinceFrame = 0;
+        onLiveFrame!(result);
+      } else if (++frames >= _maxFrames) {
+        return;
+      }
     }
   }
 

@@ -78,6 +78,8 @@ List<Uri> localCameraStreamCandidates(
   if (ports.isEmpty) ports.add(554);
   final brand = device.brand.toLowerCase();
   final paths = [
+    if (device.model.toLowerCase().replaceAll(' ', '').startsWith('focus72'))
+      '/blinkhd',
     if (brand.contains('hikvision')) '/Streaming/Channels/102',
     if (brand.contains('reolink')) '/Preview_01_sub',
     if (brand.contains('reolink')) '/h264Preview_01_sub',
@@ -86,15 +88,24 @@ List<Uri> localCameraStreamCandidates(
     '/stream1',
     '/',
   ];
-  final candidates = <Uri>[];
+  final candidates = <Uri>{
+    for (final uri
+        in device.advertisedStreams
+            .where(
+              (u) =>
+                  u.scheme == 'rtsp' && u.host == address && u.userInfo.isEmpty,
+            )
+            .take(2))
+      applyCameraLogin(uri, login),
+  };
   // If both common ports were detected, test both before spending time
   // guessing additional paths on either one.
   for (final path in paths) {
     for (final port in ports) {
       final uri = Uri(scheme: 'rtsp', host: address, port: port, path: path);
       candidates.add(applyCameraLogin(uri, login));
-      if (candidates.length == 4) return candidates;
+      if (candidates.length == 4) return candidates.toList();
     }
   }
-  return candidates;
+  return candidates.toList();
 }

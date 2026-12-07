@@ -69,6 +69,14 @@ frames. This rules out the tested connections on that setup, rather than
 proving that the firmware has no other interface. The previous Hubble relay
 does not qualify as direct LIVE in SafeHood.
 
+The compatibility check now also tries the community-listed **HTTP MJPEG**
+`/blinkhd/` on 8080 and 80 (distinct from **RTSP** `/blinkhd`). This HTTP route
+has not yet been verified on the test unit. A successful multipart check
+continues displaying frames on the same connection until the screen is left
+or the feed ends. A responding HTTP server without a decodable feed is
+reported separately from an unreachable host. This check is not a Bridge
+monitoring or recording integration. [Community profile](https://www.ispyconnect.com/camera/motorola?model=focus-72-44bd).
+
 ## Verification
 
 - Run `flutter analyze` and

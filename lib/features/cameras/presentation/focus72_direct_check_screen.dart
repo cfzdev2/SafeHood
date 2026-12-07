@@ -29,6 +29,11 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.initialAddress != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _check();
+      });
+    }
   }
 
   @override
@@ -45,6 +50,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
     _probe?.close();
     setState(() {
       _probe = null;
+      _result = null;
       _interrupted = true;
     });
   }
@@ -68,7 +74,14 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
     });
     var result = const Focus72DirectResult(Focus72DirectStatus.unavailable);
     try {
-      result = await probe.check(address);
+      result = await probe.check(
+        address,
+        onLiveFrame: (frame) {
+          if (mounted && identical(_probe, probe)) {
+            setState(() => _result = frame);
+          }
+        },
+      );
     } catch (_) {
       // The device may close the connection before returning an image.
     } finally {
@@ -83,13 +96,17 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
 
   String _description(Focus72DirectStatus status) => switch (status) {
     Focus72DirectStatus.video =>
-      'Potwierdzono bezpośredni obraz: SafeHood odebrał różne klatki z kamery.',
+      _probe != null
+          ? 'Obraz na żywo'
+          : 'Transmisja zakończona. Ostatnia odebrana klatka:',
     Focus72DirectStatus.sameFrames =>
       'Odebrano klatki, ale obraz się nie zmienił. Porusz dłonią przed kamerą i powtórz próbę.',
     Focus72DirectStatus.photo =>
       'Odebrano jedno zdjęcie. Nie potwierdzono obrazu na żywo.',
     Focus72DirectStatus.loginRequired =>
       'Urządzenie żąda logowania. Nie udało się potwierdzić obrazu.',
+    Focus72DirectStatus.reachable =>
+      'Kamera odpowiada w Wi‑Fi, ale nie zwróciła obrazu pod obsługiwanymi adresami. Nie trzeba jej ponownie parować.',
     Focus72DirectStatus.unavailable =>
       'Nie udało się odebrać obrazu. Sprawdź adres kamery i połączenie z domowym Wi‑Fi.',
   };
@@ -113,9 +130,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
             const SizedBox(height: 8),
             if (manual) ...[
               const Text(
-                'Połącz telefon i kamerę z tym samym domowym Wi‑Fi. Zamknij Hubble, '
-                'wpisz adres kamery z listy urządzeń routera i porusz dłonią przed '
-                'obiektywem w trakcie próby.',
+                'Połącz telefon i kamerę z tą samą siecią Wi‑Fi i wpisz adres IP kamery.',
               ),
               const SizedBox(height: 16),
               TextField(
@@ -153,7 +168,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
               onPressed: busy ? null : _check,
               child: const Text('Sprawdź obraz'),
             ),
-            if (busy) ...[
+            if (busy && _result == null) ...[
               const SizedBox(height: 16),
               const LinearProgressIndicator(),
               const SizedBox(height: 8),
@@ -176,6 +191,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
                   child: Image.memory(
                     image,
                     cacheWidth: 640,
+                    gaplessPlayback: true,
                     fit: BoxFit.contain,
                     semanticLabel: 'Klatka odebrana w próbie podglądu',
                   ),

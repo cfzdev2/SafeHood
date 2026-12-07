@@ -45,6 +45,7 @@ class DetectedCamera {
   final int confidence;
   final Set<int> openPorts;
   final Set<int> rtspPorts;
+  final Set<Uri> advertisedStreams;
 
   bool get isCameraAdvertisementOnly =>
       connectionType == CameraConnectionType.unknown &&
@@ -63,6 +64,7 @@ class DetectedCamera {
     this.confidence = 0,
     this.openPorts = const {},
     this.rtspPorts = const {},
+    this.advertisedStreams = const {},
   });
 
   DetectedCamera copyWith({
@@ -78,6 +80,7 @@ class DetectedCamera {
     int? confidence,
     Set<int>? openPorts,
     Set<int>? rtspPorts,
+    Set<Uri>? advertisedStreams,
   }) {
     return DetectedCamera(
       deviceId: deviceId ?? this.deviceId,
@@ -92,6 +95,7 @@ class DetectedCamera {
       confidence: confidence ?? this.confidence,
       openPorts: openPorts ?? this.openPorts,
       rtspPorts: rtspPorts ?? this.rtspPorts,
+      advertisedStreams: advertisedStreams ?? this.advertisedStreams,
     );
   }
 }
@@ -370,6 +374,10 @@ class StandardNetworkDiscoveryStrategy implements CameraDiscoveryStrategy {
             if (rtsp) 'rtsp-service',
           },
           confidence: min(100, confidence),
+          advertisedStreams: {
+            for (final service in streamServices)
+              ?advertisedRtspStream(service, ip),
+          },
           rtspPorts: {
             for (final service in streamServices)
               if (service.port case final int port
@@ -382,6 +390,33 @@ class StandardNetworkDiscoveryStrategy implements CameraDiscoveryStrategy {
 
     return results;
   }
+}
+
+/// A resolved RTSP announcement may include a relative media path. Never
+/// follow another host or send credentials to an address from TXT.
+Uri? advertisedRtspStream(LocalService service, String? ip) {
+  final port = service.port;
+  if (ip == null ||
+      !service.resolved ||
+      !RegExp(
+        r'^_rtsp\._tcp(?:\.local)?\.?$',
+        caseSensitive: false,
+      ).hasMatch(service.serviceType) ||
+      !service.addresses.any((a) => a.isIpv4 && a.address == ip) ||
+      parseLocalRtsp('rtsp://$ip/')?.host != ip ||
+      port == null ||
+      port < 1 ||
+      port > 65535) {
+    return null;
+  }
+  final path = service.txt('path')?.trim();
+  if (path == null ||
+      !RegExp(r'^/[a-zA-Z0-9._~/-]{0,255}$').hasMatch(path) ||
+      path.contains('//') ||
+      path.split('/').any((p) => p == '.' || p == '..')) {
+    return null;
+  }
+  return Uri(scheme: 'rtsp', host: ip, port: port, path: path);
 }
 
 /// A DNS-SD camera service identifies an address for checking the image. Its
@@ -1162,6 +1197,7 @@ class CameraDiscoveryResultMerger {
       confidence: min(confidence, 100),
       openPorts: ports,
       rtspPorts: {...a.rtspPorts, ...b.rtspPorts},
+      advertisedStreams: {...a.advertisedStreams, ...b.advertisedStreams},
     );
   }
 

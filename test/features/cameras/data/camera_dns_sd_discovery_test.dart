@@ -2,12 +2,14 @@ import 'package:flutter_local_device_discovery/flutter_local_device_discovery.da
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safehood/features/cameras/data/camera_discovery_service.dart';
 import 'package:safehood/features/cameras/domain/camera.dart';
+import 'package:safehood/features/cameras/data/local_camera_auto_setup.dart';
 
 LocalService _service({
   String name = '0172A1B2C3',
   String type = '_camera._tcp.local.',
   String address = '192.168.1.20',
   bool resolved = true,
+  String path = '/room/substream',
 }) => LocalService(
   id: 'camera-service',
   instanceName: name,
@@ -15,6 +17,7 @@ LocalService _service({
   domain: 'local.',
   addresses: [InternetAddressValue.parse(address)],
   port: 8080,
+  textTxtRecords: {'path': path},
   discoveredBy: const {LocalDiscoveryProtocol.dnsSd},
   resolved: resolved,
 );
@@ -33,6 +36,37 @@ void main() {
     ]).single;
     expect(generic.displayName, 'Inna kamera');
     expect(generic.brand, 'Nieznany producent');
+  });
+
+  test('uses the path on the selected RTSP peer before generic guesses', () {
+    const ip = '192.168.1.20';
+    final stream = advertisedRtspStream(_service(type: '_rtsp._tcp.'), ip)!;
+    final device = cameraServiceCandidates([_service()]).single.copyWith(
+      connectionType: CameraConnectionType.rtsp,
+      rtspPorts: {8080},
+      advertisedStreams: {stream},
+    );
+    final candidates = localCameraStreamCandidates(device, null);
+    expect(
+      candidates.first.toString(),
+      'rtsp://192.168.1.20:8080/room/substream',
+    );
+    expect(candidates[1].path, '/blinkhd');
+    for (final path in [
+      '//another.local/live',
+      'rtsp://another.local/live',
+      '/../live',
+    ]) {
+      expect(
+        advertisedRtspStream(_service(type: '_rtsp._tcp', path: path), ip),
+        isNull,
+      );
+    }
+    expect(advertisedRtspStream(_service(), ip), isNull);
+    expect(
+      advertisedRtspStream(_service(type: '_rtsp._tcp'), '192.168.1.2'),
+      isNull,
+    );
   });
 
   test('rejects loopback, public and unresolved service announcements', () {
