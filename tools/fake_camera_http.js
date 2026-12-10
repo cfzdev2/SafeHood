@@ -19,6 +19,12 @@ if (
   );
 }
 
+const BIND = process.env.SAFEHOOD_FAKE_CAMERA_BIND || '0.0.0.0';
+const RTSP_PORT = Number(process.env.SAFEHOOD_FAKE_RTSP_PORT || '8554');
+if (!Number.isInteger(RTSP_PORT) || RTSP_PORT < 1 || RTSP_PORT > 65535) {
+  throw new Error('SAFEHOOD_FAKE_RTSP_PORT musi być poprawnym numerem portu.');
+}
+
 function getLanAddresses() {
   const interfaces = os.networkInterfaces();
   const addresses = [];
@@ -1000,7 +1006,7 @@ const server =
  <s:Body>
   <trt:GetStreamUriResponse>
    <trt:MediaUri>
-    <tt:Uri>rtsp://${ip}:8554/fake-stream</tt:Uri>
+    <tt:Uri>rtsp://${ip}:${RTSP_PORT}/fake-stream</tt:Uri>
    </trt:MediaUri>
   </trt:GetStreamUriResponse>
  </s:Body>
@@ -1173,8 +1179,9 @@ const server =
 
 server.listen(
   PORT,
-  '0.0.0.0',
+  BIND,
   () => {
+    process.send?.({ready: true});
     console.log('');
 
     console.log(
@@ -1187,7 +1194,7 @@ server.listen(
 
     for (
       const address of
-      getLanAddresses()
+      (BIND === '0.0.0.0' ? getLanAddresses() : [BIND])
     ) {
       console.log(
         `Fake camera: http://${address}:${PORT}`,

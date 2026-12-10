@@ -1,0 +1,222 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {randomUUID} = require('node:crypto');
+const dgram = require('node:dgram');
+const fs = require('node:fs/promises');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const {setTimeout: delay} = require('node:timers/promises');
+const {resolveOnvifStreamUri} = require('../bridge/onvif_stream_resolver');
+
+const ffmpeg = process.env.SAFEHOOD_FFMPEG || 'ffmpeg';
+const mediamtx = process.env.SAFEHOOD_MEDIAMTX || 'mediamtx';
+const streamName = 'fake-stream';
+
+async function availablePort(host) {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, resolve);
+  });
+  const {port} = server.address();
+  await new Promise((resolve, reject) => server.close((error) =>
+    error ? reject(error) : resolve()));
+  return port;
+}
+
+function readDiscovery(host, port) {
+  const id = `urn:uuid:${randomUUID()}`;
+  const message = `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+ xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+ xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery">
+ <s:Header><a:MessageID>${id}</a:MessageID>
+ <a:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</a:Action>
+ <a:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</a:To></s:Header>
+ <s:Body><d:Probe/></s:Body></s:Envelope>`;
+  return new Promise((resolve, reject) => {
+    const socket = dgram.createSocket('udp4');
+    const timer = setTimeout(() => finish(new Error('Brak odpowiedzi WS-Discovery.')), 2500);
+    let finished = false;
+    function finish(error, endpoint) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      socket.close();
+      if (error) reject(error);
+      else resolve(endpoint);
+    }
+    socket.once('error', finish);
+    socket.on('message', (data, peer) => {
+      if (peer.address !== host || peer.port !== port) return;
+      const xml = data.toString('utf8');
+      if (!xml.includes(`<w:RelatesTo>${id}</w:RelatesTo>`)) return;
+      const endpoint = xml.match(/<d:XAddrs>([^<]+)<\/d:XAddrs>/)?.[1];
+      if (endpoint) finish(null, endpoint);
+    });
+    socket.send(message, port, host, (error) => {
+      if (error) finish(error);
+    });
+  });
+}
+
+async function main(args) {
+  const check = args.length === 1 && args[0] === '--check';
+  const host = args[0] === '--lan' && args.length === 2 ? args[1] : '127.0.0.1';
+  if (!check && args.length !== 0 &&
+      (host === '127.0.0.1' || net.isIP(host) !== 4 ||
+      !Object.values(os.networkInterfaces()).flat().some((entry) =>
+        entry?.address === host && !entry.internal &&
+        /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)))) {
+    throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --lan ADRES_IP_KOMPUTERA]');
+  }
+  const httpPort = check ? await availablePort(host) : 8899;
+  let rtspPort = check ? await availablePort(host) : 8554;
+  while (rtspPort === httpPort) rtspPort = await availablePort(host);
+  const target = `rtsp://${host}:${rtspPort}/${streamName}`;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-camera-'));
+  const config = path.join(dir, 'mediamtx.yml');
+  const running = new Set();
+  const controller = new AbortController();
+  let stopReason;
+  const stop = (error) => {
+    if (controller.signal.aborted) return;
+    stopReason = error;
+    controller.abort(error);
+    for (const {child} of running) child.kill();
+  };
+  const interrupt = () => stop();
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+
+  function start(label, command, argv, {ipc = false, service = true, env} = {}) {
+    controller.signal.throwIfAborted();
+    const child = spawn(command, argv, {
+      env,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe', ...(ipc ? ['ipc'] : [])],
+    });
+    const details = {child, stdout: '', stderr: ''};
+    running.add(details);
+    child.stdout.on('data', (data) => {
+      details.stdout = (details.stdout + data).slice(-16000);
+    });
+    child.stderr.on('data', (data) => {
+      details.stderr = (details.stderr + data).slice(-16000);
+    });
+    details.closed = new Promise((resolve) => {
+      child.once('error', (error) => {
+        if (service) stop(new Error(`${label}: ${error.message}`));
+      });
+      child.once('close', (code) => {
+        running.delete(details);
+        if (service && !controller.signal.aborted) {
+          stop(new Error(`${label} zakończył pracę (${code}): ${details.stderr || details.stdout}`));
+        }
+        resolve(code);
+      });
+    });
+    return details;
+  }
+
+  async function until(description, read) {
+    const deadline = Date.now() + 7000;
+    while (Date.now() < deadline) {
+      controller.signal.throwIfAborted();
+      const value = read();
+      if (value) return value;
+      await delay(50, undefined, {signal: controller.signal});
+    }
+    throw new Error(`Brak gotowości: ${description}.`);
+  }
+
+  function fixture(file) {
+    const details = start(file, process.execPath, [path.join(__dirname, file)], {
+      ipc: true,
+      env: {
+        ...process.env,
+        SAFEHOOD_FAKE_CAMERA_PORT: String(httpPort),
+        SAFEHOOD_FAKE_CAMERA_BIND: host,
+        SAFEHOOD_FAKE_RTSP_PORT: String(rtspPort),
+        SAFEHOOD_FAKE_DISCOVERY_PORT: check ? '0' : '3702',
+      },
+    });
+    details.child.on('message', (message) => { if (message.ready) details.ready = message; });
+    return details;
+  }
+
+  try {
+    await fs.writeFile(config, JSON.stringify({
+      rtspAddress: `${host}:${rtspPort}`,
+      rtspTransports: ['tcp'],
+      rtmp: false, hls: false, webrtc: false, srt: false,
+      authInternalUsers: [
+        {user: 'any', ips: [host], permissions: [{action: 'publish', path: streamName}]},
+        {user: 'any', permissions: [{action: 'read', path: streamName}]},
+      ],
+      paths: {[streamName]: {source: 'publisher'}},
+    }));
+    const server = start('MediaMTX', mediamtx, [config]);
+    await until('MediaMTX', () => server.stdout.includes('[RTSP] listener opened'));
+    start('FFmpeg (nadawanie)', ffmpeg, [
+      '-hide_banner', '-nostdin', '-loglevel', 'error', '-re', '-stream_loop', '-1',
+      '-i', path.join(__dirname, 'fake_clip.mp4'), '-map', '0:v:0',
+      '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', '2',
+      '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '10', '-bf', '0',
+      '-f', 'rtsp', '-rtsp_transport', 'tcp', target,
+    ]);
+    await until('strumień testowy', () => server.stdout.includes(`is publishing to path '${streamName}'`));
+    const camera = fixture('fake_camera_http.js');
+    await until('ONVIF HTTP', () => camera.ready);
+    const discovery = fixture('fake_camera_onvif_discovery.js');
+    const {port: discoveryPort} = await until('WS-Discovery', () => discovery.ready);
+    console.log(`Kamera gotowa: http://${host}:${httpPort}/onvif/device_service`);
+
+    if (check) {
+      const endpoint = await readDiscovery(host, discoveryPort);
+      assert.equal(endpoint, `http://${host}:${httpPort}/onvif/device_service`);
+      const uri = await resolveOnvifStreamUri({onvifServiceUrl: endpoint}, {
+        timeoutMs: 2000, signal: controller.signal,
+      });
+      assert.equal(uri, target);
+      const reader = start('FFmpeg (odbiór)', ffmpeg, [
+        '-hide_banner', '-nostdin', '-loglevel', 'error', '-rtsp_transport', 'tcp',
+        '-analyzeduration', '1000000', '-threads', '1', '-i', uri, '-an', '-filter_threads', '1', '-vf', 'fps=5,scale=32:18',
+        '-frames:v', '8', '-c:v', 'rawvideo', '-threads:v', '1', '-f', 'framemd5', '-',
+      ], {service: false});
+      const timer = setTimeout(() => reader.child.kill(), 10000);
+      try {
+        assert.equal(await reader.closed, 0, reader.stderr || 'Nie udało się odczytać obrazu.');
+      } finally {
+        clearTimeout(timer);
+      }
+      const frames = reader.stdout.split('\n').filter((line) => /^\d+,/.test(line));
+      assert.equal(frames.length, 8, 'Nie odebrano wszystkich klatek.');
+      const distinct = new Set(frames.map((frame) => frame.split(',').at(-1).trim())).size;
+      assert.ok(distinct >= 2, 'Strumień zwraca statyczny obraz.');
+      console.log(`OK: WS-Discovery → ONVIF → RTSP → ${frames.length} klatek (${distinct} różnych).`);
+    } else {
+      console.log(host === '127.0.0.1'
+        ? 'Tylko na tym komputerze. Aby użyć telefonu, uruchom z --lan i lokalnym IP komputera.'
+        : 'W SafeHood na telefonie połączonym z tą samą siecią wybierz „Dodaj kamerę”.');
+      await Promise.all([...running].map((item) => item.closed));
+    }
+  } catch (error) {
+    if (stopReason || !controller.signal.aborted) throw stopReason ?? error;
+  } finally {
+    const closed = Promise.all([...running].map((item) => item.closed));
+    stop();
+    await closed;
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    await fs.rm(dir, {recursive: true, force: true});
+  }
+  if (stopReason) throw stopReason;
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`[SafeHood] ${error.message}`);
+  process.exitCode = 1;
+});

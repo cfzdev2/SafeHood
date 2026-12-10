@@ -40,6 +40,39 @@ jeśli zadanie używa `--export-on-exit`. Potem wybierz **Tasks: Run Task →
 SafeHood - Start Dev Stack**.
 
 
+### Wirtualna kamera z obrazem
+
+Bez fizycznej kamery można sprawdzić, czy wykrywanie ONVIF doprowadzi do
+ruchomego obrazu. Potrzebne są Node.js, FFmpeg z enkoderem `libx264` i
+[MediaMTX](https://github.com/bluenviron/mediamtx/releases) (sprawdzono v1.15.6).
+`ffmpeg` i `mediamtx` powinny być dostępne w PATH albo wskazane przez
+`SAFEHOOD_FFMPEG` i `SAFEHOOD_MEDIAMTX`.
+
+```bash
+node tools/start_virtual_camera.cjs --check
+```
+
+Ten test działa tylko na komputerze: szuka kamery przez WS-Discovery,
+pobiera adres przez resolver ONVIF używany przez Bridge i dekoduje osiem
+klatek RTSP. Zalicza się tylko wtedy, gdy treść co najmniej dwóch klatek
+jest różna. Nie potrzebuje Firebase ani telefonu. Procesy testowe są
+zatrzymywane po zakończeniu.
+
+Do późniejszej próby w aplikacji (zastąp przykładowy adres lokalnym IPv4
+komputera na tej samej sieci co telefon):
+
+```bash
+node tools/start_virtual_camera.cjs --lan 192.168.1.20
+```
+
+Przed startem zatrzymaj poprzednie zadania testowe kamery i MediaMTX, jeśli
+używają tych samych portów (ONVIF HTTP 8899, Discovery UDP 3702, RTSP TCP 8554).
+Po komunikacie „Kamera gotowa” wybierz w SafeHood **Dodaj kamerę** i otwórz
+**SafeHood Test Camera** z listy. Zakończ nadawanie przez `Ctrl+C`.
+Tryb LAN wystawia wyłącznie przykładowy materiał w zaufanej sieci.
+Ta próba nie potwierdza parowania Wi-Fi, wykrywania ruchu ani zapisu
+zdarzeń na fizycznych kamerach.
+
 ### SafeHood na Androidzie przez USB
 
 Gdy lokalne Firebase już działa, uruchom **SafeHood - Flutter Android** albo
