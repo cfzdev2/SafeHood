@@ -222,6 +222,36 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
               ),
               const SizedBox(height: 12),
             ],
+            ExpansionTile(
+              title: const Text('Opcje zaawansowane'),
+              subtitle: const Text('Znasz adres IP lub adres strumienia?'),
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.link),
+                  title: const Text('Mam adres strumienia'),
+                  onTap: _manual,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.videocam_outlined),
+                  title: const Text('Sprawdź obraz Motoroli'),
+                  subtitle: const Text('FOCUS72-W'),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const Focus72DirectCheckScreen(),
+                    ),
+                  ),
+                ),
+                if (widget.onAdvanced case final open?)
+                  ListTile(
+                    leading: const Icon(Icons.hub_outlined),
+                    title: const Text(
+                      'Integracja producenta lub konfiguracja ręczna',
+                    ),
+                    onTap: () => open(context),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
             if (_cameras.isNotEmpty) ...[
               const Text(
                 'Wybierz swoją kamerę. SafeHood sprawdzi, jak się z nią połączyć.',
@@ -248,7 +278,7 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
             ] else if (!_searching)
               Text(
                 _afterPairing
-                    ? 'Nie znaleziono kamery po konfiguracji. Sprawdź, czy telefon wrócił do domowego Wi‑Fi, i wybierz „Szukaj ponownie”.'
+                    ? 'Nie znaleziono kamery po konfiguracji. Sprawdź, czy telefon wrócił do domowego Wi‑Fi, i wybierz „Szukaj ponownie”. Jeśli znasz adres IP kamery, możesz sprawdzić obraz w opcjach zaawansowanych.'
                     : 'Nie znaleziono kamer. Sprawdź, czy kamera jest włączona.',
               ),
             const SizedBox(height: 12),
@@ -262,36 +292,6 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
               icon: const Icon(Icons.wifi),
               label: const Text('Połącz nową kamerę z Wi‑Fi'),
             ),
-            const SizedBox(height: 8),
-            if (!_searching)
-              ExpansionTile(
-                title: const Text('Opcje zaawansowane'),
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.link),
-                    title: const Text('Mam adres strumienia'),
-                    onTap: _manual,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.videocam_outlined),
-                    title: const Text('Sprawdź obraz Motoroli'),
-                    subtitle: const Text('FOCUS72-W'),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const Focus72DirectCheckScreen(),
-                      ),
-                    ),
-                  ),
-                  if (widget.onAdvanced case final open?)
-                    ListTile(
-                      leading: const Icon(Icons.hub_outlined),
-                      title: const Text(
-                        'Integracja producenta lub konfiguracja ręczna',
-                      ),
-                      onTap: () => open(context),
-                    ),
-                ],
-              ),
           ],
         ),
       ),

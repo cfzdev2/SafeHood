@@ -108,7 +108,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
     Focus72DirectStatus.reachable =>
       'Kamera odpowiada w Wi‑Fi, ale nie zwróciła obrazu pod obsługiwanymi adresami. Nie trzeba jej ponownie parować.',
     Focus72DirectStatus.unavailable =>
-      'Nie udało się odebrać obrazu. Sprawdź adres kamery i połączenie z domowym Wi‑Fi.',
+      'Kamera nie odpowiedziała telefonowi pod sprawdzanymi adresami. Sprawdź aktualny adres IP i czy oba urządzenia są w tej samej sieci Wi‑Fi.',
   };
 
   @override

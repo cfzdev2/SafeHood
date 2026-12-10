@@ -160,6 +160,39 @@ void main() {
     expect(find.text('Szukaj ponownie'), findsOneWidget);
   });
 
+  testWidgets('opens the Motorola address form while discovery is pending', (
+    tester,
+  ) async {
+    final network = _ControlledProbe('STANDARD');
+    final lan = _ControlledProbe('LAN');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraSetupScreen(
+          discovery: CameraDiscoveryService.withStrategies(
+            networkStrategies: [network],
+            lanStrategy: lan,
+          ),
+          onSave: (_) async => fail('Opening the image check must not save'),
+        ),
+      ),
+    );
+    expect(find.text('Szukam kamer w Twojej sieci…'), findsOneWidget);
+    expect(network.result.isCompleted, isFalse);
+
+    await tester.tap(find.text('Opcje zaawansowane'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Sprawdź obraz Motoroli'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Adres IP kamery'), findsOneWidget);
+    expect(network.result.isCompleted, isFalse);
+
+    network.result.complete([]);
+    await tester.pump();
+    lan.result.complete([]);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('checks the image at the advertised address without saving', (
     tester,
   ) async {
