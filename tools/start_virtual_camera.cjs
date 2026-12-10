@@ -93,16 +93,20 @@ function readDiscovery(host, port) {
 
 async function main(args) {
   const check = args.length === 1 && args[0] === '--check';
+  // Test driver supplies synthetic footage and uses only ephemeral loopback ports.
+  const fixtureClip = args.length === 2 && args[0] === '--fixture' && process.send
+    ? path.resolve(args[1]) : null;
   const host = args[0] === '--lan' && args.length === 2 ? args[1] : '127.0.0.1';
-  if (!check && args.length !== 0 &&
+  if (!check && !fixtureClip && args.length !== 0 &&
       (host === '127.0.0.1' || net.isIP(host) !== 4 ||
       !Object.values(os.networkInterfaces()).flat().some((entry) =>
         entry?.address === host && !entry.internal &&
         /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)))) {
     throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --lan ADRES_IP_KOMPUTERA]');
   }
-  const httpPort = check ? await availablePort(host) : 8899;
-  let rtspPort = check ? await availablePort(host) : 8554;
+  const isolated = check || fixtureClip !== null;
+  const httpPort = isolated ? await availablePort(host) : 8899;
+  let rtspPort = isolated ? await availablePort(host) : 8554;
   while (rtspPort === httpPort) rtspPort = await availablePort(host);
   const target = `rtsp://${host}:${rtspPort}/${streamName}`;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-camera-'));
@@ -170,7 +174,7 @@ async function main(args) {
         SAFEHOOD_FAKE_CAMERA_PORT: String(httpPort),
         SAFEHOOD_FAKE_CAMERA_BIND: host,
         SAFEHOOD_FAKE_RTSP_PORT: String(rtspPort),
-        SAFEHOOD_FAKE_DISCOVERY_PORT: check ? '0' : '3702',
+        SAFEHOOD_FAKE_DISCOVERY_PORT: isolated ? '0' : '3702',
       },
     });
     details.child.on('message', (message) => { if (message.ready) details.ready = message; });
@@ -199,7 +203,7 @@ async function main(args) {
       });
     const publisher = start('FFmpeg (nadawanie)', ffmpeg, [
       '-hide_banner', '-nostdin', '-loglevel', 'error', '-re', '-stream_loop', '-1',
-      '-i', path.join(__dirname, 'fake_clip.mp4'), '-map', '0:v:0',
+      '-i', fixtureClip ?? path.join(__dirname, 'fake_clip.mp4'), '-map', '0:v:0',
       '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', '2',
       '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '10', '-bf', '0',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', target,
@@ -213,7 +217,9 @@ async function main(args) {
     await until('ONVIF HTTP', () => camera.ready);
     const discovery = fixture('fake_camera_onvif_discovery.js');
     const {port: discoveryPort} = await until('WS-Discovery', () => discovery.ready);
-    console.log(`Kamera gotowa: http://${host}:${httpPort}/onvif/device_service`);
+    const endpointUrl = `http://${host}:${httpPort}/onvif/device_service`;
+    process.send?.({endpoint: endpointUrl});
+    console.log(`Kamera gotowa: ${endpointUrl}`);
 
     if (check) {
       const endpoint = await readDiscovery(host, discoveryPort);

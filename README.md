@@ -58,6 +58,20 @@ klatek RTSP. Zalicza się tylko wtedy, gdy treść co najmniej dwóch klatek
 jest różna. Nie potrzebuje Firebase ani telefonu. Procesy testowe są
 zatrzymywane po zakończeniu.
 
+Drugi test uruchamia wirtualną kamerę ze spokojnym tłem i pojawiającym się
+obiektem. Sprawdza wykrycie ruchu przez Bridge oraz zapis zdjęcia i klipu
+na tym samym zdarzeniu w lokalnych emulatorach Firebase. Dekoduje oba
+zapisane pliki, żeby sprawdzić, czy pokazują ruch, a klip również obraz
+sprzed wykrycia. Sprawdza przygotowanie jednego powiadomienia dla właściciela
+bez wysyłania prawdziwego push.
+
+Do tego testu potrzebne są też zależności Node w katalogach `bridge` i
+`functions`, Firebase CLI i Java:
+
+```bash
+npm --prefix functions run test:virtual-motion
+```
+
 Do późniejszej próby w aplikacji (zastąp przykładowy adres lokalnym IPv4
 komputera na tej samej sieci co telefon):
 

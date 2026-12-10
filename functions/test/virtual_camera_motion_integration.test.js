@@ -1,0 +1,266 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {execFileSync, spawn} = require("node:child_process");
+const {createHash, randomUUID} = require("node:crypto");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+const {setTimeout: delay} = require("node:timers/promises");
+const {deleteApp, getApp} = require("firebase-admin/app");
+const {getFirestore, Timestamp} = require("firebase-admin/firestore");
+const {getMessaging} = require("firebase-admin/messaging");
+const {getStorage} = require("firebase-admin/storage");
+const {inspectMp4} = require("../camera_event_clip");
+
+const root = path.resolve(__dirname, "../..");
+const project = "demo-safehood-virtual-motion";
+const ffmpeg = process.env.SAFEHOOD_FFMPEG || process.env.FFMPEG_PATH ||
+  "ffmpeg";
+
+const until = async (read, {ms, label, check} = {}) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    check?.();
+    const result = await read();
+    if (result) return result;
+    await delay(250);
+  }
+  throw new Error(`Timeout: ${label}`);
+};
+
+const startChild = (entry, args, env = process.env) => {
+  // An IPC shutdown works on Windows, where child.kill() terminates Node
+  // without running the SIGTERM handler that stops its FFmpeg children.
+  const bootstrap = "process.on('message', data => {" +
+      " if (data === 'stop') process.disconnect();" +
+      "}); process.on('disconnect', () => process.emit('SIGTERM'));" +
+      "require(process.argv[1]);";
+  const child = spawn(process.execPath, ["-e", bootstrap, entry, ...args], {
+    env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
+  });
+  const result = {child, log: "", exited: false, error: null};
+  const append = (data) => {
+    result.log = (result.log + data.toString()).slice(-12000);
+  };
+  child.stdout.on("data", append);
+  child.stderr.on("data", append);
+  child.on("message", (value) => {
+    if (value?.endpoint) result.endpoint = value.endpoint;
+  });
+  child.on("error", (error) => {
+    result.error = error;
+  });
+  result.closed = new Promise((resolve) => child.once("close", (code) => {
+    result.exited = true;
+    resolve(code);
+  }));
+  return result;
+};
+
+const stopChild = async (result) => {
+  if (!result || result.exited) return;
+  if (result.child.connected) result.child.send("stop", () => {});
+  const timer = setTimeout(() => result.child.kill(), 8000);
+  try {
+    await result.closed;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const serveBridgeHandlers = async (functions) => {
+  const names = new Set(["getBridgeConfiguration", "getBridgeIncidentLive",
+    "reportBridgeState", "ingestBridgeCameraEvent",
+    "uploadBridgeCameraEventSnapshot", "uploadBridgeCameraEventClip"]);
+  const server = http.createServer(async (req, res) => {
+    try {
+      const endpoint = req.url.slice(1);
+      if (req.method !== "POST" || !names.has(endpoint)) {
+        res.writeHead(404).end();
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 9 * 1024 * 1024) {
+          res.writeHead(413).end();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      req.body = JSON.parse(Buffer.concat(chunks).toString());
+      res.status = (code) => {
+        res.statusCode = code;
+        return res;
+      };
+      res.json = (value) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(value));
+      };
+      await functions[endpoint](req, res);
+    } catch (error) {
+      if (!res.headersSent) res.statusCode = 500;
+      if (!res.writableEnded) res.end(JSON.stringify({error: error.message}));
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return server;
+};
+
+const runFfmpeg = (args, options) => {
+  return execFileSync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel",
+    "error", ...args], {timeout: 10000, ...options});
+};
+
+const imageHasSubject = (bytes) => {
+  const width = 64;
+  const height = 36;
+  assert.equal(bytes.length, width * height, "Brak zdekodowanej klatki.");
+  return bytes[18 * width + 32] > bytes[2 * width + 2] + 50;
+};
+
+test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
+    {timeout: 80000}, async (t) => {
+      for (const key of ["FIRESTORE_EMULATOR_HOST",
+        "FIREBASE_STORAGE_EMULATOR_HOST"]) {
+        assert.match(process.env[key] || "", /^(127\.0\.0\.1|localhost):\d+$/,
+            `Wymagany jest lokalny emulator: ${key}`);
+      }
+      assert.equal(process.env.GCLOUD_PROJECT, project);
+      process.env.FIREBASE_CONFIG = JSON.stringify({projectId: project,
+        storageBucket: `${project}.appspot.com`});
+      const functions = require("../index");
+      const db = getFirestore();
+      const bucket = getStorage().bucket();
+      const pushes = [];
+      t.mock.method(getMessaging(), "sendEach", async (messages) => {
+        pushes.push(...messages);
+        return {successCount: messages.length, failureCount: 0,
+          responses: messages.map(() => ({success: true}))};
+      });
+      const uid = `motion-owner-${randomUUID()}`;
+      const bridgeId = `motion-bridge-${randomUUID()}`;
+      const bridgeSecret = randomUUID();
+      const cameraId = "virtual-motion-camera";
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), "sh-motion-"));
+      let camera;
+      let bridge;
+      let api;
+      try {
+        const input = path.join(directory, "motion.mp4");
+        // Quiet opening lets the detector and pre-event buffer warm up. A
+        // bright object then enters only the center, not the whole scene.
+        runFfmpeg(["-f", "lavfi", "-i", "color=c=gray:s=320x180:r=10:d=40",
+          "-vf", "drawbox=x=95:y=45:w=130:h=90:c=white:t=fill:" +
+            "enable='gte(t,12)'",
+          "-c:v", "libx264", "-threads:v", "1", "-pix_fmt", "yuv420p", input]);
+        camera = startChild(path.join(root, "tools/start_virtual_camera.cjs"),
+            ["--fixture", input], {...process.env, SAFEHOOD_FFMPEG: ffmpeg});
+        const checkChildren = () => {
+          for (const child of [camera, bridge].filter(Boolean)) {
+            if (child.error) throw child.error;
+            assert.equal(child.exited, false, "Proces testowy się zakończył.");
+          }
+        };
+        const endpoint = await until(() => camera.endpoint, {ms: 20000,
+          label: "kamera", check: checkChildren});
+        assert.match(endpoint,
+            /^http:\/\/127\.0\.0\.1:\d+\/onvif\/device_service$/);
+
+        const owner = db.doc(`users/${uid}`);
+        const seed = db.batch();
+        seed.set(owner, {activeBridgeId: bridgeId, localAiEnabled: false});
+        seed.set(owner.collection("devices").doc("test-phone"), {
+          notificationsAllowed: true, fcmToken: "test-owner-token",
+        });
+        seed.set(owner.collection("bridges").doc(bridgeId),
+            {status: "online", lastSeenAt: Timestamp.now()});
+        seed.set(db.doc(`bridgeCredentials/${bridgeId}`), {
+          ownerId: uid, status: "active",
+          secretHash: createHash("sha256").update(bridgeSecret).digest("hex"),
+        });
+        seed.set(owner.collection("cameras").doc(cameraId), {
+          name: "Wirtualna kamera", connectionType: "onvif",
+          ipAddress: "127.0.0.1", onvifServiceUrl: endpoint, bridgeId,
+          monitoringMode: "bridge", motionDetectionEnabled: true,
+          liveMotionEnabled: false, notificationSettings: {motionAlert: true},
+        });
+        await seed.commit();
+        api = await serveBridgeHandlers(functions);
+
+        // Run the real Bridge with private temporary config and storage. Never
+        // try its local developer configuration or the real Functions host.
+        const worker = path.join(directory, "bridge");
+        const bridgeSource = path.join(root, "bridge");
+        await fs.mkdir(path.join(worker, "ai"), {recursive: true});
+        for (const scope of ["", "ai"]) {
+          const files = await fs.readdir(path.join(bridgeSource, scope),
+              {withFileTypes: true});
+          for (const file of files.filter((f) =>
+            f.isFile() && f.name.endsWith(".js"))) {
+            await fs.copyFile(path.join(bridgeSource, scope, file.name),
+                path.join(worker, scope, file.name));
+          }
+        }
+        await fs.writeFile(path.join(worker, "config.json"), JSON.stringify({
+          projectId: project, region: "europe-central2", bridgeId, bridgeSecret,
+        }));
+        bridge = startChild(path.join(worker, "authenticated_index.js"), [], {
+          ...process.env, NODE_PATH: path.join(bridgeSource, "node_modules"),
+          SAFEHOOD_FUNCTIONS_BASE_URL: `http://127.0.0.1:${api.address().port}`,
+          SAFEHOOD_FFMPEG_PATH: ffmpeg, FFMPEG_PATH: ffmpeg,
+        });
+
+        const saved = await until(async () => {
+          const events = await db.collection("cameraEvents")
+              .where("ownerId", "==", uid).get();
+          assert.ok(events.size <= 1, "Jeden ruch utworzył kilka zdarzeń.");
+          const doc = events.docs[0];
+          const data = doc?.data();
+          return data?.snapshotPath && data.clipPath ? {id: doc.id, ...data} :
+            null;
+        }, {ms: 45000, label: "zdjęcie i klip na zdarzeniu",
+          check: checkChildren});
+        assert.equal(saved.source, "bridge-motion");
+        assert.equal(saved.type, "motion");
+        assert.equal(saved.cameraId, cameraId);
+        assert.equal(saved.snapshotPath,
+            `users/${uid}/cameraEvents/${saved.id}/snapshot.jpg`);
+        assert.equal(saved.clipPath,
+            `users/${uid}/cameraEvents/${saved.id}/clip.mp4`);
+        const [photo] = await bucket.file(saved.snapshotPath).download();
+        const [movie] = await bucket.file(saved.clipPath).download();
+        const info = inspectMp4(movie);
+        assert.ok(info.durationMillis >= 5000);
+        const jpeg = path.join(directory, "snapshot.jpg");
+        const mp4 = path.join(directory, "clip.mp4");
+        await fs.writeFile(jpeg, photo);
+        await fs.writeFile(mp4, movie);
+        const frame = (filename, seconds) => runFfmpeg(["-ss", String(seconds),
+          "-i", filename, "-frames:v", "1", "-vf", "scale=64:36,format=gray",
+          "-threads:v", "1", "-f", "rawvideo", "pipe:1"]);
+        assert.ok(imageHasSubject(frame(jpeg, 0)), "Zdjęcie pomija ruch.");
+        assert.ok(!imageHasSubject(frame(mp4, 0)), "Klip nie zawiera tła.");
+        assert.ok(imageHasSubject(frame(mp4, 7)), "Klip pomija ruch.");
+        assert.deepEqual(pushes.map(({token, data}) =>
+          [token, data.eventId, data.cameraEventType]),
+        [["test-owner-token", saved.id, "motion"]]);
+      } catch (error) {
+        throw new Error(`${error.message}\nKamera:\n${camera?.log || "-"}\n` +
+          `Bridge:\n${bridge?.log || "-"}`, {cause: error});
+      } finally {
+        await stopChild(bridge);
+        await stopChild(camera);
+        if (api) await new Promise((resolve) => api.close(resolve));
+        await fs.rm(directory, {force: true, recursive: true,
+          maxRetries: 5, retryDelay: 100});
+        await deleteApp(getApp());
+      }
+    });
