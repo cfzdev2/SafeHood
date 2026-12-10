@@ -40,6 +40,16 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
   bool _afterPairing = false;
   bool _searching = false;
   int _scanId = 0;
+  String? _pairedId;
+  String? _pairedMac;
+
+  List<DetectedCamera> _matches(Iterable<DetectedCamera> devices) {
+    return devices.where((d) {
+      final mac = d.macAddress?.toLowerCase().replaceAll('-', ':');
+      if (mac != null && _pairedMac != null) return mac == _pairedMac;
+      return _pairedId != null && d.pairingNames.contains(_pairedId);
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -103,10 +113,23 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
       await scan();
       if (!cancelled() &&
           afterPairing &&
-          !byAddress.keys.any((address) => !previous.contains(address))) {
+          (_pairedId != null
+              ? _matches(byAddress.values).isEmpty
+              : !byAddress.keys.any(
+                  (address) => !previous.contains(address),
+                ))) {
         // A camera can take another moment to reconnect after restart.
         await Future<void>.delayed(const Duration(seconds: 2));
         if (!cancelled()) await scan();
+      }
+      if (afterPairing &&
+          !cancelled() &&
+          mounted &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        final exact = _matches(byAddress.values);
+        if (exact.length == 1) {
+          await _openCamera(exact.single);
+        }
       }
     } catch (error) {
       debugPrint('CAMERA SETUP DISCOVERY: ${error.runtimeType}');
@@ -166,10 +189,27 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
         _searching = false;
       });
     }
+    String? pairedId;
+    String? pairedMac;
     final outcome = await Navigator.of(context).push<CameraPairingResult>(
       MaterialPageRoute<CameraPairingResult>(
         builder: (_) => CameraPairingScreen(
           startImmediately: true,
+          onWifiConfigured: (hotspot, bssid) {
+            final match = RegExp(
+              r'^camerahd-(0172[0-9a-f]{6})$',
+            ).firstMatch(hotspot.toLowerCase());
+            pairedId = match?.group(1);
+            final mac = bssid.toLowerCase();
+            if (RegExp(r'^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$').hasMatch(mac) &&
+                !{
+                  '02:00:00:00:00:00',
+                  '00:00:00:00:00:00',
+                  'ff:ff:ff:ff:ff:ff',
+                }.contains(mac)) {
+              pairedMac = mac;
+            }
+          },
           setupWithLabel: (_) => _ReolinkSetupScreen(onSave: widget.onSave),
         ),
       ),
@@ -178,6 +218,8 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
     if (outcome == CameraPairingResult.saved) {
       _done();
     } else if (outcome == CameraPairingResult.findOnHomeNetwork) {
+      _pairedId = pairedId;
+      _pairedMac = pairedMac;
       _startScan(afterPairing: true, previousAddresses: known);
     } else if (wasSearching) {
       _retry();
@@ -252,6 +294,13 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
               ],
             ),
             const SizedBox(height: 8),
+            if (_afterPairing &&
+                !_searching &&
+                _pairedId != null &&
+                _matches(_cameras).length != 1)
+              const Text(
+                'Ustawienia Wi‑Fi zostały wysłane. Nie udało się jednoznacznie odnaleźć tej Motoroli. Nie musisz ponownie wysyłać hasła.',
+              ),
             if (_cameras.isNotEmpty) ...[
               const Text(
                 'Wybierz swoją kamerę. SafeHood sprawdzi, jak się z nią połączyć.',

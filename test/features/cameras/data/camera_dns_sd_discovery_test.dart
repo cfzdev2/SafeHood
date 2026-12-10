@@ -26,6 +26,7 @@ void main() {
   test('a resolved camera announcement supplies an address, not a stream', () {
     final camera = cameraServiceCandidates([_service()]).single;
     expect(camera.displayName, 'Motorola FOCUS72-W');
+    expect(camera.pairingNames, {'0172a1b2c3'});
     expect(camera.ipAddress, '192.168.1.20');
     expect(camera.isCameraAdvertisementOnly, isTrue);
     expect(camera.rtspPorts, isEmpty);

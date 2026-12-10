@@ -46,6 +46,7 @@ class DetectedCamera {
   final Set<int> openPorts;
   final Set<int> rtspPorts;
   final Set<Uri> advertisedStreams;
+  final Set<String> pairingNames;
 
   bool get isCameraAdvertisementOnly =>
       connectionType == CameraConnectionType.unknown &&
@@ -65,6 +66,7 @@ class DetectedCamera {
     this.openPorts = const {},
     this.rtspPorts = const {},
     this.advertisedStreams = const {},
+    this.pairingNames = const {},
   });
 
   DetectedCamera copyWith({
@@ -81,6 +83,7 @@ class DetectedCamera {
     Set<int>? openPorts,
     Set<int>? rtspPorts,
     Set<Uri>? advertisedStreams,
+    Set<String>? pairingNames,
   }) {
     return DetectedCamera(
       deviceId: deviceId ?? this.deviceId,
@@ -96,6 +99,7 @@ class DetectedCamera {
       openPorts: openPorts ?? this.openPorts,
       rtspPorts: rtspPorts ?? this.rtspPorts,
       advertisedStreams: advertisedStreams ?? this.advertisedStreams,
+      pairingNames: pairingNames ?? this.pairingNames,
     );
   }
 }
@@ -459,6 +463,11 @@ List<DetectedCamera> cameraServiceCandidates(Iterable<LocalService> services) {
     candidates.add(
       DetectedCamera(
         deviceId: 'camera-service:${service.id}',
+        pairingNames: {
+          for (final n in [name ?? '', hostname])
+            if (focus72Name.hasMatch(n))
+              n.toLowerCase().replaceFirst(RegExp('^camerahd-'), ''),
+        },
         displayName: focus72
             ? 'Motorola FOCUS72-W'
             : name ?? 'Kamera ${address.address}',
@@ -1198,6 +1207,7 @@ class CameraDiscoveryResultMerger {
       openPorts: ports,
       rtspPorts: {...a.rtspPorts, ...b.rtspPorts},
       advertisedStreams: {...a.advertisedStreams, ...b.advertisedStreams},
+      pairingNames: {...a.pairingNames, ...b.pairingNames},
     );
   }
 

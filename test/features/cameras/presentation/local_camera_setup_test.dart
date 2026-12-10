@@ -526,6 +526,73 @@ void main() {
   });
 
   testWidgets(
+    'pairing opens the exact Focus on its new IP, ignoring a second Focus',
+    (tester) async {
+      await _largeScreen(tester);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        _pairing,
+        (call) async => switch (call.method) {
+          'scan' => {
+            'fresh': true,
+            'homeSsid': 'Dom',
+            'networks': [
+              {
+                'ssid': 'CameraHD-0172A1B2C3',
+                'bssid': '00:0a:e2:a1:b2:c3',
+                'security': 'open',
+              },
+            ],
+          },
+          'inspectMotorola' => 'Motorola FOCUS72-W',
+          'configure' => 'ACCEPTED',
+          _ => null,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(_pairing, null));
+      final focus = _nvt.copyWith(
+        displayName: 'Motorola FOCUS72-W',
+        connectionType: CameraConnectionType.unknown,
+        discoverySources: {'camera-dns-sd'},
+        pairingNames: {'0172a1b2c3'},
+        ipAddress: '192.168.137.73',
+      );
+      final other = focus.copyWith(
+        ipAddress: '192.168.137.14',
+        pairingNames: {'0172999999'},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalCameraSetupScreen(
+            discovery: _Discovery(
+              results: [
+                [],
+                [other, focus],
+              ],
+            ),
+            onSave: (_) async => fail('Pairing cannot prove video.'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Połącz nową kamerę z Wi‑Fi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CameraHD-0172A1B2C3'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Hasło domowego Wi-Fi'),
+        'test-wifi-123',
+      );
+      await tester.tap(find.text('Połącz kamerę z Wi‑Fi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Adres kamery: 192.168.137.73'), findsOneWidget);
+      expect(find.text('Adres kamery: 192.168.137.14'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    },
+  );
+
+  testWidgets(
     'unconfirmed BLE advances to LAN verification without resending',
     (tester) async {
       await _largeScreen(tester);

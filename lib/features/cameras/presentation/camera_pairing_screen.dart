@@ -41,10 +41,12 @@ class CameraPairingScreen extends StatefulWidget {
     super.key,
     this.startImmediately = false,
     this.setupWithLabel,
+    this.onWifiConfigured,
   });
 
   final bool startImmediately;
   final WidgetBuilder? setupWithLabel;
+  final void Function(String hotspot, String bssid)? onWifiConfigured;
 
   @override
   State<CameraPairingScreen> createState() => _CameraPairingScreenState();
@@ -289,6 +291,10 @@ class _CameraPairingScreenState extends State<CameraPairingScreen> {
   Future<void> _findInHomeNetwork() async {
     await _disconnect();
     if (mounted) {
+      final selected = _selected;
+      if (selected != null) {
+        widget.onWifiConfigured?.call(selected.name, selected.bssid);
+      }
       Navigator.of(context).pop(CameraPairingResult.findOnHomeNetwork);
     }
   }
