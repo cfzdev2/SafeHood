@@ -18,6 +18,17 @@ zdarzenie, zobaczyć zgłoszenia w okolicy i odbierać alerty od sąsiadów.
 Dodawanie obsługiwanej kamery zaczyna się od zasilania, telefonu i domowego
 Wi-Fi. Kreator wybiera sposób połączenia i potwierdza go obrazem.
 
+**Stałe wymaganie: jeden przycisk „Dodaj kamerę”.** Wszystkie ścieżki
+dodawania prowadzą przez ten sam kreator: ONVIF/RTSP, HTTP/MJPEG, integracje
+rodzin urządzeń (np. DVRIP/XMEye i HomeKit) oraz integracje chmurowe
+producentów, gdy je obsługujemy. SafeHood automatycznie rozpoznaje metodę
+i sprawdza obraz. Użytkownik może wskazać urządzenie i podać hasło lub
+zatwierdzić dostęp do konta producenta, kiedy jest to potrzebne. Nie musi
+wybierać protokołu ani używać osobnego przycisku dla danej marki. Dostępne
+funkcje należy potwierdzać osobno: parowanie, podgląd, wykrywanie
+i nagrania. Jeśli metody dla danego modelu nie obsługujemy, kreator mówi to
+wprost. Lista metod określa cel, nie stan ich wdrożenia.
+
 | Obszar | Darmowy plan | Opcjonalny Plus |
 | --- | --- | --- |
 | Kamery | Podgląd i status, wykrywanie ruchu, osób i pojazdów, alerty dla właściciela, krótka historia ze zdjęciami. | Dłuższa historia nagrań w chmurze. |
