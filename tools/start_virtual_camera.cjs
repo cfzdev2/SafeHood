@@ -27,6 +27,35 @@ async function availablePort(host) {
   return port;
 }
 
+// Logs vary by release and are sometimes disabled. Probe the actual RTSP
+// listener, then wait for an SDP response for the published stream.
+function rtspReady(target, method) {
+  const {hostname, port} = new URL(target);
+  return new Promise((resolve) => {
+    const socket = net.createConnection({host: hostname, port: Number(port)});
+    let response = '';
+    function finish(ready) {
+      socket.destroy();
+      resolve(ready);
+    }
+    socket.setTimeout(800, () => finish(false));
+    socket.once('error', () => finish(false));
+    socket.once('close', () => finish(false));
+    socket.once('connect', () => {
+      socket.write(`${method} ${target} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n`);
+    });
+    socket.on('data', (data) => {
+      response += data.toString('utf8');
+      if (response.length > 8192) return finish(false);
+      const end = response.indexOf('\r\n\r\n');
+      if (end === -1) return;
+      const headers = response.slice(0, end);
+      finish(/^RTSP\/1\.0 200\b/.test(headers) &&
+        (method === 'OPTIONS' || /^Content-Type:\s*application\/sdp\b/im.test(headers)));
+    });
+  });
+}
+
 function readDiscovery(host, port) {
   const id = `urn:uuid:${randomUUID()}`;
   const message = `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
@@ -121,15 +150,16 @@ async function main(args) {
     return details;
   }
 
-  async function until(description, read) {
-    const deadline = Date.now() + 7000;
+  async function until(description, read, {timeout = 7000, diagnostic} = {}) {
+    const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       controller.signal.throwIfAborted();
-      const value = read();
+      const value = await read();
       if (value) return value;
-      await delay(50, undefined, {signal: controller.signal});
+      await delay(100, undefined, {signal: controller.signal});
     }
-    throw new Error(`Brak gotowości: ${description}.`);
+    const details = diagnostic?.();
+    throw new Error(`Brak gotowości: ${description}.${details ? `\n${details}` : ''}`);
   }
 
   function fixture(file) {
@@ -158,16 +188,27 @@ async function main(args) {
       ],
       paths: {[streamName]: {source: 'publisher'}},
     }));
-    const server = start('MediaMTX', mediamtx, [config]);
-    await until('MediaMTX', () => server.stdout.includes('[RTSP] listener opened'));
-    start('FFmpeg (nadawanie)', ffmpeg, [
+    // Keep an installed MediaMTX instance's environment from replacing the
+    // isolated fixture's ports, authentication or enabled protocols.
+    const env = Object.fromEntries(Object.entries(process.env)
+      .filter(([name]) => !/^MTX_/i.test(name)));
+    const server = start('MediaMTX', mediamtx, [config], {env});
+    await until(`MediaMTX nie odpowiada na ${host}:${rtspPort}`,
+      () => rtspReady(target, 'OPTIONS'), {
+        timeout: 15000, diagnostic: () => (server.stderr || server.stdout).trim(),
+      });
+    const publisher = start('FFmpeg (nadawanie)', ffmpeg, [
       '-hide_banner', '-nostdin', '-loglevel', 'error', '-re', '-stream_loop', '-1',
       '-i', path.join(__dirname, 'fake_clip.mp4'), '-map', '0:v:0',
       '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', '2',
       '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '10', '-bf', '0',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', target,
     ]);
-    await until('strumień testowy', () => server.stdout.includes(`is publishing to path '${streamName}'`));
+    await until('strumień testowy nie jest dostępny przez RTSP',
+      () => rtspReady(target, 'DESCRIBE'), {
+        timeout: 15000,
+        diagnostic: () => (publisher.stderr || server.stderr || server.stdout).trim(),
+      });
     const camera = fixture('fake_camera_http.js');
     await until('ONVIF HTTP', () => camera.ready);
     const discovery = fixture('fake_camera_onvif_discovery.js');
