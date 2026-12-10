@@ -106,7 +106,7 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
     Focus72DirectStatus.loginRequired =>
       'Urządzenie żąda logowania. Nie udało się potwierdzić obrazu.',
     Focus72DirectStatus.reachable =>
-      'Kamera odpowiada w Wi‑Fi, ale nie zwróciła obrazu pod obsługiwanymi adresami. Nie trzeba jej ponownie parować.',
+      'Połączenie Wi‑Fi działa. SafeHood nie znalazł obsługiwanego podglądu pod tym adresem. Ponowne parowanie nie jest potrzebne.',
     Focus72DirectStatus.unavailable =>
       'Kamera nie odpowiedziała telefonowi pod sprawdzanymi adresami. Sprawdź aktualny adres IP i czy oba urządzenia są w tej samej sieci Wi‑Fi.',
   };
@@ -184,6 +184,12 @@ class _Focus72DirectCheckScreenState extends State<Focus72DirectCheckScreen>
                 liveRegion: true,
                 child: Text(_description(result.status)),
               ),
+              if (result.status != Focus72DirectStatus.unavailable) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Wykrywanie i nagrania zdarzeń: niedostępne w tym trybie podglądu.',
+                ),
+              ],
               if (result.image case final image?) ...[
                 const SizedBox(height: 12),
                 AspectRatio(

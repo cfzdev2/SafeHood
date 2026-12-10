@@ -413,14 +413,19 @@ Uri? advertisedRtspStream(LocalService service, String? ip) {
       port > 65535) {
     return null;
   }
-  final path = service.txt('path')?.trim();
-  if (path == null ||
-      !RegExp(r'^/[a-zA-Z0-9._~/-]{0,255}$').hasMatch(path) ||
+  final target = service.txt('path')?.trim();
+  if (target == null || target.length > 512) return null;
+  final separator = target.indexOf('?');
+  final path = separator < 0 ? target : target.substring(0, separator);
+  final query = separator < 0 ? null : target.substring(separator + 1);
+  if (!RegExp(r'^/[a-zA-Z0-9._~/-]{0,255}$').hasMatch(path) ||
       path.contains('//') ||
-      path.split('/').any((p) => p == '.' || p == '..')) {
+      path.split('/').any((p) => p == '.' || p == '..') ||
+      (query != null &&
+          !RegExp(r'^[a-zA-Z0-9._~=&+-]{1,255}$').hasMatch(query))) {
     return null;
   }
-  return Uri(scheme: 'rtsp', host: ip, port: port, path: path);
+  return Uri(scheme: 'rtsp', host: ip, port: port, path: path, query: query);
 }
 
 /// A DNS-SD camera service identifies an address for checking the image. Its

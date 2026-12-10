@@ -53,10 +53,19 @@ void main() {
       'rtsp://192.168.1.20:8080/room/substream',
     );
     expect(candidates[1].path, '/blinkhd');
+    const channel = '/cam/realmonitor?channel=1&subtype=0';
+    expect(
+      advertisedRtspStream(
+        _service(type: '_rtsp._tcp', path: channel),
+        ip,
+      ).toString(),
+      'rtsp://192.168.1.20:8080$channel',
+    );
     for (final path in [
       '//another.local/live',
       'rtsp://another.local/live',
       '/../live',
+      '/live?channel=1#fragment',
     ]) {
       expect(
         advertisedRtspStream(_service(type: '_rtsp._tcp', path: path), ip),

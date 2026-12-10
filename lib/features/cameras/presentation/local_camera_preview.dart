@@ -299,6 +299,10 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
           ] else
             Text(_confirmed ? 'Podgląd na żywo' : 'Czekam na obraz…'),
           const SizedBox(height: 16),
+          if (_confirmed)
+            const Text(
+              'Potwierdzono odbiór obrazu. Wykrywanie i nagrania zdarzeń nie były sprawdzane podczas dodawania kamery.',
+            ),
           TextField(
             controller: _name,
             enabled: !_saving,
