@@ -226,6 +226,42 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('a late native open cannot revive a timed out preview', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final opened = Completer<int>();
+    final stopped = <int>[];
+    messenger.setMockMethodCallHandler(_player, (call) async {
+      if (call.method == 'open') return opened.future;
+      if (call.method == 'stop') stopped.add(call.arguments['id'] as int);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_player, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraPreview(
+          source: LocalCameraSource(
+            name: 'Test',
+            uri: Uri.parse('rtsp://192.168.1.9/live'),
+          ),
+          onSave: (_, _) async {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 15));
+    expect(
+      find.text('Odtwarzacz nie zakończył otwierania strumienia.'),
+      findsOneWidget,
+    );
+    opened.complete(99);
+    await tester.pump();
+    await tester.pump();
+    expect(stopped, [99]);
+    expect(find.byType(Texture), findsNothing);
+  });
+
   testWidgets('imports the saved stream only after a frame and allows retry', (
     tester,
   ) async {
@@ -293,6 +329,8 @@ void main() {
     expect(discovery.searchedAddresses, ['192.168.1.40']);
     expect(calls.map((call) => call.method).take(2), ['resolveOnvif', 'open']);
     expect(find.text('Przenieś sam podgląd RTSP'), findsNothing);
+    await tester.pump();
+    expect(tester.widget<Texture>(find.byType(Texture)).textureId, 12);
     final save = find.ancestor(
       of: find.text('Dodaj kamerę'),
       matching: find.byWidgetPredicate((widget) => widget is FilledButton),

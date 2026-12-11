@@ -119,6 +119,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         final ExoPlayer player;
         boolean firstFrame;
         boolean failed;
+        Integer errorCode;
         boolean released;
         int width = 16;
         int height = 9;
@@ -160,6 +161,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         }
 
         @Override public void onPlayerError(PlaybackException error) {
+            errorCode = error.errorCode;
             failed = true;
         }
 
@@ -177,6 +179,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         Map<String, Object> state() {
             final var state = new HashMap<String, Object>();
             state.put("rendered", firstFrame && player.isPlaying());
+            if (errorCode != null) state.put("errorCode", errorCode);
             state.put("width", width);
             state.put("height", height);
             state.put("failed", failed || player.getPlaybackState() == Player.STATE_ENDED);

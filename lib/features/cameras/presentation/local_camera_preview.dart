@@ -38,6 +38,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   Uri? _openedUri;
   int? _texture;
   Timer? _timer;
+  Timer? _firstFrameDeadline;
   int _generation = 0;
   double _aspect = 16 / 9;
   bool _connecting = false;
@@ -77,6 +78,8 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
 
   void _release() {
     _generation++;
+    _firstFrameDeadline?.cancel();
+    _firstFrameDeadline = null;
     _timer?.cancel();
     _timer = null;
     final texture = _texture;
@@ -109,13 +112,28 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         uri = await _player.refreshReolink(uid, uri);
       }
       if (!mounted || generation != _generation) return;
+      _firstFrameDeadline = Timer(
+        Duration(seconds: _streams.length > 1 ? 7 : 14),
+        () {
+          if (!mounted || generation != _generation) return;
+          _tryNext(
+            candidate,
+            _texture == null
+                ? 'Odtwarzacz nie zakończył otwierania strumienia.'
+                : 'Odtwarzacz nie wyświetlił pierwszej klatki.',
+          );
+        },
+      );
       final texture = await _player.open(uri, tryUdp: tryUdp);
       if (!mounted || generation != _generation) {
         await _stop(texture);
         return;
       }
-      _texture = texture;
-      _openedUri = uri;
+      // Mount the output before polling for its first rendered frame.
+      setState(() {
+        _texture = texture;
+        _openedUri = uri;
+      });
       final startup = Stopwatch()..start();
       _schedulePoll(texture, generation, startup, candidate);
     } on PlatformException catch (error) {
@@ -155,11 +173,20 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         final state = await _player.state(texture);
         if (!mounted || generation != _generation) return;
         final ready = state['rendered'] == true;
-        if (state['failed'] == true ||
-            (!ready &&
-                !_confirmed &&
-                startup.elapsed >
-                    Duration(seconds: _streams.length > 1 ? 7 : 14))) {
+        if (state['failed'] == true) {
+          final code = state['errorCode'];
+          _tryNext(
+            candidate,
+            code is int
+                ? 'Odtwarzacz zgłosił błąd (kod $code).'
+                : 'Odtwarzacz zakończył odbiór obrazu.',
+          );
+          return;
+        }
+        if (!ready &&
+            _hadFrame &&
+            !_confirmed &&
+            startup.elapsed > Duration(seconds: _streams.length > 1 ? 7 : 14)) {
           _tryNext(
             candidate,
             'Nie udało się odebrać obrazu. Sprawdź Wi‑Fi i dane logowania kamery.',
@@ -177,6 +204,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
           });
         }
         if (ready) {
+          _firstFrameDeadline?.cancel();
           _hadFrame = true;
           startup.reset();
         }
