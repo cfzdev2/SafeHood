@@ -310,7 +310,12 @@ async function main(args) {
       : ['-re', '-stream_loop', '-1', '-i', fixtureClip ?? path.join(__dirname, 'fake_clip.mp4')];
     const publisher = start('FFmpeg (nadawanie)', ffmpeg, [
       '-hide_banner', '-nostdin', '-loglevel', 'error', ...inputArgs, '-map', '0:v:0',
-      '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', '2',
+      // For the tiny H.264 motion fixture, zerolatency with two x264 threads
+      // produces two IDR slices. MediaMTX groups them into one STAP-A packet,
+      // which Media3 1.10.1 tags as non-key even when it contains IDR slices
+      // (https://github.com/androidx/media/issues/3434).
+      // One thread keeps a single IDR slice, whose keyframe flag Media3 retains.
+      '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', motion ? '1' : '2',
       '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '10', '-bf', '0',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', target,
     ], {pipeInput: motion});
