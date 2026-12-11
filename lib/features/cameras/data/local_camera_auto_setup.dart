@@ -2,6 +2,7 @@ import '../domain/camera.dart';
 import 'camera_discovery_service.dart';
 import 'local_camera_connection.dart';
 import 'local_camera_store.dart';
+import 'mjpeg_stream.dart';
 
 String localCameraDisplayName(DetectedCamera device) {
   final address = device.ipAddress;
@@ -19,7 +20,11 @@ bool canTryLocalCamera(DetectedCamera device) {
   return address != null &&
       parseLocalRtsp('rtsp://$address/')?.host == address &&
       (device.connectionType == CameraConnectionType.onvif ||
-          device.connectionType == CameraConnectionType.rtsp);
+          device.connectionType == CameraConnectionType.rtsp ||
+          device.connectionType == CameraConnectionType.mjpeg ||
+          (device.connectionType == CameraConnectionType.unknown &&
+              device.discoverySources.contains('camera-fingerprint') &&
+              device.discoverySources.contains('http')));
 }
 
 Uri? localCameraOnvifEndpoint(DetectedCamera device) {
@@ -71,6 +76,32 @@ List<Uri> localCameraStreamCandidates(
 ) {
   if (!canTryLocalCamera(device)) return const [];
   final address = device.ipAddress!;
+  final images = <Uri>{
+    for (final u in device.advertisedStreams)
+      if (u.scheme == 'http' &&
+          u.host == address &&
+          u.userInfo.isEmpty &&
+          parseLocalMjpeg(u.toString()) != null)
+        applyCameraLogin(u, login),
+  };
+  if (device.connectionType == CameraConnectionType.mjpeg ||
+      device.connectionType == CameraConnectionType.unknown) {
+    for (final port
+        in device.openPorts
+            .where((p) => p > 0 && p <= 65535 && p != 443 && p != 8443)
+            .take(2)) {
+      for (final path in [
+        '/video.mjpg',
+        '/?action=stream',
+        '/axis-cgi/mjpg/video.cgi',
+      ]) {
+        images.add(
+          applyCameraLogin(Uri.parse('http://$address:$port$path'), login),
+        );
+      }
+    }
+    return images.take(6).toList();
+  }
   final ports = {
     ...device.rtspPorts.where((port) => port >= 1 && port <= 65535),
     ...[554, 8554].where(device.openPorts.contains),
@@ -104,8 +135,8 @@ List<Uri> localCameraStreamCandidates(
     for (final port in ports) {
       final uri = Uri(scheme: 'rtsp', host: address, port: port, path: path);
       candidates.add(applyCameraLogin(uri, login));
-      if (candidates.length == 4) return candidates.toList();
+      if (candidates.length == 4) return [...candidates, ...images.take(2)];
     }
   }
-  return candidates.toList();
+  return [...candidates, ...images.take(2)];
 }

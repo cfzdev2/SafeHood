@@ -658,6 +658,8 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     final bridgeId = _bridgeId;
+    final previewOnly =
+        widget.camera.connectionType == CameraConnectionType.mjpeg;
     final rtspOnly = widget.camera.connectionType == CameraConnectionType.rtsp;
     final local = widget.camera.usesLocalConnection;
     final notificationsBusy =
@@ -773,7 +775,14 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
           Card(
             child: Column(
               children: [
-                if (local) ...[
+                if (previewOnly)
+                  const ListTile(
+                    title: Text('Dostępny jest podgląd w lokalnej sieci.'),
+                    subtitle: Text(
+                      'Wykrywanie i nagrania nie są jeszcze dostępne dla tego połączenia.',
+                    ),
+                  )
+                else if (local) ...[
                   CameraMotionSetting(
                     preference: _motionPreference,
                     onChanged: _loadingMonitoring || notificationsBusy
@@ -785,13 +794,12 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                     builder: (context, child) => Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: Text(
-                        CameraMonitoringCoordinator.instance
-                            .messageFor(
-                              widget.camera.copyWith(
-                                motionDetectionEnabled: _monitoringEnabled,
-                                liveMotionEnabled: _liveMotionEnabled,
-                              ),
-                            ),
+                        CameraMonitoringCoordinator.instance.messageFor(
+                          widget.camera.copyWith(
+                            motionDetectionEnabled: _monitoringEnabled,
+                            liveMotionEnabled: _liveMotionEnabled,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -815,7 +823,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
               ],
             ),
           ),
-          if (user != null && !rtspOnly) ...[
+          if (user != null && !rtspOnly && !previewOnly) ...[
             const SizedBox(height: 24),
             Text(
               'Analiza AI',
@@ -966,7 +974,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
               },
             ),
           ],
-          if (!rtspOnly) ...[
+          if (!rtspOnly && !previewOnly) ...[
             const SizedBox(height: 24),
             Text(
               local ? 'Pozostałe powiadomienia' : 'Powiadomienia',

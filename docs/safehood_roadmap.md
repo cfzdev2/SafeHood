@@ -1,6 +1,17 @@
 # SafeHood: darmowa podstawa i dalsze prace
 
-**Stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
+**Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
+
+1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Następna ścieżka: podgląd HTTP/MJPEG, osobny symulator i zapis na głównej liście. Dopiero potem kolejne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów.
+2. Sprzęt: stabilność, wznowienie i monitoring na robot…; osobno Motorola FOCUS72-W. Połączenie Motoroli z Wi-Fi nie potwierdza dostępu do obrazu.
+3. Zgłoszenie: drugie konto dostaje zdjęcie i klip po opublikowaniu zgłoszenia, transmisję na żywo dopiero po zgodzie. Bez dostępu do prywatnej kamery. Powtórzyć test całej ścieżki na wersji do wydania.
+4. Monitoring niezależny od telefonu przez Bridge lub obsługiwaną integrację. Potem próba na LTE z odrębnym backendem testowym.
+5. Darmowa podstawa i opcjonalny Plus jak w tabeli poniżej. Gotowość każdego modelu oceniamy oddzielnie dla parowania, podglądu, zdarzeń i nagrań.
+
+Test MJPEG na komputerze: `node tools/start_virtual_mjpeg.cjs --check` (wymaga FFmpeg w PATH).
+Test telefonu: zatrzymaj poprzednią kamerę wirtualną, uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera>` i wybierz kamerę w „Dodaj kamerę”. Sprawdź obraz przed oraz po zapisaniu kamery. Ta ścieżka obsługuje podgląd, nie monitoring i klipy.
+
+**Wcześniejszy stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
 kamery. Próby ostatnich zmian na sprzęcie są **odłożone i niezaliczone**.
 Monitoring niezależny od telefonu ma przygotowaną ścieżkę Bridge; jego
 działanie na obu fizycznych kamerach pozostaje otwartym wymaganiem P0.

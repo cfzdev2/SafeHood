@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../domain/camera.dart';
 import 'native_camera_profile.dart';
+import 'mjpeg_stream.dart';
 
 class CameraLogin {
   const CameraLogin(this.username, this.password);
@@ -18,6 +19,7 @@ class LocalCameraConnection {
   const LocalCameraConnection({
     this.login,
     this.rtspUri,
+    this.mjpegUri,
     this.onvifUri,
     this.reolinkUid,
     this.rtspVerified = false,
@@ -26,6 +28,7 @@ class LocalCameraConnection {
 
   final CameraLogin? login;
   final Uri? rtspUri;
+  final Uri? mjpegUri;
   final Uri? onvifUri;
   final String? reolinkUid;
   final bool rtspVerified;
@@ -35,13 +38,15 @@ class LocalCameraConnection {
       LocalCameraConnection(
         login: login,
         rtspUri: rtspUri,
+        mjpegUri: mjpegUri,
         onvifUri: onvifUri,
         reolinkUid: reolinkUid,
         rtspVerified: rtspVerified,
         nativeProfile: profile,
       );
 
-  bool get isEmpty => login == null && rtspUri == null && onvifUri == null;
+  bool get isEmpty =>
+      login == null && rtspUri == null && mjpegUri == null && onvifUri == null;
 
   Uri? get playbackUri {
     final uri = rtspUri;
@@ -68,6 +73,7 @@ class LocalCameraConnection {
     return LocalCameraConnection(
       login: login,
       onvifUri: current,
+      mjpegUri: mjpegUri,
       rtspUri: rtspUri?.host == saved.host
           ? rtspUri!.replace(host: current.host)
           : rtspUri,
@@ -146,6 +152,7 @@ class LocalCameraConnectionStore implements CameraLiveQualityStore {
       login: username == null || password == null
           ? null
           : CameraLogin(username, password),
+      mjpegUri: parseLocalMjpeg(data['mjpeg'] as String? ?? ''),
       rtspUri: rtsp == null ? null : parseManualRtspUri(rtsp),
       onvifUri: onvif == null ? null : parseManualOnvifUri(onvif),
       rtspVerified: data['rtspVerified'] == true,
@@ -170,6 +177,8 @@ class LocalCameraConnectionStore implements CameraLiveQualityStore {
         'username': connection.login?.username,
         'password': connection.login?.password,
         'rtsp': connection.rtspUri?.toString(),
+        if (connection.mjpegUri != null)
+          'mjpeg': connection.mjpegUri!.toString(),
         'onvif': connection.onvifUri?.toString(),
         'reolinkUid': connection.reolinkUid,
         'rtspVerified': connection.rtspVerified,

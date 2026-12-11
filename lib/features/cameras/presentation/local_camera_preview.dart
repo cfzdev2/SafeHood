@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/local_camera_store.dart';
+import 'widgets/mjpeg_view.dart';
 
 /// Verifies the stream before adding the camera to the account.
 /// Saving is only possible after the Android player renders a video frame.
@@ -15,12 +16,16 @@ class LocalCameraPreview extends StatefulWidget {
     this.refreshSource = false,
     this.fallbackUris = const [],
     this.onEditLogin,
+    this.viewOnly = false,
+    this.onSettings,
     this.onSaved,
   });
 
   final LocalCameraSource source;
   final Future<void> Function(LocalCameraSource source, String location) onSave;
   final bool refreshSource;
+  final bool viewOnly;
+  final VoidCallback? onSettings;
   final List<Uri> fallbackUris;
   final VoidCallback? onEditLogin;
   final VoidCallback? onSaved;
@@ -40,6 +45,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   Timer? _timer;
   Timer? _firstFrameDeadline;
   int _generation = 0;
+  int _candidate = 0;
   double _aspect = 16 / 9;
   bool _connecting = false;
   bool _confirmed = false;
@@ -67,6 +73,12 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.viewOnly &&
+        _openedUri == null &&
+        !_connecting) {
+      unawaited(_connect());
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -121,6 +133,13 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         uri = await _player.refreshReolink(uid, uri);
       }
       if (!mounted || generation != _generation) return;
+      if (uri.scheme == 'http') {
+        setState(() {
+          _openedUri = uri;
+          _candidate = candidate;
+        });
+        return;
+      }
       _firstFrameDeadline = Timer(
         Duration(seconds: candidate == 0 ? 14 : 10),
         () {
@@ -303,8 +322,19 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   @override
   Widget build(BuildContext context) {
     final texture = _texture;
+    final generation = _generation;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sprawdź obraz')),
+      appBar: AppBar(
+        title: Text(widget.viewOnly ? widget.source.name : 'Sprawdź obraz'),
+        actions: [
+          if (widget.onSettings != null)
+            IconButton(
+              onPressed: widget.onSettings,
+              icon: const Icon(Icons.settings),
+              tooltip: 'Ustawienia kamery',
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -315,10 +345,30 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  if (_openedUri case final uri? when uri.scheme == 'http')
+                    MjpegView(
+                      key: ValueKey(_generation),
+                      uri: uri,
+                      onReady: () {
+                        if (!mounted || generation != _generation) return;
+                        setState(() {
+                          _confirmed = true;
+                          _hadFrame = true;
+                          _connecting = false;
+                        });
+                      },
+                      onLost: () {
+                        if (!mounted || generation != _generation) return;
+                        _tryNext(
+                          _candidate,
+                          'Nie udało się odebrać ciągłego obrazu z kamery.',
+                        );
+                      },
+                    ),
                   if (texture != null) Texture(textureId: texture),
                   if (_connecting)
                     const Center(child: CircularProgressIndicator())
-                  else if (texture == null)
+                  else if (texture == null && _openedUri == null)
                     const Icon(
                       Icons.videocam_off_outlined,
                       color: Colors.white,
@@ -339,50 +389,60 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
               icon: const Icon(Icons.refresh),
               label: const Text('Połącz ponownie'),
             ),
-            TextButton(
-              onPressed: _saving
-                  ? null
-                  : widget.onEditLogin ?? () => _connect(tryUdp: true),
-              child: Text(
-                widget.onEditLogin == null
-                    ? 'Spróbuj przez UDP'
-                    : 'Wpisz dane logowania kamery',
+            if (!widget.viewOnly &&
+                (widget.onEditLogin != null ||
+                    widget.source.uri.scheme == 'rtsp'))
+              TextButton(
+                onPressed: _saving
+                    ? null
+                    : widget.onEditLogin ?? () => _connect(tryUdp: true),
+                child: Text(
+                  widget.onEditLogin == null
+                      ? 'Spróbuj przez UDP'
+                      : 'Wpisz dane logowania kamery',
+                ),
               ),
-            ),
           ] else
             Text(_confirmed ? 'Podgląd na żywo' : 'Czekam na obraz…'),
           const SizedBox(height: 16),
-          if (_confirmed)
-            const Text(
-              'Potwierdzono odbiór obrazu. Wykrywanie i nagrania zdarzeń nie były sprawdzane podczas dodawania kamery.',
+          if (!widget.viewOnly) ...[
+            if (_confirmed)
+              const Text(
+                'Potwierdzono odbiór obrazu. Wykrywanie i nagrania zdarzeń nie były sprawdzane podczas dodawania kamery.',
+              ),
+            TextField(
+              controller: _name,
+              enabled: !_saving,
+              maxLength: 60,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Nazwa kamery'),
             ),
-          TextField(
-            controller: _name,
-            enabled: !_saving,
-            maxLength: 60,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Nazwa kamery'),
-          ),
-          TextField(
-            controller: _location,
-            enabled: !_saving,
-            maxLength: 100,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Lokalizacja'),
-          ),
-          const Text('Sprawdź, czy obraz się porusza, zanim zapiszesz kamerę.'),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed:
-                _confirmed &&
-                    !_saving &&
-                    _name.text.trim().isNotEmpty &&
-                    _location.text.trim().isNotEmpty
-                ? _save
-                : null,
-            icon: const Icon(Icons.check),
-            label: Text(_saving ? 'Zapisuję…' : 'Dodaj kamerę'),
-          ),
+            TextField(
+              controller: _location,
+              enabled: !_saving,
+              maxLength: 100,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Lokalizacja'),
+            ),
+            const Text(
+              'Sprawdź, czy obraz się porusza, zanim zapiszesz kamerę.',
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed:
+                  _confirmed &&
+                      !_saving &&
+                      _name.text.trim().isNotEmpty &&
+                      _location.text.trim().isNotEmpty
+                  ? _save
+                  : null,
+              icon: const Icon(Icons.check),
+              label: Text(_saving ? 'Zapisuję…' : 'Dodaj kamerę'),
+            ),
+          ] else
+            const Text(
+              'Ta kamera udostępnia podgląd w lokalnej sieci. Wykrywanie i nagrania nie są jeszcze dostępne dla tego połączenia.',
+            ),
         ],
       ),
     );

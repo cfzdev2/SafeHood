@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'mjpeg_stream.dart';
 import 'package:xml/xml.dart';
 
 import '../domain/camera.dart';
@@ -10,7 +12,7 @@ Future<CameraAvailability> checkLocalCameraAvailability(
   Camera camera, {
   LocalCameraConnection? connection,
 }) async {
-  if (!camera.usesLocalConnection) return CameraAvailability.unknown;
+  if (!camera.hasLocalPreview) return CameraAvailability.unknown;
   if (connection == null) {
     try {
       connection = await const LocalCameraConnectionStore()
@@ -23,6 +25,19 @@ Future<CameraAvailability> checkLocalCameraAvailability(
     }
   }
 
+  if (camera.connectionType == CameraConnectionType.mjpeg) {
+    final uri = connection.mjpegUri;
+    if (uri == null) return CameraAvailability.unknown;
+    final client = HttpClient();
+    try {
+      await mjpegFrames(client, uri).first.timeout(const Duration(seconds: 4));
+      return CameraAvailability.online;
+    } catch (_) {
+      return CameraAvailability.offline;
+    } finally {
+      client.close(force: true);
+    }
+  }
   connection = connection.forCamera(camera);
   final localCamera = connection.cameraWithLocalEndpoint(camera);
   final onvif = localCamera.connectionType == CameraConnectionType.onvif

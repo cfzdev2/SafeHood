@@ -16,6 +16,9 @@ import '../domain/bridge_camera_monitoring.dart';
 import 'add_camera_screen.dart';
 import 'camera_details_screen.dart';
 import 'local_camera_setup_screen.dart';
+import 'local_camera_preview.dart';
+import 'camera_settings_screen.dart';
+import '../data/local_camera_connection.dart';
 import 'widgets/camera_availability_builder.dart';
 import 'widgets/camera_card.dart';
 
@@ -125,7 +128,52 @@ class _CamerasScreenState extends State<CamerasScreen>
     }
   }
 
-  void _openCamera(BuildContext context, Camera camera) {
+  Future<void> _openCamera(BuildContext context, Camera camera) async {
+    if (camera.connectionType == CameraConnectionType.mjpeg) {
+      Uri? uri;
+      try {
+        uri = (await const LocalCameraConnectionStore().read(
+          camera.id,
+        )).mjpegUri;
+      } catch (_) {
+        /* A missing local connection should remain recoverable. */
+      }
+      if (!context.mounted) return;
+      if (uri == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Na tym telefonie nie zapisano adresu obrazu tej kamery.',
+            ),
+          ),
+        );
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CameraSettingsScreen(camera: camera),
+          ),
+        );
+        return;
+      }
+      final source = LocalCameraSource(name: camera.name, uri: uri);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (page) => LocalCameraPreview(
+            viewOnly: true,
+            source: source,
+            onSave: (_, _) async {},
+            onSettings: () async {
+              final removed = await Navigator.of(page).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => CameraSettingsScreen(camera: camera),
+                ),
+              );
+              if (removed == true && page.mounted) Navigator.of(page).pop();
+            },
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => CameraDetailsScreen(camera: camera)),
     );

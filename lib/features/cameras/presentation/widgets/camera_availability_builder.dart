@@ -57,7 +57,7 @@ class _CameraAvailabilityBuilderState extends State<CameraAvailabilityBuilder> {
     final generation = ++_generation;
     _nextCheck?.cancel();
     _availability = CameraAvailability.unknown;
-    if (widget.enabled && widget.camera.usesLocalConnection) {
+    if (widget.enabled && widget.camera.hasLocalPreview) {
       _availability = CameraAvailability.checking;
       unawaited(_check(generation));
     }
@@ -91,7 +91,7 @@ class _CameraAvailabilityBuilderState extends State<CameraAvailabilityBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    final availability = widget.camera.usesLocalConnection
+    final availability = widget.camera.hasLocalPreview
         ? _availability
         : widget.camera.isOnline
         ? CameraAvailability.online

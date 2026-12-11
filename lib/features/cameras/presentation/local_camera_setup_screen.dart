@@ -8,6 +8,7 @@ import '../data/camera_discovery_service.dart';
 import '../data/local_camera_auto_setup.dart';
 import '../data/local_camera_registration.dart';
 import '../data/local_camera_store.dart';
+import '../data/mjpeg_stream.dart';
 import 'automatic_local_camera_connection.dart';
 import 'camera_pairing_screen.dart';
 import 'focus72_direct_check_screen.dart';
@@ -369,9 +370,11 @@ class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
   }
 
   Future<void> _preview() async {
-    final uri = parseLocalRtsp(_address.text);
+    final uri = parseLocalRtsp(_address.text) ?? parseLocalMjpeg(_address.text);
     if (uri == null) {
-      setState(() => _problem = 'Podaj adres rtsp:// z lokalnym adresem IPv4.');
+      setState(
+        () => _problem = 'Podaj lokalny adres obrazu (rtsp:// lub http://).',
+      );
       return;
     }
     final saved = await Navigator.of(context).push<bool>(
@@ -393,13 +396,11 @@ class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Adres RTSP')),
+      appBar: AppBar(title: const Text('Adres strumienia')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Telefon i kamera muszą być w tej samej sieci. Wybierz strumień H.264.',
-          ),
+          const Text('Telefon i kamera muszą być w tej samej sieci.'),
           const SizedBox(height: 16),
           TextField(
             controller: _address,
@@ -408,7 +409,7 @@ class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
             enableSuggestions: false,
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
-              labelText: 'Pełny adres RTSP',
+              labelText: 'Pełny adres strumienia',
               hintText: 'rtsp://192.168.1.50:554/live',
               errorText: _problem,
             ),

@@ -10,6 +10,7 @@ import 'package:xml/xml.dart';
 
 import '../domain/camera.dart';
 import 'local_camera_store.dart';
+import 'mjpeg_stream.dart';
 import 'onvif_soap_client.dart';
 import 'rtsp_probe.dart';
 
@@ -956,13 +957,19 @@ class ActiveLanCameraProbeStrategy implements CameraDiscoveryStrategy {
       final onvif = await _confirmOnvif(ip, port);
       if (onvif != null) return onvif;
       if (isCancelled?.call() == true) return null;
-      fallback ??= await _fingerprintWebDevice(ip, port);
+      final webCamera = await _fingerprintWebDevice(ip, port);
+      if (webCamera != null &&
+          (fallback == null ||
+              webCamera.confidence > fallback.confidence ||
+              webCamera.connectionType == CameraConnectionType.mjpeg)) {
+        fallback = webCamera;
+      }
     }
 
     for (final port in _rtspPorts) {
       if (isCancelled?.call() == true) return null;
       if (!await _confirmRtsp(ip, port)) continue;
-      return DetectedCamera(
+      final camera = DetectedCamera(
         deviceId: 'rtsp-$ip-$port',
         displayName: 'Kamera $ip',
         brand: 'Nieznany producent',
@@ -974,6 +981,9 @@ class ActiveLanCameraProbeStrategy implements CameraDiscoveryStrategy {
         openPorts: {port},
         rtspPorts: {port},
       );
+      return fallback == null
+          ? camera
+          : CameraDiscoveryResultMerger.merge([camera, fallback]).single;
     }
     return fallback;
   }
@@ -1059,6 +1069,22 @@ class ActiveLanCameraProbeStrategy implements CameraDiscoveryStrategy {
         const Duration(milliseconds: 900),
       );
 
+      if (!secure &&
+          response.statusCode == 200 &&
+          response.headers.contentType?.mimeType ==
+              'multipart/x-mixed-replace') {
+        return DetectedCamera(
+          deviceId: 'http-$ip-$port',
+          displayName: 'Kamera $ip',
+          brand: 'Nieznany producent',
+          model: 'Nieznany model',
+          ipAddress: ip,
+          connectionType: CameraConnectionType.mjpeg,
+          advertisedStreams: {uri},
+          openPorts: {port},
+          confidence: 90,
+        );
+      }
       final buffer = BytesBuilder();
 
       var length = 0;
@@ -1136,6 +1162,13 @@ class ActiveLanCameraProbeStrategy implements CameraDiscoveryStrategy {
         sources.add('rtsp-fingerprint');
       }
 
+      final images = !secure && response.statusCode == 200
+          ? mjpegPageStreams(uri, body)
+          : <Uri>[];
+      if (images.isNotEmpty && type == CameraConnectionType.unknown) {
+        type = CameraConnectionType.mjpeg;
+        confidence = max(70, confidence);
+      }
       if (confidence < 60) {
         return null;
       }
@@ -1147,6 +1180,7 @@ class ActiveLanCameraProbeStrategy implements CameraDiscoveryStrategy {
         model: title ?? 'Nieznany model',
         ipAddress: ip,
         connectionType: type,
+        advertisedStreams: images.toSet(),
         discoverySources: sources,
         confidence: min(confidence, 100),
         openPorts: {port},

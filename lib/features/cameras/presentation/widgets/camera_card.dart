@@ -44,7 +44,7 @@ class CameraCard extends StatelessWidget {
 
     final monitoringColor = _statusColor(context, effectiveStatus);
 
-    final local = camera.usesLocalConnection;
+    final local = camera.hasLocalPreview;
     final (availabilityLabel, availabilityColor) = switch (availability) {
       CameraAvailability.checking => ('Sprawdzam połączenie…', Colors.blue),
       CameraAvailability.online => (

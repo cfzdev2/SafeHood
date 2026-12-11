@@ -26,6 +26,12 @@ class CameraProviderFactory {
       case CameraConnectionType.manufacturerCloud:
         return _createManufacturerCloudProvider(camera);
 
+      case CameraConnectionType.mjpeg:
+        return UnavailableCameraProvider(
+          camera: camera,
+          reason: 'Kamera udostępnia lokalny podgląd.',
+        );
+
       case CameraConnectionType.unknown:
         return UnavailableCameraProvider(
           camera: camera,

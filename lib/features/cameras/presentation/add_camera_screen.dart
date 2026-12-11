@@ -250,6 +250,8 @@ class _AddCameraScreenState extends State<AddCameraScreen> {
       case CameraConnectionType.onvif:
         parts.add('ONVIF');
 
+      case CameraConnectionType.mjpeg:
+        parts.add('Podgląd lokalny');
       case CameraConnectionType.rtsp:
         parts.add('RTSP');
 

@@ -211,7 +211,7 @@ class _AutomaticLocalCameraConnectionState
             source: source,
             location: location,
             detected: plan.device,
-            onvifEndpoint: plan.endpoint,
+            onvifEndpoint: source.uri.scheme == 'rtsp' ? plan.endpoint : null,
             login: plan.login,
           ),
         ),

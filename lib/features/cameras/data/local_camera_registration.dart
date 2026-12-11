@@ -2,6 +2,7 @@ import '../domain/camera.dart';
 import 'camera_discovery_service.dart';
 import 'local_camera_connection.dart';
 import 'local_camera_store.dart';
+import 'mjpeg_stream.dart';
 
 typedef SaveLocalCamera = Future<void> Function(LocalCameraRegistration camera);
 
@@ -22,7 +23,8 @@ class LocalCameraRegistration {
     Uri? onvifEndpoint,
     CameraLogin? login,
   }) {
-    final uri = parseLocalRtsp(source.uri.toString());
+    final mjpeg = parseLocalMjpeg(source.uri.toString());
+    final uri = mjpeg ?? parseLocalRtsp(source.uri.toString());
     final name = source.name.trim();
     final locationName = location.trim();
     if (uri == null ||
@@ -58,14 +60,16 @@ class LocalCameraRegistration {
         onvifDeviceId: isOnvif ? detected?.deviceId : null,
         openPorts: {
           ...?detected?.openPorts,
-          uri.hasPort ? uri.port : 554,
+          mjpeg != null || uri.hasPort ? uri.port : 554,
           if (endpoint != null) endpoint.port,
         },
         discoverySources: detected?.discoverySources ?? const {},
         isOnline: true,
         motionDetectionEnabled: isOnvif,
         hasSdCard: false,
-        connectionType: isOnvif
+        connectionType: mjpeg != null
+            ? CameraConnectionType.mjpeg
+            : isOnvif
             ? CameraConnectionType.onvif
             : CameraConnectionType.rtsp,
         monitoringMode: isOnvif
@@ -74,9 +78,10 @@ class LocalCameraRegistration {
       ),
       connection: LocalCameraConnection(
         login: login,
-        rtspUri: uri,
+        rtspUri: mjpeg == null ? uri : null,
+        mjpegUri: mjpeg,
         reolinkUid: source.reolinkUid,
-        rtspVerified: true,
+        rtspVerified: mjpeg == null,
       ),
     );
   }

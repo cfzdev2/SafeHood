@@ -2,7 +2,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'camera_ai_zone.dart';
 
-enum CameraConnectionType { mock, rtsp, onvif, manufacturerCloud, unknown }
+enum CameraConnectionType {
+  mock,
+  mjpeg,
+  rtsp,
+  onvif,
+  manufacturerCloud,
+  unknown,
+}
 
 enum CameraAvailability { checking, online, offline, unknown }
 
@@ -54,6 +61,9 @@ class Camera {
   final bool hasSdCard;
 
   final CameraConnectionType connectionType;
+
+  bool get hasLocalPreview =>
+      usesLocalConnection || connectionType == CameraConnectionType.mjpeg;
 
   bool get usesLocalConnection =>
       connectionType == CameraConnectionType.onvif ||
