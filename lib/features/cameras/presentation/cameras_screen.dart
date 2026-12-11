@@ -161,14 +161,11 @@ class _CamerasScreenState extends State<CamerasScreen>
             viewOnly: true,
             source: source,
             onSave: (_, _) async {},
-            onSettings: () async {
-              final removed = await Navigator.of(page).push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => CameraSettingsScreen(camera: camera),
-                ),
-              );
-              if (removed == true && page.mounted) Navigator.of(page).pop();
-            },
+            onSettings: () => Navigator.of(page).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => CameraSettingsScreen(camera: camera),
+              ),
+            ),
           ),
         ),
       );

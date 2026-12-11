@@ -722,12 +722,14 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                       ? null
                       : _editCameraDetails,
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.hub_outlined),
-                  title: const Text('Bridge'),
-                  subtitle: Text(bridgeId ?? 'Nieprzypisany'),
-                ),
+                if (!previewOnly) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.hub_outlined),
+                    title: const Text('Bridge'),
+                    subtitle: Text(bridgeId ?? 'Nieprzypisany'),
+                  ),
+                ],
               ],
             ),
           ),

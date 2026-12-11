@@ -25,7 +25,7 @@ class LocalCameraPreview extends StatefulWidget {
   final Future<void> Function(LocalCameraSource source, String location) onSave;
   final bool refreshSource;
   final bool viewOnly;
-  final VoidCallback? onSettings;
+  final Future<bool?> Function()? onSettings;
   final List<Uri> fallbackUris;
   final VoidCallback? onEditLogin;
   final VoidCallback? onSaved;
@@ -52,6 +52,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   bool _hadFrame = false;
   bool _hasVideoTrack = false;
   bool _saving = false;
+  bool _inSettings = false;
   String? _problem;
   String? _primaryProblem;
 
@@ -75,6 +76,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         widget.viewOnly &&
+        !_inSettings &&
         _openedUri == null &&
         !_connecting) {
       unawaited(_connect());
@@ -87,6 +89,29 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         _connecting = false;
         _problem = 'Podgląd wstrzymany. Połącz ponownie, aby go wznowić.';
       });
+    }
+  }
+
+  Future<void> _openSettings() async {
+    final open = widget.onSettings;
+    if (open == null || _inSettings) return;
+    _release();
+    setState(() {
+      _inSettings = true;
+      _connecting = false;
+    });
+    var removed = false;
+    try {
+      removed = await open() == true;
+      if (mounted && removed) Navigator.of(context).pop();
+    } finally {
+      if (mounted && !removed) {
+        setState(() => _inSettings = false);
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+          unawaited(_connect());
+        }
+      }
     }
   }
 
@@ -329,7 +354,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         actions: [
           if (widget.onSettings != null)
             IconButton(
-              onPressed: widget.onSettings,
+              onPressed: _inSettings ? null : _openSettings,
               icon: const Icon(Icons.settings),
               tooltip: 'Ustawienia kamery',
             ),
@@ -439,10 +464,19 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
               icon: const Icon(Icons.check),
               label: Text(_saving ? 'Zapisuję…' : 'Dodaj kamerę'),
             ),
-          ] else
+          ] else ...[
+            if (widget.onSettings != null) ...[
+              OutlinedButton.icon(
+                onPressed: _inSettings ? null : _openSettings,
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('Ustawienia kamery'),
+              ),
+              const SizedBox(height: 12),
+            ],
             const Text(
-              'Ta kamera udostępnia podgląd w lokalnej sieci. Wykrywanie i nagrania nie są jeszcze dostępne dla tego połączenia.',
+              'Dostępny jest podgląd w lokalnej sieci. Dla tej kamery wykrywanie, alerty i nagrania nie są jeszcze dostępne.',
             ),
+          ],
         ],
       ),
     );

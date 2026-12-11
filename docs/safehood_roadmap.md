@@ -2,7 +2,7 @@
 
 **Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
 
-1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Następna ścieżka: podgląd HTTP/MJPEG, osobny symulator i zapis na głównej liście. Dopiero potem kolejne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów.
+1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Wykrywanie, alerty i nagrania dla MJPEG nadal są do zrobienia.
 2. Sprzęt: stabilność, wznowienie i monitoring na robot…; osobno Motorola FOCUS72-W. Połączenie Motoroli z Wi-Fi nie potwierdza dostępu do obrazu.
 3. Zgłoszenie: drugie konto dostaje zdjęcie i klip po opublikowaniu zgłoszenia, transmisję na żywo dopiero po zgodzie. Bez dostępu do prywatnej kamery. Powtórzyć test całej ścieżki na wersji do wydania.
 4. Monitoring niezależny od telefonu przez Bridge lub obsługiwaną integrację. Potem próba na LTE z odrębnym backendem testowym.
