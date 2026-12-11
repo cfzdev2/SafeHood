@@ -7,6 +7,8 @@ import '../../incidents/data/incident_service.dart';
 import '../data/camera_provider_factory.dart';
 import '../data/camera_live_session.dart';
 import '../data/live_motion_monitor.dart';
+import '../data/local_camera_connection.dart';
+import 'widgets/mjpeg_view.dart';
 import '../domain/camera.dart';
 import '../domain/camera_provider.dart';
 import '../../camera_events/presentation/camera_event_history_screen.dart';
@@ -23,7 +25,13 @@ import '../../camera_events/presentation/camera_event_live_screen.dart';
 class CameraDetailsScreen extends StatefulWidget {
   final Camera camera;
 
-  const CameraDetailsScreen({super.key, required this.camera});
+  const CameraDetailsScreen({
+    super.key,
+    required this.camera,
+    this.loadMjpegUri,
+  });
+
+  final Future<Uri?> Function()? loadMjpegUri;
 
   @override
   State<CameraDetailsScreen> createState() => _CameraDetailsScreenState();
@@ -33,10 +41,13 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     with WidgetsBindingObserver {
   late final CameraProvider _cameraProvider;
   late final Stream<CameraRuntimeState> _cameraStateStream;
-  final CameraService _cameraService = CameraService();
+  late final CameraService _cameraService = CameraService();
   final ScrollController _scrollController = ScrollController();
 
-  late final CameraLiveSession _liveSession;
+  CameraLiveSession? _video;
+  MjpegPlayback? _mjpeg;
+  CameraLiveSession get _liveSession => _video!;
+  bool get _isMjpeg => _mjpeg != null;
   LiveMotionMonitor? _liveMotion;
   bool _liveSuspendedForCoveredRoute = false;
 
@@ -51,12 +62,16 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
 
     _cameraStateStream = _cameraProvider.watchState();
 
-    _liveSession = CameraLiveSession(
-      _cameraProvider,
-      onAvailabilityChanged: (online) =>
-          unawaited(_persistCameraAvailability(online)),
-    )..addListener(_refreshLive);
-    _liveMotion = LiveMotionMonitor.attach(widget.camera, _liveSession);
+    if (widget.camera.connectionType == CameraConnectionType.mjpeg) {
+      _mjpeg = MjpegPlayback()..phase.addListener(_refreshLive);
+    } else {
+      _video = CameraLiveSession(
+        _cameraProvider,
+        onAvailabilityChanged: (online) =>
+            unawaited(_persistCameraAvailability(online)),
+      )..addListener(_refreshLive);
+      _liveMotion = LiveMotionMonitor.attach(widget.camera, _liveSession);
+    }
     _syncLiveActivity();
   }
 
@@ -82,9 +97,36 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     final state = lifecycle ?? WidgetsBinding.instance.lifecycleState;
     final isForeground = state == null || state == AppLifecycleState.resumed;
     if (isForeground && !_liveSuspendedForCoveredRoute) {
-      unawaited(_liveSession.resume());
+      final mjpeg = _mjpeg;
+      if (mjpeg != null) {
+        if (mjpeg.phase.value == MjpegPhase.paused) _refreshMjpeg();
+      } else {
+        unawaited(_liveSession.resume());
+      }
     } else {
-      unawaited(_liveSession.suspend());
+      unawaited(_suspendLive());
+    }
+  }
+
+  void _refreshMjpeg() {
+    unawaited(
+      _mjpeg!.connect(
+        widget.loadMjpegUri ??
+            () async {
+              final connection = await const LocalCameraConnectionStore().read(
+                widget.camera.id,
+              );
+              return connection.mjpegUri;
+            },
+      ),
+    );
+  }
+
+  Future<void> _suspendLive() async {
+    if (_mjpeg case final mjpeg?) {
+      mjpeg.pause();
+    } else {
+      await _liveSession.suspend();
     }
   }
 
@@ -94,7 +136,7 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   }) async {
     if (_liveSuspendedForCoveredRoute) return null;
     _liveSuspendedForCoveredRoute = true;
-    await _liveSession.suspend();
+    await _suspendLive();
 
     if (!mounted) return null;
 
@@ -164,6 +206,21 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     });
 
     try {
+      if (_mjpeg case final mjpeg?) {
+        final bytes = mjpeg.snapshot;
+        if (bytes == null) return;
+        final capturedAt = DateTime.now();
+        await _pushWithoutBackgroundLive<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => CameraSnapshotPreviewScreen.local(
+              camera: widget.camera,
+              bytes: bytes,
+              capturedAt: capturedAt,
+            ),
+          ),
+        );
+        return;
+      }
       if (_cameraProvider is CameraSnapshotSource) {
         final source = _cameraProvider as CameraSnapshotSource;
         final snapshot = await source.captureSnapshot();
@@ -220,14 +277,27 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _liveSession.removeListener(_refreshLive);
+    _video?.removeListener(_refreshLive);
     _liveMotion?.dispose();
-    _liveSession.dispose();
+    _video?.dispose();
+    if (_mjpeg case final mjpeg?) {
+      mjpeg.phase.removeListener(_refreshLive);
+      mjpeg.dispose();
+      unawaited(_cameraProvider.dispose());
+    }
     _scrollController.dispose();
     super.dispose();
   }
 
   String _statusLabel(CameraRuntimeState state) {
+    if (_mjpeg case final mjpeg?) {
+      return switch (mjpeg.phase.value) {
+        MjpegPhase.live => 'LIVE',
+        MjpegPhase.connecting => 'Łączenie…',
+        MjpegPhase.paused => 'Wstrzymano',
+        MjpegPhase.failed || MjpegPhase.missingAddress => 'Brak podglądu',
+      };
+    }
     if (_liveSession.phase == CameraLivePhase.adjustingQuality) {
       return 'Dopasowanie obrazu…';
     }
@@ -250,6 +320,14 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   }
 
   Color _statusColor(CameraRuntimeState state) {
+    if (_mjpeg case final mjpeg?) {
+      return switch (mjpeg.phase.value) {
+        MjpegPhase.live => Colors.green,
+        MjpegPhase.connecting => Colors.orange,
+        MjpegPhase.paused => Colors.white70,
+        MjpegPhase.failed || MjpegPhase.missingAddress => Colors.red,
+      };
+    }
     if (_liveSession.isConnecting ||
         _liveSession.phase == CameraLivePhase.retryScheduled ||
         state.isConnecting) {
@@ -347,6 +425,17 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   }
 
   Future<void> _openLiveFullscreen() async {
+    if (_mjpeg case final mjpeg?) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CameraFullscreenLiveView.picture(
+            buildPicture: (_) => _mjpegPicture(mjpeg),
+            onRefresh: _refreshMjpeg,
+          ),
+        ),
+      );
+      return;
+    }
     final controller = _liveSession.controller;
 
     if (controller == null || !controller.value.isInitialized) {
@@ -360,7 +449,78 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     );
   }
 
+  Widget _mjpegPicture(MjpegPlayback mjpeg) => ValueListenableBuilder(
+    valueListenable: mjpeg.phase,
+    builder: (context, phase, child) => switch (phase) {
+      MjpegPhase.live => MjpegSurface(playback: mjpeg),
+      MjpegPhase.connecting => const Center(child: CircularProgressIndicator()),
+      MjpegPhase.paused => const SizedBox.shrink(),
+      MjpegPhase.missingAddress => const Padding(
+        padding: EdgeInsets.all(28),
+        child: Center(
+          child: Text(
+            'Adres obrazu nie jest zapisany na tym telefonie.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+        ),
+      ),
+      MjpegPhase.failed => const Padding(
+        padding: EdgeInsets.all(28),
+        child: Center(
+          child: Text(
+            'Nie udało się odebrać obrazu. Sprawdź Wi-Fi kamery i odśwież podgląd.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+        ),
+      ),
+    },
+  );
+
   Widget _buildLivePreview() {
+    if (_mjpeg case final mjpeg?) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _mjpegPicture(mjpeg),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    onPressed: mjpeg.phase.value == MjpegPhase.connecting
+                        ? null
+                        : _refreshMjpeg,
+                    tooltip: 'Odśwież podgląd',
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(Icons.refresh),
+                  ),
+                  IconButton(
+                    onPressed: mjpeg.phase.value == MjpegPhase.live
+                        ? _openLiveFullscreen
+                        : null,
+                    tooltip: 'Pełny ekran',
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(Icons.fullscreen),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final controller = _liveSession.controller;
     if (controller == null) {
       return CameraLivePlaceholder(
@@ -565,6 +725,13 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 audioEnabled: _audioEnabled,
                 onToggleAudio: _toggleAudio,
               ),
+              if (_isMjpeg)
+                const ListTile(
+                  leading: Icon(Icons.volume_off_outlined),
+                  title: Text('Dźwięk i sterowanie'),
+                  subtitle: Text('To połączenie przesyła tylko obraz.'),
+                  enabled: false,
+                ),
               if (_liveMotion case final motion?)
                 LiveMotionStatusTile(monitor: motion),
 
@@ -573,7 +740,16 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
               Card(
                 child: Column(
                   children: [
-                    if (capabilities.supportsMotionDetection)
+                    if (_isMjpeg)
+                      const ListTile(
+                        leading: Icon(Icons.directions_run),
+                        title: Text('Wykrywanie ruchu'),
+                        subtitle: Text(
+                          'Wykrywanie i alerty nie są jeszcze dostępne dla tego połączenia.',
+                        ),
+                        enabled: false,
+                      )
+                    else if (capabilities.supportsMotionDetection)
                       SwitchListTile(
                         secondary: const Icon(Icons.directions_run),
                         title: const Text('Wykrywanie ruchu'),
@@ -590,7 +766,7 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                             : null,
                       ),
 
-                    if (capabilities.supportsRecordings)
+                    if (capabilities.supportsRecordings || _isMjpeg)
                       const Divider(height: 1),
 
                     ListTile(
@@ -605,7 +781,16 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
 
                     const Divider(height: 1),
 
-                    if (capabilities.supportsRecordings)
+                    if (_isMjpeg)
+                      const ListTile(
+                        leading: Icon(Icons.video_library_outlined),
+                        title: Text('Nagrania'),
+                        subtitle: Text(
+                          'Nagrywanie zdarzeń nie jest jeszcze dostępne dla tego połączenia.',
+                        ),
+                        enabled: false,
+                      )
+                    else if (capabilities.supportsRecordings)
                       ListTile(
                         leading: const Icon(Icons.video_library_outlined),
                         title: const Text('Nagrania'),
@@ -652,11 +837,15 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 ),
               ),
 
-              if (capabilities.supportsSnapshot) const SizedBox(height: 10),
+              if (capabilities.supportsSnapshot || _isMjpeg)
+                const SizedBox(height: 10),
 
-              if (capabilities.supportsSnapshot)
+              if (capabilities.supportsSnapshot || _isMjpeg)
                 OutlinedButton.icon(
-                  onPressed: state.isOnline && !_snapshotLoading
+                  onPressed:
+                      (_mjpeg?.phase.value == MjpegPhase.live ||
+                              (!_isMjpeg && state.isOnline)) &&
+                          !_snapshotLoading
                       ? _takeSnapshot
                       : null,
                   icon: _snapshotLoading

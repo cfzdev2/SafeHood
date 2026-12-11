@@ -16,16 +16,12 @@ class LocalCameraPreview extends StatefulWidget {
     this.refreshSource = false,
     this.fallbackUris = const [],
     this.onEditLogin,
-    this.viewOnly = false,
-    this.onSettings,
     this.onSaved,
   });
 
   final LocalCameraSource source;
   final Future<void> Function(LocalCameraSource source, String location) onSave;
   final bool refreshSource;
-  final bool viewOnly;
-  final Future<bool?> Function()? onSettings;
   final List<Uri> fallbackUris;
   final VoidCallback? onEditLogin;
   final VoidCallback? onSaved;
@@ -52,7 +48,6 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   bool _hadFrame = false;
   bool _hasVideoTrack = false;
   bool _saving = false;
-  bool _inSettings = false;
   String? _problem;
   String? _primaryProblem;
 
@@ -74,13 +69,6 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        widget.viewOnly &&
-        !_inSettings &&
-        _openedUri == null &&
-        !_connecting) {
-      unawaited(_connect());
-    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -89,29 +77,6 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         _connecting = false;
         _problem = 'Podgląd wstrzymany. Połącz ponownie, aby go wznowić.';
       });
-    }
-  }
-
-  Future<void> _openSettings() async {
-    final open = widget.onSettings;
-    if (open == null || _inSettings) return;
-    _release();
-    setState(() {
-      _inSettings = true;
-      _connecting = false;
-    });
-    var removed = false;
-    try {
-      removed = await open() == true;
-      if (mounted && removed) Navigator.of(context).pop();
-    } finally {
-      if (mounted && !removed) {
-        setState(() => _inSettings = false);
-        final lifecycle = WidgetsBinding.instance.lifecycleState;
-        if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
-          unawaited(_connect());
-        }
-      }
     }
   }
 
@@ -349,17 +314,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
     final texture = _texture;
     final generation = _generation;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.viewOnly ? widget.source.name : 'Sprawdź obraz'),
-        actions: [
-          if (widget.onSettings != null)
-            IconButton(
-              onPressed: _inSettings ? null : _openSettings,
-              icon: const Icon(Icons.settings),
-              tooltip: 'Ustawienia kamery',
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Sprawdź obraz')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -414,9 +369,8 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
               icon: const Icon(Icons.refresh),
               label: const Text('Połącz ponownie'),
             ),
-            if (!widget.viewOnly &&
-                (widget.onEditLogin != null ||
-                    widget.source.uri.scheme == 'rtsp'))
+            if (widget.onEditLogin != null ||
+                widget.source.uri.scheme == 'rtsp')
               TextButton(
                 onPressed: _saving
                     ? null
@@ -430,53 +384,37 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
           ] else
             Text(_confirmed ? 'Podgląd na żywo' : 'Czekam na obraz…'),
           const SizedBox(height: 16),
-          if (!widget.viewOnly) ...[
-            if (_confirmed)
-              const Text(
-                'Potwierdzono odbiór obrazu. Wykrywanie i nagrania zdarzeń nie były sprawdzane podczas dodawania kamery.',
-              ),
-            TextField(
-              controller: _name,
-              enabled: !_saving,
-              maxLength: 60,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Nazwa kamery'),
-            ),
-            TextField(
-              controller: _location,
-              enabled: !_saving,
-              maxLength: 100,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Lokalizacja'),
-            ),
+          if (_confirmed)
             const Text(
-              'Sprawdź, czy obraz się porusza, zanim zapiszesz kamerę.',
+              'Potwierdzono odbiór obrazu. Wykrywanie i nagrania zdarzeń nie były sprawdzane podczas dodawania kamery.',
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed:
-                  _confirmed &&
-                      !_saving &&
-                      _name.text.trim().isNotEmpty &&
-                      _location.text.trim().isNotEmpty
-                  ? _save
-                  : null,
-              icon: const Icon(Icons.check),
-              label: Text(_saving ? 'Zapisuję…' : 'Dodaj kamerę'),
-            ),
-          ] else ...[
-            if (widget.onSettings != null) ...[
-              OutlinedButton.icon(
-                onPressed: _inSettings ? null : _openSettings,
-                icon: const Icon(Icons.settings_outlined),
-                label: const Text('Ustawienia kamery'),
-              ),
-              const SizedBox(height: 12),
-            ],
-            const Text(
-              'Dostępny jest podgląd w lokalnej sieci. Dla tej kamery wykrywanie, alerty i nagrania nie są jeszcze dostępne.',
-            ),
-          ],
+          TextField(
+            controller: _name,
+            enabled: !_saving,
+            maxLength: 60,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Nazwa kamery'),
+          ),
+          TextField(
+            controller: _location,
+            enabled: !_saving,
+            maxLength: 100,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Lokalizacja'),
+          ),
+          const Text('Sprawdź, czy obraz się porusza, zanim zapiszesz kamerę.'),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed:
+                _confirmed &&
+                    !_saving &&
+                    _name.text.trim().isNotEmpty &&
+                    _location.text.trim().isNotEmpty
+                ? _save
+                : null,
+            icon: const Icon(Icons.check),
+            label: Text(_saving ? 'Zapisuję…' : 'Dodaj kamerę'),
+          ),
         ],
       ),
     );

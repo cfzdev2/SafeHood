@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../domain/camera.dart';
@@ -5,13 +7,24 @@ import '../domain/camera_snapshot.dart';
 
 class CameraSnapshotPreviewScreen extends StatefulWidget {
   final Camera camera;
-  final CameraSnapshot snapshot;
+  final CameraSnapshot? snapshot;
+  final Uint8List? bytes;
+  final DateTime capturedAt;
 
-  const CameraSnapshotPreviewScreen({
+  CameraSnapshotPreviewScreen({
     super.key,
     required this.camera,
-    required this.snapshot,
-  });
+    required CameraSnapshot snapshot,
+  }) : snapshot = snapshot,
+       capturedAt = snapshot.capturedAt,
+       bytes = null;
+
+  const CameraSnapshotPreviewScreen.local({
+    super.key,
+    required this.camera,
+    required Uint8List this.bytes,
+    required this.capturedAt,
+  }) : snapshot = null;
 
   @override
   State<CameraSnapshotPreviewScreen> createState() =>
@@ -42,7 +55,7 @@ class _CameraSnapshotPreviewScreenState
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Snapshot'),
+        title: const Text('Zdjęcie z kamery'),
       ),
       body: SafeArea(
         child: Column(
@@ -52,49 +65,53 @@ class _CameraSnapshotPreviewScreenState
                 child: InteractiveViewer(
                   minScale: 1,
                   maxScale: 4,
-                  child: Image.network(
-                    widget.snapshot.imageUri.toString(),
-                    key: ValueKey(_reloadAttempt),
-                    fit: BoxFit.contain,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) {
-                        return child;
-                      }
+                  child: widget.bytes != null
+                      ? Image.memory(widget.bytes!, fit: BoxFit.contain)
+                      : Image.network(
+                          widget.snapshot!.imageUri.toString(),
+                          key: ValueKey(_reloadAttempt),
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) {
+                              return child;
+                            }
 
-                      return const Center(child: CircularProgressIndicator());
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      return Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.broken_image_outlined,
-                              color: Colors.white70,
-                              size: 64,
-                            ),
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Nie udało się wczytać zdjęcia.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.white),
-                            ),
-                            const SizedBox(height: 16),
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _reloadAttempt++;
-                                });
-                              },
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Spróbuj ponownie'),
-                            ),
-                          ],
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          },
+                          errorBuilder: (context, error, stackTrace) {
+                            return Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.broken_image_outlined,
+                                    color: Colors.white70,
+                                    size: 64,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Nie udało się wczytać zdjęcia.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      setState(() {
+                                        _reloadAttempt++;
+                                      });
+                                    },
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('Spróbuj ponownie'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
               ),
             ),
@@ -114,7 +131,7 @@ class _CameraSnapshotPreviewScreenState
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _formatDate(widget.snapshot.capturedAt),
+                    _formatDate(widget.capturedAt),
                     style: const TextStyle(color: Colors.white70),
                   ),
                 ],

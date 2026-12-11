@@ -178,16 +178,29 @@ class _CameraEventLiveScreenState extends State<CameraEventLiveScreen>
 class CameraFullscreenLiveView extends StatefulWidget {
   final VideoPlayerController? _controller;
   final CameraLiveSession? _session;
+  final WidgetBuilder? _buildPicture;
+  final VoidCallback? _onRefresh;
 
   const CameraFullscreenLiveView({
     super.key,
     required VideoPlayerController this._controller,
-  }) : _session = null;
+  }) : _session = null,
+       _buildPicture = null,
+       _onRefresh = null;
 
   const CameraFullscreenLiveView.live({
     super.key,
     required CameraLiveSession this._session,
-  }) : _controller = null;
+  }) : _controller = null,
+       _buildPicture = null,
+       _onRefresh = null;
+
+  const CameraFullscreenLiveView.picture({
+    super.key,
+    required WidgetBuilder this._buildPicture,
+    this._onRefresh,
+  }) : _controller = null,
+       _session = null;
 
   @override
   State<CameraFullscreenLiveView> createState() {
@@ -271,6 +284,7 @@ class _CameraFullscreenLiveViewState extends State<CameraFullscreenLiveView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget._buildPicture != null) return _buildScreen(null);
     final session = widget._session;
     if (session == null) return _buildScreen(widget._controller!);
     return ListenableBuilder(
@@ -286,7 +300,9 @@ class _CameraFullscreenLiveViewState extends State<CameraFullscreenLiveView> {
         fit: StackFit.expand,
         alignment: Alignment.center,
         children: [
-          if (controller == null)
+          if (widget._buildPicture case final picture?)
+            SafeArea(child: picture(context))
+          else if (controller == null)
             SafeArea(
               child: CameraLivePlaceholder(
                 session: widget._session!,
@@ -310,7 +326,17 @@ class _CameraFullscreenLiveViewState extends State<CameraFullscreenLiveView> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget._session case final session?)
-                    CameraLiveRefreshButton(session: session),
+                    CameraLiveRefreshButton(session: session)
+                  else if (widget._onRefresh case final refresh?)
+                    IconButton(
+                      onPressed: refresh,
+                      tooltip: 'Odśwież podgląd',
+                      style: IconButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.black54,
+                      ),
+                      icon: const Icon(Icons.refresh),
+                    ),
                   IconButton(
                     onPressed: _closeFullscreen,
                     tooltip: 'Wyjdź z pełnego ekranu',

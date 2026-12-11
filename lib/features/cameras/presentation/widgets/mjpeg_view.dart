@@ -1,50 +1,46 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import '../../data/mjpeg_stream.dart';
 
-/// The owner removes this widget on backgrounding, closing the socket.
-class MjpegView extends StatefulWidget {
-  const MjpegView({
-    super.key,
-    required this.uri,
-    required this.onReady,
-    required this.onLost,
-  });
-  final Uri uri;
-  final VoidCallback onReady, onLost;
-  @override
-  State<MjpegView> createState() => _MjpegViewState();
-}
+enum MjpegPhase { paused, connecting, live, failed, missingAddress }
 
-class _MjpegViewState extends State<MjpegView> {
-  final client = HttpClient();
-  ui.Image? image;
-  Timer? deadline;
-  bool active = true;
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_play());
-  }
+/// One socket and decoder shared by the inline and fullscreen surfaces.
+class MjpegPlayback {
+  final phase = ValueNotifier(MjpegPhase.paused);
+  final frame = ValueNotifier<ui.Image?>(null);
+  Uint8List? get snapshot => phase.value == MjpegPhase.live ? _snapshot : null;
+  Uint8List? _snapshot;
+  HttpClient? _client;
+  Timer? _deadline;
+  int _generation = 0;
 
-  void _lost() {
-    if (!active) return;
-    active = false;
-    deadline?.cancel();
-    client.close(force: true);
-    widget.onLost();
-  }
-
-  Future<void> _play() async {
-    deadline = Timer(const Duration(seconds: 6), _lost);
-    final clock = Stopwatch()..start();
-    int next = 0;
-    int decoded = 0;
+  Future<void> connect(Future<Uri?> Function() loadUri) async {
+    _reset();
+    final generation = _generation;
+    phase.value = MjpegPhase.connecting;
     try {
-      await for (final bytes in mjpegFrames(client, widget.uri)) {
-        if (!active) return;
+      final uri = await loadUri().timeout(const Duration(seconds: 3));
+      if (_generation != generation) return;
+      if (uri == null) {
+        phase.value = MjpegPhase.missingAddress;
+        return;
+      }
+      final client = _client = HttpClient();
+      void setDeadline() {
+        _deadline?.cancel();
+        _deadline = Timer(const Duration(seconds: 6), () => _fail(generation));
+      }
+
+      setDeadline();
+      final clock = Stopwatch()..start();
+      var next = 0;
+      var decoded = 0;
+      await for (final bytes in mjpegFrames(client, uri)) {
+        if (_generation != generation) return;
         if (clock.elapsedMilliseconds < next) continue;
         next = clock.elapsedMilliseconds + 80;
         final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -56,17 +52,17 @@ class _MjpegViewState extends State<MjpegView> {
           codec = await descriptor.instantiateCodec(
             targetWidth: descriptor.width.clamp(1, 1280),
           );
-          final frame = await codec.getNextFrame();
-          if (!active) {
-            frame.image.dispose();
+          final image = (await codec.getNextFrame()).image;
+          if (_generation != generation) {
+            image.dispose();
             return;
           }
-          final old = image;
-          setState(() => image = frame.image);
+          final old = frame.value;
+          _snapshot = bytes;
+          frame.value = image;
           old?.dispose();
-          if (++decoded == 2) widget.onReady();
-          deadline?.cancel();
-          deadline = Timer(const Duration(seconds: 6), _lost);
+          setDeadline();
+          if (++decoded == 2) phase.value = MjpegPhase.live;
         } finally {
           codec?.dispose();
           descriptor?.dispose();
@@ -74,21 +70,95 @@ class _MjpegViewState extends State<MjpegView> {
         }
       }
     } catch (_) {
-      // Camera URLs may contain credentials. Do not log them.
+      // The URL may include camera credentials.
     }
-    _lost();
+    _fail(generation);
+  }
+
+  void _fail(int generation) {
+    if (_generation != generation) return;
+    _reset();
+    phase.value = MjpegPhase.failed;
+  }
+
+  void _reset() {
+    _generation++;
+    _deadline?.cancel();
+    _client?.close(force: true);
+    _client = null;
+    _snapshot = null;
+    final old = frame.value;
+    frame.value = null;
+    old?.dispose();
+  }
+
+  void pause() {
+    _reset();
+    phase.value = MjpegPhase.paused;
+  }
+
+  void dispose() {
+    _reset();
+    frame.dispose();
+    phase.dispose();
+  }
+}
+
+class MjpegSurface extends StatelessWidget {
+  const MjpegSurface({super.key, required this.playback});
+  final MjpegPlayback playback;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: playback.frame,
+    builder: (context, image, child) =>
+        RawImage(image: image, fit: BoxFit.contain),
+  );
+}
+
+/// Stream verification used by the camera wizard.
+class MjpegView extends StatefulWidget {
+  const MjpegView({
+    super.key,
+    required this.uri,
+    required this.onReady,
+    required this.onLost,
+  });
+  final Uri uri;
+  final VoidCallback onReady, onLost;
+
+  @override
+  State<MjpegView> createState() => _MjpegViewState();
+}
+
+class _MjpegViewState extends State<MjpegView> {
+  final _playback = MjpegPlayback();
+
+  @override
+  void initState() {
+    super.initState();
+    _playback.phase.addListener(_onPhase);
+    unawaited(_playback.connect(() async => widget.uri));
+  }
+
+  void _onPhase() {
+    switch (_playback.phase.value) {
+      case MjpegPhase.live:
+        widget.onReady();
+      case MjpegPhase.failed || MjpegPhase.missingAddress:
+        widget.onLost();
+      case MjpegPhase.paused || MjpegPhase.connecting:
+        break;
+    }
   }
 
   @override
   void dispose() {
-    active = false;
-    deadline?.cancel();
-    client.close(force: true);
-    image?.dispose();
+    _playback.phase.removeListener(_onPhase);
+    _playback.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RawImage(image: image, fit: BoxFit.contain);
+  Widget build(BuildContext context) => MjpegSurface(playback: _playback);
 }
