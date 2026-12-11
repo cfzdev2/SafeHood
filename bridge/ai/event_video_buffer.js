@@ -10,6 +10,13 @@ const MAX_SEGMENT_DURATION_SECONDS = 6;
 const SEGMENT_OVERLAP_TOLERANCE_SECONDS = 0.15;
 const SEGMENT_GAP_TOLERANCE_SECONDS = 0.5;
 
+function ffmpegFailure(message, error) {
+  // Child-process errors can contain spawn arguments, including a camera URL.
+  const code = error?.code;
+  return new Error(typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,20}$/.test(code)
+    ? `${message} (${code}).` : `${message}.`);
+}
+
 function buildBufferArguments({input, realtimeInput = true, emitFrames = false}) {
   if (typeof input !== 'string' || !input.trim() || /[\r\n\0]/.test(input)) {
     throw new TypeError('Nieprawidłowe źródło nagrania.');
@@ -125,16 +132,32 @@ class EventVideoBuffer {
         stdio: this.emitFrames ? ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe'] :
           ['ignore', 'pipe', 'pipe'], windowsHide: true});
     this._child = child;
-    // Konsumujemy wyjście, ale nie ujawniamy adresu ani hasła ze stderr FFmpeg.
+    const reportTermination = (message, error) => {
+      if (this._terminationErrorReported || this._stopping) return;
+      this._terminationErrorReported = true;
+      this._notify(this.onError, ffmpegFailure(message, error));
+    };
+    // Broken Windows stdio pipes may emit their own errors after spawn fails.
+    // Wait for the process error when there is no pid, and close a live broken
+    // producer so the monitor can reconnect without taking down the Bridge.
+    const stdio = new Set([child.stdout, child.stderr, ...(child.stdio ?? [])]);
+    for (const pipe of stdio) {
+      pipe?.on('error', (error) => {
+        if (!child.pid || this._stopping || this._terminationErrorReported) return;
+        reportTermination('Utracono połączenie z FFmpeg bufora', error);
+        child.kill('SIGTERM');
+      });
+    }
+    // Drain FFmpeg diagnostics without logging the camera URL or credentials.
     child.stdout?.on('data', () => {});
     child.stderr?.on('data', () => {});
     if (this.emitFrames) {
       const parser = new JpegFrameParser((jpeg) => this._notify(this.onPreview, jpeg));
       const photo = new JpegFrameParser((jpeg) => this._notify(this.onSnapshot, jpeg), 512 * 1024);
-      child.stdio[5].on('data', (bytes) => photo.add(bytes));
-      child.stdio[3].on('data', (bytes) => parser.add(bytes));
+      child.stdio?.[5]?.on('data', (bytes) => photo.add(bytes));
+      child.stdio?.[3]?.on('data', (bytes) => parser.add(bytes));
       let pending = Buffer.alloc(0);
-      child.stdio[4].on('data', (bytes) => {
+      child.stdio?.[4]?.on('data', (bytes) => {
         pending = Buffer.concat([pending, bytes]);
         while (pending.length >= 64 * 36) {
           const frame = Buffer.from(pending.subarray(0, 64 * 36));
@@ -144,12 +167,10 @@ class EventVideoBuffer {
       });
     }
     this._exit = new Promise((resolve) => {
-      child.once('error', () => {
-        this._terminationErrorReported = true;
-        this._notify(this.onError, new Error('Nie udało się uruchomić FFmpeg nagrania.'));
+      child.once('error', (error) => {
         this.running = false;
-        this._notify(this.onSourceExit);
-        resolve();
+        reportTermination('Nie udało się uruchomić FFmpeg nagrania', error);
+        // Node still emits 'close' after spawn failure and stdio cleanup.
       });
       child.once('close', (code) => {
         this.running = false;
@@ -158,10 +179,7 @@ class EventVideoBuffer {
         this._timer = null;
         if (!this._stopping) {
           this._io = this._io.then(() => this._poll(true)).catch((error) => this._cancel(error));
-          if (code !== 0 && !this._terminationErrorReported) {
-            this._terminationErrorReported = true;
-            this._notify(this.onError, new Error('Strumień bufora nagrania zakończył pracę.'));
-          }
+          if (code !== 0) reportTermination('Strumień bufora nagrania zakończył pracę');
         }
         resolve();
       });
@@ -386,7 +404,13 @@ function encodeEventClip({capture, ffmpegPath = process.env.FFMPEG_PATH || 'ffmp
       }, 30000);
       signal?.addEventListener('abort', abort, {once: true});
       if (signal?.aborted) abort();
-      child.once('error', () => finish(new Error('Nie udało się uruchomić FFmpeg nagrania.')));
+      child.stderr?.on('error', (error) => {
+        if (!child.pid || settled) return;
+        child.kill('SIGTERM');
+        finish(ffmpegFailure('Utracono połączenie z FFmpeg podczas kodowania', error));
+      });
+      child.once('error', (error) =>
+        finish(ffmpegFailure('Nie udało się uruchomić FFmpeg nagrania', error)));
       child.once('close', (code) => finish(code === 0 ? null : new Error('Nie udało się utworzyć MP4.')));
     });
     const info = await fs.stat(filename);

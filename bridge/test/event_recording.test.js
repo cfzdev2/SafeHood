@@ -43,7 +43,7 @@ test('indeks LIVE odzyskuje najnowszy ciągły fragment po skoku czasu', () => {
   assert.equal(parseSegmentIndex('segment_00.mp4,0.0,2.6\n')[0].end, 2.6);
 });
 
-async function bufferHarness(t) {
+async function bufferHarness(t, {emitFrames = false} = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-buffer-'));
   let now = 1000000;
   const captures = [];
@@ -53,6 +53,8 @@ async function bufferHarness(t) {
   const child = new EventEmitter();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
+  child.stdio = [null, child.stdout, child.stderr, new PassThrough(),
+    new PassThrough(), new PassThrough()];
   child.kill = () => {
     kills++;
     queueMicrotask(() => child.emit('close', 0));
@@ -60,14 +62,14 @@ async function bufferHarness(t) {
   };
   const buffer = new EventVideoBuffer({input: 'rtsp://user:secret@camera/live',
     directory: path.join(root, 'buffer'), workDirectory: path.join(root, 'work'),
-    postbufferSeconds: 2, now: () => now, spawnProcess: () => child,
+    postbufferSeconds: 2, now: () => now, spawnProcess: () => child, emitFrames,
     onCapture: (capture) => captures.push(capture),
     onCancelled: (capture) => cancellations.push(capture), onError: (error) => errors.push(error)});
   t.after(async () => { await buffer.stop(); await fs.rm(root, {recursive: true, force: true}); });
   await buffer.start();
   clearInterval(buffer._timer);
   buffer._timer = null;
-  return {root, buffer, captures, cancellations, errors, advance: (ms) => { now += ms; },
+  return {root, buffer, child, captures, cancellations, errors, advance: (ms) => { now += ms; },
     get kills() { return kills; },
     trigger: () => buffer.capture({externalEventId: randomUUID(), occurredAtMillis: now}),
     async segments(ranges) {
@@ -80,6 +82,30 @@ async function bufferHarness(t) {
       await buffer._poll();
     }};
 }
+
+test('nieudany start FFmpeg i błędy jego rur nie przerywają pracy Bridge', async (t) => {
+  const h = await bufferHarness(t, {emitFrames: true});
+  h.child.emit('error', Object.assign(new Error('rtsp://user:secret@camera/live'), {code: 'ENOENT'}));
+  for (const stream of h.child.stdio.filter(Boolean)) {
+    stream.emit('error', Object.assign(new Error('read ENOTCONN'), {code: 'ENOTCONN'}));
+  }
+  h.child.emit('close', -1);
+  assert.equal(h.buffer.running, false);
+  assert.equal(h.errors.length, 1);
+  assert.match(h.errors[0].message, /ENOENT/);
+  assert.doesNotMatch(h.errors[0].message, /secret/);
+});
+
+test('utrata rury działającego FFmpeg zatrzymuje tylko jego bufor', async (t) => {
+  const h = await bufferHarness(t, {emitFrames: true});
+  h.child.pid = 123;
+  h.child.stdio[4].emit('error', Object.assign(new Error('read ENOTCONN'), {code: 'ENOTCONN'}));
+  await h.buffer._exit;
+  assert.equal(h.kills, 1);
+  assert.equal(h.buffer.running, false);
+  assert.equal(h.errors.length, 1);
+  assert.match(h.errors[0].message, /ENOTCONN/);
+});
 
 test('nowa sesja zapisuje krótszy prebufor zamiast deklarować brakujące 5 sekund', async (t) => {
   const h = await bufferHarness(t);
@@ -301,6 +327,11 @@ test('nagrywanie jest opt-in; zmiana ustawienia uruchamia i zatrzymuje bufor', a
   await h.manager.syncCamera('camera-1', 'rtsp://camera/changed', true);
   assert.equal(h.buffers[0].running, false);
   assert.equal(h.buffers.length, 2);
+  for (const {settings} of h.buffers) {
+    // The working directory must have no camera hash between buffers/ and UUID.
+    assert.equal(path.dirname(settings.directory), path.join(h.directory, 'buffers'));
+  }
+  assert.notEqual(h.buffers[0].settings.directory, h.buffers[1].settings.directory);
   await h.manager.syncCamera('camera-1', 'rtsp://camera/changed', false);
   assert.equal(h.buffers[1].running, false);
 });

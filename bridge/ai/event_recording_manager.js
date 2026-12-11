@@ -2,7 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {createHash, randomUUID} = require('node:crypto');
+const {randomUUID} = require('node:crypto');
 const {EventVideoBuffer, encodeEventClip} = require('./event_video_buffer');
 
 class EventRecordingManager {
@@ -73,7 +73,6 @@ class EventRecordingManager {
     if (enabled && existing?.running && existing.input === input) return;
     if (existing) await this._stopCamera(cameraId);
     if (!enabled) return;
-    const name = createHash('sha256').update(cameraId).digest('hex');
     let recorder;
     try {
       recorder = this.bufferFactory({input,
@@ -90,7 +89,9 @@ class EventRecordingManager {
         onSourceExit: () => {
           if (this._recorders.get(cameraId) === recorder) this.onSourceExit(cameraId);
         },
-        directory: path.join(this.directory, 'buffers', name, randomUUID()),
+        // The UUID already separates recorders. Avoid an extra 65 characters
+        // in FFmpeg's working directory, which Windows can refuse to spawn in.
+        directory: path.join(this.directory, 'buffers', randomUUID()),
         workDirectory: path.join(this.directory, 'work'),
         onCapture: (capture) => this._ready(cameraId, capture),
         onCancelled: () => { this._captures = Math.max(0, this._captures - 1); },
