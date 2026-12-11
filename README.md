@@ -72,20 +72,33 @@ Do tego testu potrzebne są też zależności Node w katalogach `bridge` i
 npm --prefix functions run test:virtual-motion
 ```
 
-Do późniejszej próby w aplikacji (zastąp przykładowy adres lokalnym IPv4
-komputera na tej samej sieci co telefon):
+Żeby sprawdzić historię w aplikacji na Androidzie, uruchom SafeHood z lokalnym
+Firebase. Telefon i komputer muszą być w tej samej sieci. Zastąp przykładowy
+adres lokalnym IPv4 komputera:
 
 ```bash
-node tools/start_virtual_camera.cjs --lan 192.168.1.20
+node tools/start_virtual_camera.cjs --lan 192.168.1.20 --motion
 ```
 
 Przed startem zatrzymaj poprzednie zadania testowe kamery i MediaMTX, jeśli
 używają tych samych portów (ONVIF HTTP 8899, Discovery UDP 3702, RTSP TCP 8554).
-Po komunikacie „Kamera gotowa” wybierz w SafeHood **Dodaj kamerę** i otwórz
-**SafeHood Test Camera** z listy. Zakończ nadawanie przez `Ctrl+C`.
-Tryb LAN wystawia wyłącznie przykładowy materiał w zaufanej sieci.
-Ta próba nie potwierdza parowania Wi-Fi, wykrywania ruchu ani zapisu
-zdarzeń na fizycznych kamerach.
+
+1. Po komunikacie „Kamera gotowa” wybierz **Dodaj kamerę → Wykryj kamerę
+   automatycznie** i dodaj **SafeHood Test Camera**. Jeśli skan nie pokaże
+   kamery, wybierz **Wpisz adres ONVIF** i wklej adres z terminala.
+2. W ustawieniach testowej kamery wybierz **Wykrywanie ruchu → Tylko
+   historia**. Wyjdź z podglądu i zaczekaj, aż aplikacja pokaże aktywny
+   monitoring. Monitoring przez telefon obsługuje jedną kamerę naraz.
+3. Gdy monitoring działa, odczekaj jeszcze 10 sekund na bufor. Zminimalizuj
+   aplikację i naciśnij `Enter` w terminalu kamery. Na szarym tle pojawi się
+   jasny prostokąt. Zostaw kamerę uruchomioną.
+4. Po około 30–60 sekundach wróć do aplikacji i otwórz **Historia wykryć**
+   tej kamery. Nowe wykrycie powinno mieć zdjęcie z prostokątem i odtwarzalne
+   nagranie pokazujące tło przed ruchem. Po próbie użyj `Ctrl+C` w terminalu.
+
+Bez `--motion` kamera nadaje zapętlony film. Tryb LAN wystawia wyłącznie
+przykładowy materiał w zaufanej sieci. Próba dotyczy wirtualnej kamery;
+zgodność, parowanie i monitoring fizycznego modelu trzeba sprawdzić osobno.
 
 ### SafeHood na Androidzie przez USB
 

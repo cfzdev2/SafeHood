@@ -8,6 +8,7 @@ const fs = require('node:fs/promises');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const readline = require('node:readline');
 const {setTimeout: delay} = require('node:timers/promises');
 const {resolveOnvifStreamUri} = require('../bridge/onvif_stream_resolver');
 
@@ -96,13 +97,16 @@ async function main(args) {
   // Test driver supplies synthetic footage and uses only ephemeral loopback ports.
   const fixtureClip = args.length === 2 && args[0] === '--fixture' && process.send
     ? path.resolve(args[1]) : null;
-  const host = args[0] === '--lan' && args.length === 2 ? args[1] : '127.0.0.1';
-  if (!check && !fixtureClip && args.length !== 0 &&
+  const localMotion = args.length === 1 && args[0] === '--motion';
+  const lanMotion = args.length === 3 && args[0] === '--lan' && args[2] === '--motion';
+  const motion = localMotion || lanMotion;
+  const host = args[0] === '--lan' && (args.length === 2 || lanMotion) ? args[1] : '127.0.0.1';
+  if (!check && !fixtureClip && !localMotion && args.length !== 0 &&
       (host === '127.0.0.1' || net.isIP(host) !== 4 ||
       !Object.values(os.networkInterfaces()).flat().some((entry) =>
         entry?.address === host && !entry.internal &&
         /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)))) {
-    throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --lan ADRES_IP_KOMPUTERA]');
+    throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --motion | --lan ADRES_IP_KOMPUTERA [--motion]]');
   }
   const isolated = check || fixtureClip !== null;
   const httpPort = isolated ? await availablePort(host) : 8899;
@@ -113,23 +117,33 @@ async function main(args) {
   const config = path.join(dir, 'mediamtx.yml');
   const running = new Set();
   const controller = new AbortController();
+  let frameTimer;
+  let motionInput;
   let stopReason;
   const stop = (error) => {
     if (controller.signal.aborted) return;
     stopReason = error;
     controller.abort(error);
-    for (const {child} of running) child.kill();
+    clearInterval(frameTimer);
+    if (motionInput) {
+      motionInput.close();
+      process.stdin.destroy();
+    }
+    for (const {child} of running) {
+      child.stdin?.destroy();
+      child.kill();
+    }
   };
   const interrupt = () => stop();
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', interrupt);
 
-  function start(label, command, argv, {ipc = false, service = true, env} = {}) {
+  function start(label, command, argv, {ipc = false, service = true, env, pipeInput = false} = {}) {
     controller.signal.throwIfAborted();
     const child = spawn(command, argv, {
       env,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe', ...(ipc ? ['ipc'] : [])],
+      stdio: [pipeInput ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(ipc ? ['ipc'] : [])],
     });
     const details = {child, stdout: '', stderr: ''};
     running.add(details);
@@ -201,13 +215,31 @@ async function main(args) {
       () => rtspReady(target, 'OPTIONS'), {
         timeout: 15000, diagnostic: () => (server.stderr || server.stdout).trim(),
       });
+    const width = 320;
+    const height = 180;
+    const fps = 10;
+    const inputArgs = motion
+      ? ['-f', 'rawvideo', '-pixel_format', 'gray', '-video_size', `${width}x${height}`,
+        '-framerate', String(fps), '-i', 'pipe:0']
+      : ['-re', '-stream_loop', '-1', '-i', fixtureClip ?? path.join(__dirname, 'fake_clip.mp4')];
     const publisher = start('FFmpeg (nadawanie)', ffmpeg, [
-      '-hide_banner', '-nostdin', '-loglevel', 'error', '-re', '-stream_loop', '-1',
-      '-i', fixtureClip ?? path.join(__dirname, 'fake_clip.mp4'), '-map', '0:v:0',
+      '-hide_banner', '-nostdin', '-loglevel', 'error', ...inputArgs, '-map', '0:v:0',
       '-vf', 'fps=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads:v', '2',
       '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '10', '-bf', '0',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', target,
-    ]);
+    ], {pipeInput: motion});
+    let subjectVisible = false;
+    if (motion) {
+      const empty = Buffer.alloc(width * height, 95);
+      const subject = Buffer.from(empty);
+      for (let y = 45; y < 135; y++) subject.fill(240, y * width + 95, y * width + 225);
+      const {stdin} = publisher.child;
+      // FFmpeg can close its input before the child reports the actual error.
+      stdin.on('error', () => clearInterval(frameTimer));
+      frameTimer = setInterval(() => {
+        if (stdin.writable && !stdin.writableNeedDrain) stdin.write(subjectVisible ? subject : empty);
+      }, 1000 / fps);
+    }
     await until('strumień testowy nie jest dostępny przez RTSP',
       () => rtspReady(target, 'DESCRIBE'), {
         timeout: 15000,
@@ -248,6 +280,15 @@ async function main(args) {
       console.log(host === '127.0.0.1'
         ? 'Tylko na tym komputerze. Aby użyć telefonu, uruchom z --lan i lokalnym IP komputera.'
         : 'W SafeHood na telefonie połączonym z tą samą siecią wybierz „Dodaj kamerę”.');
+      if (motion) {
+        console.log('Gdy monitoring kamery będzie aktywny, naciśnij Enter, żeby wywołać ruch.');
+        motionInput = readline.createInterface({input: process.stdin, terminal: false});
+        motionInput.once('line', () => {
+          subjectVisible = true;
+          motionInput.close();
+          console.log('Ruch wywołany. Zostaw kamerę uruchomioną do zapisania nagrania.');
+        });
+      }
       await Promise.all([...running].map((item) => item.closed));
     }
   } catch (error) {
