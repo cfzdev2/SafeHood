@@ -15,6 +15,7 @@ const {resolveOnvifStreamUri} = require('../bridge/onvif_stream_resolver');
 const ffmpeg = process.env.SAFEHOOD_FFMPEG || 'ffmpeg';
 const mediamtx = process.env.SAFEHOOD_MEDIAMTX || 'mediamtx';
 const streamName = 'fake-stream';
+const probeUser = 'safehood-probe';
 
 async function availablePort(host) {
   const server = net.createServer();
@@ -92,7 +93,64 @@ function readDiscovery(host, port) {
   });
 }
 
+async function listRtspReaders(port, password, signal) {
+  const response = await fetch(`http://127.0.0.1:${port}/v3/rtspsessions/list`, {
+    headers: {authorization: 'Basic ' + Buffer.from(`${probeUser}:${password}`).toString('base64')},
+    signal: AbortSignal.any([signal, AbortSignal.timeout(900)]),
+  });
+  if (!response.ok) throw new Error(`API MediaMTX: HTTP ${response.status}`);
+  const {items} = await response.json();
+  if (items == null) return [];
+  const sessions = items.filter((item) => item.path === streamName);
+  if (sessions.some((item) => !Number.isSafeInteger(item.rtpPacketsSent))) {
+    throw new Error('Ta wersja MediaMTX nie udostępnia licznika pakietów RTP.');
+  }
+  return sessions.filter((item) => item.state === 'read'
+      && typeof item.id === 'string' && typeof item.remoteAddr === 'string');
+}
+
+async function reportRtspReaders(list, host, signal) {
+  const seen = new Map();
+  while (!signal.aborted) {
+    let readers;
+    try {
+      readers = await list();
+    } catch (error) {
+      if (signal.aborted) return;
+      console.warn(`[RTSP] Nie można odczytać statystyk: ${error.message}`);
+      await delay(2000);
+      continue;
+    }
+    const active = new Set();
+    for (const {id, remoteAddr, rtpPacketsSent} of readers) {
+      const peer = /^([0-9.]+):[0-9]+$/.exec(remoteAddr)?.[1];
+      // Ignore the Bridge and local probes in the actual phone test.
+      if (!peer || net.isIP(peer) !== 4 || (host !== '127.0.0.1' && peer === host)) continue;
+      const previous = seen.get(id);
+      active.add(id);
+      if (!previous) {
+        console.log(`[RTSP] ${peer}: sesja wideo otwarta, RTP=${rtpPacketsSent}`);
+        seen.set(id, {peer, packets: rtpPacketsSent, nextReport: Date.now() + 2000});
+      } else {
+        previous.packets = rtpPacketsSent;
+        if (Date.now() >= previous.nextReport) {
+          console.log(`[RTSP] ${peer}: po 2 s wysłano RTP=${rtpPacketsSent}`);
+          previous.nextReport = Infinity;
+        }
+      }
+    }
+    for (const [id, info] of seen) {
+      if (active.has(id)) continue;
+      console.log(`[RTSP] ${info.peer}: sesja zamknięta, ostatni odczyt RTP=${info.packets}`);
+      seen.delete(id);
+    }
+    await delay(500);
+  }
+}
+
 async function main(args) {
+  const diagnose = args.at(-1) === '--diagnose';
+  if (diagnose) args = args.slice(0, -1);
   const check = args.length === 1 && args[0] === '--check';
   // Test driver supplies synthetic footage and uses only ephemeral loopback ports.
   const fixtureClip = args.length === 2 && args[0] === '--fixture' && process.send
@@ -100,18 +158,25 @@ async function main(args) {
   const localMotion = args.length === 1 && args[0] === '--motion';
   const lanMotion = args.length === 3 && args[0] === '--lan' && args[2] === '--motion';
   const motion = localMotion || lanMotion;
+  if (diagnose && !motion) throw new Error('Tryb --diagnose wymaga --motion.');
   const host = args[0] === '--lan' && (args.length === 2 || lanMotion) ? args[1] : '127.0.0.1';
   if (!check && !fixtureClip && !localMotion && args.length !== 0 &&
       (host === '127.0.0.1' || net.isIP(host) !== 4 ||
       !Object.values(os.networkInterfaces()).flat().some((entry) =>
         entry?.address === host && !entry.internal &&
         /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)))) {
-    throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --motion | --lan ADRES_IP_KOMPUTERA [--motion]]');
+    throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --motion [--diagnose] | --lan ADRES_IP_KOMPUTERA [--motion [--diagnose]]]');
   }
   const isolated = check || fixtureClip !== null;
   const httpPort = isolated ? await availablePort(host) : 8899;
   let rtspPort = isolated ? await availablePort(host) : 8554;
   while (rtspPort === httpPort) rtspPort = await availablePort(host);
+  let probePort;
+  if (diagnose) {
+    do { probePort = await availablePort('127.0.0.1'); }
+    while (probePort === httpPort || probePort === rtspPort);
+  }
+  const probePassword = diagnose ? randomUUID() : null;
   const target = `rtsp://${host}:${rtspPort}/${streamName}`;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'safehood-camera-'));
   const config = path.join(dir, 'mediamtx.yml');
@@ -180,6 +245,24 @@ async function main(args) {
     throw new Error(`Brak gotowości: ${description}.${details ? `\n${details}` : ''}`);
   }
 
+  async function decodeFrames(uri, count, filter) {
+    const reader = start('FFmpeg (odbiór)', ffmpeg, [
+      '-hide_banner', '-nostdin', '-loglevel', 'error', '-rtsp_transport', 'tcp',
+      '-analyzeduration', '1000000', '-threads', '1', '-i', uri, '-an',
+      '-filter_threads', '1', '-vf', filter, '-frames:v', String(count),
+      '-c:v', 'rawvideo', '-threads:v', '1', '-f', 'framemd5', '-',
+    ], {service: false});
+    const timer = setTimeout(() => reader.child.kill(), 10000);
+    try {
+      assert.equal(await reader.closed, 0, reader.stderr || 'Nie udało się odczytać obrazu.');
+    } finally {
+      clearTimeout(timer);
+    }
+    const frames = reader.stdout.split('\n').filter((line) => /^\d+,/.test(line));
+    assert.equal(frames.length, count, 'Nie odebrano wszystkich klatek.');
+    return frames;
+  }
+
   function fixture(file) {
     const details = start(file, process.execPath, [path.join(__dirname, file)], {
       ipc: true,
@@ -200,9 +283,12 @@ async function main(args) {
       rtspAddress: `${host}:${rtspPort}`,
       rtspTransports: ['tcp'],
       rtmp: false, hls: false, webrtc: false, srt: false,
+      ...(diagnose ? {api: true, apiAddress: `127.0.0.1:${probePort}`} : {}),
       authInternalUsers: [
         {user: 'any', ips: [host], permissions: [{action: 'publish', path: streamName}]},
         {user: 'any', permissions: [{action: 'read', path: streamName}]},
+        ...(diagnose ? [{user: probeUser, pass: probePassword, ips: ['127.0.0.1'],
+          permissions: [{action: 'api'}]}] : []),
       ],
       paths: {[streamName]: {source: 'publisher'}},
     }));
@@ -245,6 +331,14 @@ async function main(args) {
         timeout: 15000,
         diagnostic: () => (publisher.stderr || server.stderr || server.stdout).trim(),
       });
+    const list = () => listRtspReaders(probePort, probePassword, controller.signal);
+    if (diagnose) {
+      await decodeFrames(target, 1, 'scale=32:18');
+      console.log('[RTSP] Komputer odebrał i zdekodował klatkę kamery testowej.');
+      await until('API diagnostyczne MediaMTX', async () => {
+        try { await list(); return true; } catch { return false; }
+      });
+    }
     const camera = fixture('fake_camera_http.js');
     await until('ONVIF HTTP', () => camera.ready);
     const discovery = fixture('fake_camera_onvif_discovery.js');
@@ -260,19 +354,7 @@ async function main(args) {
         timeoutMs: 2000, signal: controller.signal,
       });
       assert.equal(uri, target);
-      const reader = start('FFmpeg (odbiór)', ffmpeg, [
-        '-hide_banner', '-nostdin', '-loglevel', 'error', '-rtsp_transport', 'tcp',
-        '-analyzeduration', '1000000', '-threads', '1', '-i', uri, '-an', '-filter_threads', '1', '-vf', 'fps=5,scale=32:18',
-        '-frames:v', '8', '-c:v', 'rawvideo', '-threads:v', '1', '-f', 'framemd5', '-',
-      ], {service: false});
-      const timer = setTimeout(() => reader.child.kill(), 10000);
-      try {
-        assert.equal(await reader.closed, 0, reader.stderr || 'Nie udało się odczytać obrazu.');
-      } finally {
-        clearTimeout(timer);
-      }
-      const frames = reader.stdout.split('\n').filter((line) => /^\d+,/.test(line));
-      assert.equal(frames.length, 8, 'Nie odebrano wszystkich klatek.');
+      const frames = await decodeFrames(uri, 8, 'fps=5,scale=32:18');
       const distinct = new Set(frames.map((frame) => frame.split(',').at(-1).trim())).size;
       assert.ok(distinct >= 2, 'Strumień zwraca statyczny obraz.');
       console.log(`OK: WS-Discovery → ONVIF → RTSP → ${frames.length} klatek (${distinct} różnych).`);
@@ -280,6 +362,7 @@ async function main(args) {
       console.log(host === '127.0.0.1'
         ? 'Tylko na tym komputerze. Aby użyć telefonu, uruchom z --lan i lokalnym IP komputera.'
         : 'W SafeHood na telefonie połączonym z tą samą siecią wybierz „Dodaj kamerę”.');
+      if (diagnose) console.log('[RTSP] Otwórz podgląd w SafeHood. Czekam na sesję wideo.');
       if (motion) {
         console.log('Gdy monitoring kamery będzie aktywny, naciśnij Enter, żeby wywołać ruch.');
         motionInput = readline.createInterface({input: process.stdin, terminal: false});
@@ -289,7 +372,9 @@ async function main(args) {
           console.log('Ruch wywołany. Zostaw kamerę uruchomioną do zapisania nagrania.');
         });
       }
-      await Promise.all([...running].map((item) => item.closed));
+      const tasks = [...running].map((item) => item.closed);
+      if (diagnose) tasks.push(reportRtspReaders(list, host, controller.signal));
+      await Promise.all(tasks);
     }
   } catch (error) {
     if (stopReason || !controller.signal.aborted) throw stopReason ?? error;

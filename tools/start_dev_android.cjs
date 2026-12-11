@@ -48,11 +48,17 @@ function portAvailable(port) {
 }
 
 async function main() {
+  const options = process.argv.slice(2);
+  const reverseOnly = options.includes('--reverse-only');
+  const requested = options.filter((option) => option !== '--reverse-only');
+  if (requested.length > 1 || requested.some((option) => option.startsWith('--'))) {
+    throw new Error('Użycie: node tools/start_dev_android.cjs [ID] [--reverse-only]');
+  }
   const adb = adbPath();
   const runAdb = (...args) => execFileSync(adb, args, {
     cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15000,
   });
-  const device = selectDevice(runAdb('devices'), process.argv[2]);
+  const device = selectDevice(runAdb('devices'), requested[0]);
   const config = JSON.parse(readFileSync(path.join(root, 'firebase.json'), 'utf8'));
   const services = ['auth', 'firestore', 'functions', 'storage'];
   const ports = services.map((name) => {
@@ -84,6 +90,7 @@ async function main() {
     }
   }
   console.log(`[SafeHood] ADB ${device}: przekierowano Firebase (${ports.join(', ')}).`);
+  if (reverseOnly) return;
   const args = ['run', '-d', device, '--dart-define=USE_FIREBASE_EMULATORS=true',
     '--dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1'];
   // On Windows Flutter on PATH is a batch file. SDK serials are validated above.

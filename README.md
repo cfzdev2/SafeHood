@@ -100,6 +100,18 @@ Bez `--motion` kamera nadaje zapętlony film. Tryb LAN wystawia wyłącznie
 przykładowy materiał w zaufanej sieci. Próba dotyczy wirtualnej kamery;
 zgodność, parowanie i monitoring fizycznego modelu trzeba sprawdzić osobno.
 
+Gdy kamera jest wykrywana, ale na telefonie nie pojawia się obraz, uruchom
+jeden raz kamerę testową z dodatkową flagą `--diagnose`, np.:
+
+```bash
+node tools/start_virtual_camera.cjs --lan 192.168.1.20 --motion --diagnose
+```
+
+W tym trybie lokalny FFmpeg najpierw dekoduje klatkę. Po otwarciu podglądu
+na telefonie terminal kamery pokaże liczbę pakietów RTP wysłanych do jego
+sesji. Licznik potwierdza wysłanie pakietów przez komputer; nie potwierdza
+dekodowania na telefonie. Nie trzeba naciskać Enter ani przebudowywać aplikacji.
+
 ### SafeHood na Androidzie przez USB
 
 Gdy lokalne Firebase już działa, uruchom **SafeHood - Flutter Android** albo
@@ -112,4 +124,6 @@ node tools/start_dev_android.cjs
 Skrypt sprawdza porty Firebase na komputerze i ustawia przekierowania ADB
 przed każdym startem Fluttera. Wi-Fi komputera i telefonu nie służy do
 połączenia aplikacji z emulatorami w tym trybie. Gdy ADB widzi kilka urządzeń,
-cel można podać jako argument skryptu.
+cel można podać jako argument skryptu. Po restarcie komputera można odtworzyć
+przekierowania dla już zainstalowanej aplikacji bez uruchamiania Fluttera:
+`node tools/start_dev_android.cjs --reverse-only`.
