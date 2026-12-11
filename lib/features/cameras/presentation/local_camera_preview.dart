@@ -44,6 +44,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   bool _connecting = false;
   bool _confirmed = false;
   bool _hadFrame = false;
+  bool _hasVideoTrack = false;
   bool _saving = false;
   String? _problem;
   String? _primaryProblem;
@@ -88,6 +89,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
     _openedUri = null;
     _confirmed = false;
     _hadFrame = false;
+    _hasVideoTrack = false;
     if (texture != null) unawaited(_stop(texture));
   }
 
@@ -99,8 +101,13 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
     }
   }
 
-  Future<void> _connect({int candidate = 0, bool tryUdp = false}) async {
-    if (candidate == 0) _primaryProblem = null;
+  Future<void> _connect({
+    int candidate = 0,
+    bool tryUdp = false,
+    bool preferSoftware = false,
+    Uri? retryUri,
+  }) async {
+    if (candidate == 0 && !preferSoftware) _primaryProblem = null;
     _release();
     final generation = _generation;
     setState(() {
@@ -108,16 +115,22 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
       _problem = null;
     });
     try {
-      var uri = _streams[candidate];
+      var uri = retryUri ?? _streams[candidate];
       final uid = widget.source.reolinkUid;
-      if (widget.refreshSource && uid != null) {
+      if (retryUri == null && widget.refreshSource && uid != null) {
         uri = await _player.refreshReolink(uid, uri);
       }
       if (!mounted || generation != _generation) return;
       _firstFrameDeadline = Timer(
-        Duration(seconds: _streams.length > 1 ? 7 : 14),
+        Duration(seconds: candidate == 0 ? 14 : 10),
         () {
           if (!mounted || generation != _generation) return;
+          if (candidate == 0 && _hasVideoTrack && !preferSoftware) {
+            unawaited(
+              _connect(tryUdp: tryUdp, preferSoftware: true, retryUri: uri),
+            );
+            return;
+          }
           _tryNext(
             candidate,
             _texture == null
@@ -126,7 +139,11 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
           );
         },
       );
-      final texture = await _player.open(uri, tryUdp: tryUdp);
+      final texture = await _player.open(
+        uri,
+        tryUdp: tryUdp,
+        preferSoftware: preferSoftware,
+      );
       if (!mounted || generation != _generation) {
         await _stop(texture);
         return;
@@ -174,6 +191,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
       try {
         final state = await _player.state(texture);
         if (!mounted || generation != _generation) return;
+        _hasVideoTrack = state['hasVideoTrack'] == true;
         final ready = state['rendered'] == true;
         if (state['failed'] == true) {
           final code = state['errorCode'];

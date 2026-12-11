@@ -226,6 +226,47 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('retries the same video stream before guessing another address', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final attempts = <MethodCall>[];
+    final main = Uri.parse('rtsp://192.168.1.9:8554/main');
+    messenger.setMockMethodCallHandler(_player, (call) async {
+      if (call.method == 'open') {
+        attempts.add(call);
+        return attempts.length;
+      }
+      if (call.method == 'state') {
+        return {'hasVideoTrack': true, 'rendered': call.arguments['id'] == 2};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_player, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraPreview(
+          source: LocalCameraSource(name: 'Test', uri: main),
+          fallbackUris: [Uri.parse('rtsp://192.168.1.9/live')],
+          onSave: (_, _) async {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 8));
+    expect(attempts.length, 1);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(attempts.map((call) => call.arguments), [
+      {'uri': main.toString()},
+      {'uri': main.toString(), 'preferSoftware': true},
+    ]);
+    expect(find.text('Podgląd na żywo'), findsOneWidget);
+  });
+
   testWidgets('keeps the first camera reply when a fallback also fails', (
     tester,
   ) async {

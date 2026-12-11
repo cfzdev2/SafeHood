@@ -2,17 +2,23 @@ package com.safehood.securityapp;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.Surface;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.rtsp.RtspMediaSource;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
+import io.flutter.plugins.videoplayer.CameraRtspRenderers;
 import io.flutter.view.TextureRegistry;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -87,6 +93,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
                     final var host = CameraLocalNetwork.ipv4(uri.getHost());
                     final var link = CameraLocalNetwork.forHost(context, host);
                     final boolean udp = Boolean.TRUE.equals(call.argument("tryUdp"));
+                    final boolean software = Boolean.TRUE.equals(call.argument("preferSoftware"));
                     // The UDP socket is opened by Media3, outside our TCP socket factory.
                     if (udp && !CameraLocalNetwork.isDefault(context, link)) {
                         throw new ReolinkLanWire.Failure("udpNeedsDefaultWifi");
@@ -94,7 +101,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
                     final int port = uri.getPort() == -1 ? 554 : uri.getPort();
                     release();
                     preview = new Preview(uri.toASCIIString(), new CameraSockets(
-                            link.network().getSocketFactory(), host, port), port, udp);
+                            link.network().getSocketFactory(), host, port), port, udp, software);
                     reply.success(preview.texture.id());
                 }
                 case "state" -> {
@@ -122,28 +129,43 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
     private final class Preview implements Player.Listener, TextureRegistry.SurfaceProducer.Callback {
         final TextureRegistry.SurfaceProducer texture;
         final ExoPlayer player;
+        final CameraSockets sockets;
+        final long openedAt = SystemClock.elapsedRealtime();
+        Surface surface;
         boolean firstFrame;
+        boolean hasVideoTrack;
         boolean failed;
         Integer errorCode;
         Integer rtspStatus;
         final int port;
         final boolean udp;
+        final boolean software;
         boolean released;
-        int width = 16;
-        int height = 9;
+        int width = 640;
+        int height = 360;
+        final AnalyticsListener frameListener = new AnalyticsListener() {
+            @Override public void onRenderedFirstFrame(
+                    EventTime eventTime, Object output, long renderTimeMs) {
+                if (!released && surface != null && output == surface) firstFrame = true;
+            }
+        };
 
-        Preview(String uri, SocketFactory sockets, int port, boolean udp) {
+        Preview(String uri, CameraSockets sockets, int port, boolean udp, boolean software) {
+            this.sockets = sockets;
             this.port = port;
             this.udp = udp;
+            this.software = software;
             texture = textures.createSurfaceProducer();
             ExoPlayer instance = null;
             try {
                 texture.setSize(width, height);
-                instance = new ExoPlayer.Builder(context).build();
+                instance = new ExoPlayer.Builder(context,
+                        CameraRtspRenderers.create(context, software)).build();
                 player = instance;
                 player.addListener(this);
+                player.addAnalyticsListener(frameListener);
                 texture.setCallback(this);
-                player.setVideoSurface(texture.getSurface());
+                attachSurface();
                 player.setVolume(0);
                 player.setMediaSource(new RtspMediaSource.Factory()
                         .setForceUseRtpTcp(!udp).setSocketFactory(sockets)
@@ -159,15 +181,27 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         }
 
         @Override public void onVideoSizeChanged(VideoSize size) {
-            if (!released && size.width > 0 && size.height > 0) {
+            if (!released && size.width > 0 && size.height > 0
+                    && (width != size.width || height != size.height)) {
                 width = size.width;
                 height = size.height;
                 texture.setSize(width, height);
+                // setSize only requests a resize. The next getSurface may provide
+                // a new buffer queue, which must be attached to the decoder.
+                if (surface != null) attachSurface();
             }
         }
 
-        @Override public void onRenderedFirstFrame() {
-            if (!released) firstFrame = true;
+        @Override public void onTracksChanged(Tracks tracks) {
+            hasVideoTrack = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO);
+        }
+
+        private void attachSurface() {
+            final Surface next = texture.getSurface();
+            if (next == surface) return;
+            firstFrame = false;
+            surface = next;
+            player.setVideoSurface(next);
         }
 
         @Override public void onPlayerError(PlaybackException error) {
@@ -190,17 +224,17 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
                     rtspStatus = Integer.parseInt(match.group(2));
                 }
             }
-            Log.w(RTSP_LOG, "port=" + port + " transport=" + (udp ? "udp" : "tcp")
-                    + " code=" + errorCode + reply + " cause=" + causes);
+            Log.w(RTSP_LOG, stages() + " code=" + errorCode + reply + " cause=" + causes);
         }
 
         @Override public void onSurfaceAvailable() {
-            if (!released) player.setVideoSurface(texture.getSurface());
+            if (!released) attachSurface();
         }
 
         @Override public void onSurfaceCleanup() {
             if (!released) {
                 firstFrame = false;
+                surface = null;
                 player.clearVideoSurface();
             }
         }
@@ -210,16 +244,29 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
             state.put("rendered", firstFrame && player.isPlaying());
             if (errorCode != null) state.put("errorCode", errorCode);
             if (rtspStatus != null) state.put("rtspStatus", rtspStatus);
+            state.put("hasVideoTrack", hasVideoTrack);
             state.put("width", width);
             state.put("height", height);
             state.put("failed", failed || player.getPlaybackState() == Player.STATE_ENDED);
             return state;
         }
 
+        private String stages() {
+            return "port=" + port + " transport=" + (udp ? "udp" : "tcp")
+                    + " decoder=" + (software ? "software-first" : "default")
+                    + " connected=" + sockets.connected + " videoTrack=" + hasVideoTrack
+                    + " frame=" + firstFrame;
+        }
+
         void close() {
+            if (!failed && !player.isPlaying()
+                    && SystemClock.elapsedRealtime() - openedAt >= 7000) {
+                Log.w(RTSP_LOG, stages() + " no-playing-frame");
+            }
             released = true;
             texture.setCallback(null);
             player.removeListener(this);
+            player.removeAnalyticsListener(frameListener);
             player.clearVideoSurface();
             player.release();
             texture.release();
@@ -230,6 +277,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         private final SocketFactory base;
         private final InetAddress host;
         private final int port;
+        private volatile boolean connected;
 
         CameraSockets(SocketFactory base, InetAddress host, int port) {
             this.base = base;
@@ -247,6 +295,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
             final Socket socket = base.createSocket();
             try {
                 socket.connect(new InetSocketAddress(host, port), 4000);
+                connected = true;
                 return socket;
             } catch (IOException failed) {
                 socket.close();

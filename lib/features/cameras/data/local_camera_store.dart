@@ -141,11 +141,15 @@ class LocalCameraPlayer {
 
   static const _channel = MethodChannel('safehood/local_camera_player');
 
-  Future<int> open(Uri uri, {bool tryUdp = false}) async =>
-      (await _channel.invokeMethod<int>('open', {
-        'uri': uri.toString(),
-        if (tryUdp) 'tryUdp': true,
-      }))!;
+  Future<int> open(
+    Uri uri, {
+    bool tryUdp = false,
+    bool preferSoftware = false,
+  }) async => (await _channel.invokeMethod<int>('open', {
+    'uri': uri.toString(),
+    if (tryUdp) 'tryUdp': true,
+    if (preferSoftware) 'preferSoftware': true,
+  }))!;
 
   Future<Map<String, Object?>> state(int id) async =>
       (await _channel.invokeMapMethod<String, Object?>('state', {'id': id}))!;
