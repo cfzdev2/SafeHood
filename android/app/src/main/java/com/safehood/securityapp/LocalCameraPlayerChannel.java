@@ -2,6 +2,7 @@ package com.safehood.securityapp;
 
 import android.content.Context;
 import android.net.Uri;
+import android.util.Log;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
@@ -20,11 +21,15 @@ import java.net.Socket;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 import javax.net.SocketFactory;
 
 /** One foreground player. Sockets belong to the identified local Wi-Fi, not the process. */
 @UnstableApi
 public final class LocalCameraPlayerChannel implements AutoCloseable {
+    private static final String RTSP_LOG = "SafeHoodRtsp";
+    private static final Pattern RTSP_REPLY =
+            Pattern.compile("(OPTIONS|DESCRIBE|SETUP|PLAY) ([45][0-9]{2})");
     private final Context context;
     private final TextureRegistry textures;
     private final MethodChannel channel;
@@ -89,7 +94,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
                     final int port = uri.getPort() == -1 ? 554 : uri.getPort();
                     release();
                     preview = new Preview(uri.toASCIIString(), new CameraSockets(
-                            link.network().getSocketFactory(), host, port), udp);
+                            link.network().getSocketFactory(), host, port), port, udp);
                     reply.success(preview.texture.id());
                 }
                 case "state" -> {
@@ -120,11 +125,16 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         boolean firstFrame;
         boolean failed;
         Integer errorCode;
+        Integer rtspStatus;
+        final int port;
+        final boolean udp;
         boolean released;
         int width = 16;
         int height = 9;
 
-        Preview(String uri, SocketFactory sockets, boolean udp) {
+        Preview(String uri, SocketFactory sockets, int port, boolean udp) {
+            this.port = port;
+            this.udp = udp;
             texture = textures.createSurfaceProducer();
             ExoPlayer instance = null;
             try {
@@ -163,6 +173,25 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
         @Override public void onPlayerError(PlaybackException error) {
             errorCode = error.errorCode;
             failed = true;
+            // Report only recognized protocol replies and exception types, never
+            // camera-provided text, URLs, credentials or RTSP headers.
+            final var causes = new StringBuilder();
+            String reply = "";
+            Throwable cause = error.getCause();
+            for (int i = 0; cause != null && i < 6; i++, cause = cause.getCause()) {
+                if (i != 0) causes.append('>');
+                causes.append(cause.getClass().getSimpleName());
+                if (!(cause instanceof RtspMediaSource.RtspPlaybackException)) continue;
+                final String message = cause.getMessage();
+                if (message == null) continue;
+                final var match = RTSP_REPLY.matcher(message);
+                if (match.matches()) {
+                    reply = " rtsp=" + match.group(1) + "/" + match.group(2);
+                    rtspStatus = Integer.parseInt(match.group(2));
+                }
+            }
+            Log.w(RTSP_LOG, "port=" + port + " transport=" + (udp ? "udp" : "tcp")
+                    + " code=" + errorCode + reply + " cause=" + causes);
         }
 
         @Override public void onSurfaceAvailable() {
@@ -180,6 +209,7 @@ public final class LocalCameraPlayerChannel implements AutoCloseable {
             final var state = new HashMap<String, Object>();
             state.put("rendered", firstFrame && player.isPlaying());
             if (errorCode != null) state.put("errorCode", errorCode);
+            if (rtspStatus != null) state.put("rtspStatus", rtspStatus);
             state.put("width", width);
             state.put("height", height);
             state.put("failed", failed || player.getPlaybackState() == Player.STATE_ENDED);

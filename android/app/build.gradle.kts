@@ -86,8 +86,9 @@ dependencies {
         implementation("androidx.appcompat:appcompat:1.7.0")
         implementation("com.google.android.material:material:1.12.0")
     }
-    implementation("androidx.media3:media3-exoplayer:1.9.2")
-    implementation("androidx.media3:media3-exoplayer-rtsp:1.9.2")
+    val media3Version = "1.10.1" // Keep in sync with the vendored video_player_android.
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
     val firebaseSdkVersion = rootProject.findProperty("FirebaseSDKVersion")
         ?: rootProject.project(":firebase_core").property("FirebaseSDKVersion")
     implementation(platform("com.google.firebase:firebase-bom:$firebaseSdkVersion"))

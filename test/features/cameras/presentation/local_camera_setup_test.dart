@@ -226,6 +226,49 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('keeps the first camera reply when a fallback also fails', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var opened = 0;
+    messenger.setMockMethodCallHandler(_player, (call) async {
+      return switch (call.method) {
+        'open' => ++opened,
+        'state' when call.arguments['id'] == 1 => {
+          'failed': true,
+          'errorCode': 2000,
+          'rtspStatus': 401,
+        },
+        'state' => {'failed': true, 'errorCode': 2000},
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_player, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraPreview(
+          source: LocalCameraSource(
+            name: 'Test',
+            uri: Uri.parse('rtsp://192.168.1.9:8554/main'),
+          ),
+          fallbackUris: [Uri.parse('rtsp://192.168.1.9/live')],
+          onSave: (_, _) async {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(opened, 2);
+    expect(
+      find.text('Kamera odmówiła dostępu do obrazu (RTSP 401).'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('kod 2000'), findsNothing);
+  });
+
   testWidgets('a late native open cannot revive a timed out preview', (
     tester,
   ) async {

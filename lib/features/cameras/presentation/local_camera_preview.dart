@@ -46,6 +46,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   bool _hadFrame = false;
   bool _saving = false;
   String? _problem;
+  String? _primaryProblem;
 
   @override
   void initState() {
@@ -99,6 +100,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   }
 
   Future<void> _connect({int candidate = 0, bool tryUdp = false}) async {
+    if (candidate == 0) _primaryProblem = null;
     _release();
     final generation = _generation;
     setState(() {
@@ -175,12 +177,15 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         final ready = state['rendered'] == true;
         if (state['failed'] == true) {
           final code = state['errorCode'];
-          _tryNext(
-            candidate,
-            code is int
-                ? 'Odtwarzacz zgłosił błąd (kod $code).'
-                : 'Odtwarzacz zakończył odbiór obrazu.',
-          );
+          final status = state['rtspStatus'];
+          _tryNext(candidate, switch (status) {
+            401 || 403 => 'Kamera odmówiła dostępu do obrazu (RTSP $status).',
+            404 => 'Kamera nie udostępnia obrazu pod tym adresem (RTSP 404).',
+            461 => 'Kamera odrzuciła sposób przesyłania obrazu (RTSP 461).',
+            int() => 'Kamera zwróciła błąd podczas łączenia (RTSP $status).',
+            _ when code is int => 'Odtwarzacz zgłosił błąd (kod $code).',
+            _ => 'Odtwarzacz zakończył odbiór obrazu.',
+          });
           return;
         }
         if (!ready &&
@@ -205,6 +210,7 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
         }
         if (ready) {
           _firstFrameDeadline?.cancel();
+          _primaryProblem = null;
           _hadFrame = true;
           startup.reset();
         }
@@ -218,10 +224,11 @@ class _LocalCameraPreviewState extends State<LocalCameraPreview>
   }
 
   void _tryNext(int candidate, String problem) {
+    if (candidate == 0 && !_hadFrame) _primaryProblem = problem;
     if (!_hadFrame && candidate + 1 < _streams.length) {
       unawaited(_connect(candidate: candidate + 1));
     } else {
-      _fail(problem);
+      _fail(_primaryProblem ?? problem);
     }
   }
 
