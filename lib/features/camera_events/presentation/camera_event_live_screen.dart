@@ -328,15 +328,7 @@ class _CameraFullscreenLiveViewState extends State<CameraFullscreenLiveView> {
                   if (widget._session case final session?)
                     CameraLiveRefreshButton(session: session)
                   else if (widget._onRefresh case final refresh?)
-                    IconButton(
-                      onPressed: refresh,
-                      tooltip: 'Odśwież podgląd',
-                      style: IconButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: Colors.black54,
-                      ),
-                      icon: const Icon(Icons.refresh),
-                    ),
+                    CameraLiveRefreshButton.action(onRefresh: refresh),
                   IconButton(
                     onPressed: _closeFullscreen,
                     tooltip: 'Wyjdź z pełnego ekranu',

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../data/local_camera_connection.dart';
+import '../data/mjpeg_stream.dart';
 
 Future<LocalCameraConnection?> showLocalCameraConnectionDialog(
   BuildContext context, {
   LocalCameraConnection initial = const LocalCameraConnection(),
   bool requireRtsp = false,
+  bool requireMjpeg = false,
   bool allowOnvifOverride = false,
   String? rtspHint,
 }) => showDialog<LocalCameraConnection>(
@@ -13,6 +15,7 @@ Future<LocalCameraConnection?> showLocalCameraConnectionDialog(
   builder: (_) => _ConnectionDialog(
     initial: initial,
     requireRtsp: requireRtsp,
+    requireMjpeg: requireMjpeg,
     allowOnvifOverride: allowOnvifOverride,
     rtspHint: rtspHint,
   ),
@@ -22,12 +25,14 @@ class _ConnectionDialog extends StatefulWidget {
   const _ConnectionDialog({
     required this.initial,
     required this.requireRtsp,
+    required this.requireMjpeg,
     required this.allowOnvifOverride,
     required this.rtspHint,
   });
 
   final LocalCameraConnection initial;
   final bool requireRtsp;
+  final bool requireMjpeg;
   final bool allowOnvifOverride;
   final String? rtspHint;
 
@@ -37,13 +42,15 @@ class _ConnectionDialog extends StatefulWidget {
 
 class _ConnectionDialogState extends State<_ConnectionDialog> {
   late final _username = TextEditingController(
-    text: widget.initial.login?.username,
+    text: widget.requireMjpeg ? null : widget.initial.login?.username,
   );
   late final _password = TextEditingController(
-    text: widget.initial.login?.password,
+    text: widget.requireMjpeg ? null : widget.initial.login?.password,
   );
-  late final _rtsp = TextEditingController(
-    text: widget.initial.rtspUri?.toString(),
+  late final _stream = TextEditingController(
+    text:
+        (widget.requireMjpeg ? widget.initial.mjpegUri : widget.initial.rtspUri)
+            ?.toString(),
   );
   late final _onvif = TextEditingController(
     text: widget.initial.onvifUri?.toString(),
@@ -56,7 +63,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
   void dispose() {
     _username.dispose();
     _password.dispose();
-    _rtsp.dispose();
+    _stream.dispose();
     _onvif.dispose();
     super.dispose();
   }
@@ -64,7 +71,18 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
   void _save() {
     if (!_form.currentState!.validate()) return;
     final user = _username.text.trim();
-    final rtspUri = parseManualRtspUri(_rtsp.text);
+    if (widget.requireMjpeg) {
+      final address = parseLocalMjpeg(_stream.text)!;
+      final uri = user.isEmpty
+          ? address
+          : applyCameraLogin(
+              address.replace(userInfo: ''),
+              CameraLogin(user, _password.text),
+            );
+      Navigator.pop(context, LocalCameraConnection(mjpegUri: uri));
+      return;
+    }
+    final rtspUri = parseManualRtspUri(_stream.text);
     final unchangedRtsp = rtspUri == widget.initial.rtspUri;
     final unchangedLogin =
         user == (widget.initial.login?.username ?? '') &&
@@ -93,8 +111,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'Dane logowania kamery i adres RTSP są zapisywane tylko na tym telefonie.',
+          Text(
+            widget.requireMjpeg
+                ? 'Dane logowania kamery i adres obrazu są zapisywane tylko na tym telefonie.'
+                : 'Dane logowania kamery i adres RTSP są zapisywane tylko na tym telefonie.',
           ),
           if (widget.allowOnvifOverride)
             TextFormField(
@@ -139,16 +159,20 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
           ),
           TextFormField(
-            controller: _rtsp,
+            controller: _stream,
             obscureText: _hideRtsp,
             keyboardType: TextInputType.url,
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: widget.requireRtsp
+              labelText: widget.requireMjpeg
+                  ? 'Adres obrazu'
+                  : widget.requireRtsp
                   ? 'Adres RTSP'
                   : 'Własny adres RTSP (opcjonalnie)',
-              hintText: widget.rtspHint ?? 'rtsp://192.168.1.6:554/stream',
+              hintText: widget.requireMjpeg
+                  ? 'http://192.168.1.6/video.mjpg'
+                  : widget.rtspHint ?? 'rtsp://192.168.1.6:554/stream',
               suffixIcon: IconButton(
                 tooltip: _hideRtsp ? 'Pokaż adres' : 'Ukryj adres',
                 onPressed: () => setState(() => _hideRtsp = !_hideRtsp),
@@ -156,6 +180,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               ),
             ),
             validator: (value) {
+              if (widget.requireMjpeg) {
+                return parseLocalMjpeg(value ?? '') == null
+                    ? 'Podaj pełny adres http:// w sieci lokalnej.'
+                    : null;
+              }
               if (!widget.requireRtsp &&
                   (value == null || value.trim().isEmpty)) {
                 return null;

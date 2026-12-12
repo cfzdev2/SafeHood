@@ -451,62 +451,60 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
 
   Widget _mjpegPicture(MjpegPlayback mjpeg) => ValueListenableBuilder(
     valueListenable: mjpeg.phase,
-    builder: (context, phase, child) => switch (phase) {
-      MjpegPhase.live => MjpegSurface(playback: mjpeg),
-      MjpegPhase.connecting => const Center(child: CircularProgressIndicator()),
-      MjpegPhase.paused => const SizedBox.shrink(),
-      MjpegPhase.missingAddress => const Padding(
-        padding: EdgeInsets.all(28),
-        child: Center(
-          child: Text(
-            'Adres obrazu nie jest zapisany na tym telefonie.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70),
-          ),
-        ),
-      ),
-      MjpegPhase.failed => const Padding(
-        padding: EdgeInsets.all(28),
-        child: Center(
-          child: Text(
-            'Nie udało się odebrać obrazu. Sprawdź Wi-Fi kamery i odśwież podgląd.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70),
-          ),
-        ),
-      ),
+    builder: (context, phase, child) {
+      if (phase == MjpegPhase.live) return MjpegSurface(playback: mjpeg);
+      return CameraLivePlaceholder.connection(
+        color: Colors.white70,
+        connecting: phase == MjpegPhase.connecting,
+        errorMessage: switch (phase) {
+          MjpegPhase.failed => 'Nie udało się połączyć z kamerą.',
+          MjpegPhase.missingAddress =>
+            'Dodaj adres obrazu w ustawieniach kamery.',
+          _ => null,
+        },
+        onRetry: _refreshMjpeg,
+      );
     },
   );
 
   Widget _buildLivePreview() {
-    if (_mjpeg case final mjpeg?) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _mjpegPicture(mjpeg),
+    final mjpeg = _mjpeg;
+    final controller = _video?.controller;
+    if (mjpeg == null && controller == null) {
+      return CameraLivePlaceholder(
+        session: _liveSession,
+        color: Colors.white70,
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (mjpeg != null)
+            _mjpegPicture(mjpeg)
+          else if (controller != null)
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: controller.value.size.width,
+                height: controller.value.size.height,
+                child: VideoPlayer(controller),
+              ),
+            ),
+          if (mjpeg == null || mjpeg.phase.value == MjpegPhase.live)
             Positioned(
               top: 8,
               right: 8,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (mjpeg != null)
+                    CameraLiveRefreshButton.action(onRefresh: _refreshMjpeg)
+                  else
+                    CameraLiveRefreshButton(session: _liveSession),
                   IconButton(
-                    onPressed: mjpeg.phase.value == MjpegPhase.connecting
-                        ? null
-                        : _refreshMjpeg,
-                    tooltip: 'Odśwież podgląd',
-                    style: IconButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.black54,
-                    ),
-                    icon: const Icon(Icons.refresh),
-                  ),
-                  IconButton(
-                    onPressed: mjpeg.phase.value == MjpegPhase.live
-                        ? _openLiveFullscreen
-                        : null,
+                    onPressed: _openLiveFullscreen,
                     tooltip: 'Pełny ekran',
                     style: IconButton.styleFrom(
                       foregroundColor: Colors.white,
@@ -517,50 +515,6 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 ],
               ),
             ),
-          ],
-        ),
-      );
-    }
-    final controller = _liveSession.controller;
-    if (controller == null) {
-      return CameraLivePlaceholder(
-        session: _liveSession,
-        color: Colors.white70,
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(
-              width: controller.value.size.width,
-              height: controller.value.size.height,
-              child: VideoPlayer(controller),
-            ),
-          ),
-          Positioned(
-            top: 8,
-            right: 8,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CameraLiveRefreshButton(session: _liveSession),
-                IconButton(
-                  onPressed: _openLiveFullscreen,
-                  tooltip: 'Pełny ekran',
-                  style: IconButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: Colors.black54,
-                  ),
-                  icon: const Icon(Icons.fullscreen),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -724,14 +678,8 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 state: state,
                 audioEnabled: _audioEnabled,
                 onToggleAudio: _toggleAudio,
+                showUnavailable: _isMjpeg,
               ),
-              if (_isMjpeg)
-                const ListTile(
-                  leading: Icon(Icons.volume_off_outlined),
-                  title: Text('Dźwięk i sterowanie'),
-                  subtitle: Text('To połączenie przesyła tylko obraz.'),
-                  enabled: false,
-                ),
               if (_liveMotion case final motion?)
                 LiveMotionStatusTile(monitor: motion),
 
@@ -740,26 +688,21 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
               Card(
                 child: Column(
                   children: [
-                    if (_isMjpeg)
-                      const ListTile(
-                        leading: Icon(Icons.directions_run),
-                        title: Text('Wykrywanie ruchu'),
-                        subtitle: Text(
-                          'Wykrywanie i alerty nie są jeszcze dostępne dla tego połączenia.',
-                        ),
-                        enabled: false,
-                      )
-                    else if (capabilities.supportsMotionDetection)
+                    if (capabilities.supportsMotionDetection || _isMjpeg)
                       SwitchListTile(
                         secondary: const Icon(Icons.directions_run),
                         title: const Text('Wykrywanie ruchu'),
                         subtitle: Text(
-                          state.motionDetectionEnabled
+                          !capabilities.supportsMotionDetection
+                              ? 'Niedostępne dla tego połączenia'
+                              : state.motionDetectionEnabled
                               ? 'Włączone'
                               : 'Wyłączone',
                         ),
                         value: state.motionDetectionEnabled,
-                        onChanged: state.isOnline
+                        onChanged:
+                            capabilities.supportsMotionDetection &&
+                                state.isOnline
                             ? (enabled) {
                                 _setMotionDetection(enabled);
                               }
@@ -781,26 +724,22 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
 
                     const Divider(height: 1),
 
-                    if (_isMjpeg)
-                      const ListTile(
-                        leading: Icon(Icons.video_library_outlined),
-                        title: Text('Nagrania'),
-                        subtitle: Text(
-                          'Nagrywanie zdarzeń nie jest jeszcze dostępne dla tego połączenia.',
-                        ),
-                        enabled: false,
-                      )
-                    else if (capabilities.supportsRecordings)
+                    if (capabilities.supportsRecordings || _isMjpeg)
                       ListTile(
                         leading: const Icon(Icons.video_library_outlined),
                         title: const Text('Nagrania'),
                         subtitle: Text(
-                          widget.camera.hasSdCard
+                          !capabilities.supportsRecordings
+                              ? 'Niedostępne dla tego połączenia'
+                              : widget.camera.hasSdCard
                               ? 'Chmura i karta SD'
                               : 'Nagrania w chmurze',
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: state.isOnline ? _openRecordings : null,
+                        enabled: capabilities.supportsRecordings,
+                        onTap: capabilities.supportsRecordings && state.isOnline
+                            ? _openRecordings
+                            : null,
                       ),
 
                     const Divider(height: 1),

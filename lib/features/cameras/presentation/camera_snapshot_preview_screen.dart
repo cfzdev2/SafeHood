@@ -55,7 +55,7 @@ class _CameraSnapshotPreviewScreenState
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Zdjęcie z kamery'),
+        title: const Text('Snapshot'),
       ),
       body: SafeArea(
         child: Column(

@@ -530,6 +530,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
         context,
         initial: current,
         requireRtsp: camera.connectionType == CameraConnectionType.rtsp,
+        requireMjpeg: camera.connectionType == CameraConnectionType.mjpeg,
         allowOnvifOverride: camera.connectionType == CameraConnectionType.onvif,
       );
       if (!mounted || connection == null) return;
@@ -660,8 +661,10 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
     final bridgeId = _bridgeId;
     final previewOnly =
         widget.camera.connectionType == CameraConnectionType.mjpeg;
-    final rtspOnly = widget.camera.connectionType == CameraConnectionType.rtsp;
-    final local = widget.camera.usesLocalConnection;
+    final streamOnly =
+        widget.camera.connectionType == CameraConnectionType.rtsp ||
+        previewOnly;
+    final local = widget.camera.hasLocalPreview;
     final notificationsBusy =
         _loadingNotifications ||
         _savingNotifications ||
@@ -672,7 +675,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
         _notificationSettings.enabled && !notificationsBusy;
     final canSetCooldown =
         !notificationsBusy &&
-        ((!rtspOnly && _notificationSettings.enabled) ||
+        ((!streamOnly && _notificationSettings.enabled) ||
             (local && _motionPreference.sendsAlert));
 
     return Scaffold(
@@ -722,19 +725,20 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                       ? null
                       : _editCameraDetails,
                 ),
-                if (!previewOnly) ...[
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.hub_outlined),
-                    title: const Text('Bridge'),
-                    subtitle: Text(bridgeId ?? 'Nieprzypisany'),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.hub_outlined),
+                  title: const Text('Bridge'),
+                  subtitle: Text(
+                    previewOnly
+                        ? 'Niedostępny dla tego połączenia'
+                        : bridgeId ?? 'Nieprzypisany',
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          if (widget.camera.connectionType == CameraConnectionType.onvif ||
-              widget.camera.connectionType == CameraConnectionType.rtsp) ...[
+          if (local) ...[
             const SizedBox(height: 12),
             Card(
               child: Column(
@@ -777,17 +781,11 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
           Card(
             child: Column(
               children: [
-                if (previewOnly)
-                  const ListTile(
-                    title: Text('Dostępny jest podgląd w lokalnej sieci.'),
-                    subtitle: Text(
-                      'Wykrywanie i nagrania nie są jeszcze dostępne dla tego połączenia.',
-                    ),
-                  )
-                else if (local) ...[
+                if (local) ...[
                   CameraMotionSetting(
                     preference: _motionPreference,
-                    onChanged: _loadingMonitoring || notificationsBusy
+                    onChanged:
+                        previewOnly || _loadingMonitoring || notificationsBusy
                         ? null
                         : _setMotionPreference,
                   ),
@@ -796,12 +794,14 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                     builder: (context, child) => Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: Text(
-                        CameraMonitoringCoordinator.instance.messageFor(
-                          widget.camera.copyWith(
-                            motionDetectionEnabled: _monitoringEnabled,
-                            liveMotionEnabled: _liveMotionEnabled,
-                          ),
-                        ),
+                        previewOnly
+                            ? 'Wykrywanie i alerty nie są dostępne dla tego połączenia.'
+                            : CameraMonitoringCoordinator.instance.messageFor(
+                                widget.camera.copyWith(
+                                  motionDetectionEnabled: _monitoringEnabled,
+                                  liveMotionEnabled: _liveMotionEnabled,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -825,7 +825,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
               ],
             ),
           ),
-          if (user != null && !rtspOnly && !previewOnly) ...[
+          if (user != null && !streamOnly) ...[
             const SizedBox(height: 24),
             Text(
               'Analiza AI',
@@ -976,7 +976,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
               },
             ),
           ],
-          if (!rtspOnly && !previewOnly) ...[
+          if (!streamOnly) ...[
             const SizedBox(height: 24),
             Text(
               local ? 'Pozostałe powiadomienia' : 'Powiadomienia',

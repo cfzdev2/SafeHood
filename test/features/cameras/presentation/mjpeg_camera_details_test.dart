@@ -8,7 +8,7 @@ void main() {
   testWidgets(
     'a saved MJPEG camera has the common details and capability states',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1600));
+      await tester.binding.setSurfaceSize(const Size(600, 1900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       var lookups = 0;
       await tester.pumpWidget(
@@ -41,12 +41,15 @@ void main() {
             .onTap,
         isNotNull,
       );
-      expect(
-        tester
-            .widget<ListTile>(find.widgetWithText(ListTile, 'Wykrywanie ruchu'))
-            .enabled,
-        isFalse,
-      );
+      for (final label in ['Wykrywanie ruchu', 'Reflektor', 'Syrena']) {
+        final toggle = tester.widget<SwitchListTile>(
+          find.widgetWithText(SwitchListTile, label),
+        );
+        expect(toggle.onChanged, isNull);
+      }
+      expect(find.text('Dźwięk'), findsOneWidget);
+      expect(find.text('Sterowanie kamerą'), findsOneWidget);
+      expect(find.text('Dźwięk i sterowanie'), findsNothing);
       expect(
         tester
             .widget<ListTile>(find.widgetWithText(ListTile, 'Nagrania'))
@@ -63,7 +66,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.tap(find.byTooltip('Odśwież podgląd'));
+      await tester.tap(find.text('Połącz ponownie'));
       await tester.pumpAndSettle();
       expect(lookups, 2);
       await tester.tap(find.text('Zgłoś problem'));
