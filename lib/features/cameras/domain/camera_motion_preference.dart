@@ -14,7 +14,7 @@ enum CameraMotionPreference {
     CameraNotificationSettings notifications,
   ) {
     final detects =
-        camera.usesLocalConnection &&
+        camera.hasLocalPreview &&
         (camera.liveMotionEnabled ||
             (camera.connectionType == CameraConnectionType.onvif &&
                 camera.motionDetectionEnabled));

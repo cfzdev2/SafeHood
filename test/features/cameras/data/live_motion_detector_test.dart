@@ -17,6 +17,23 @@ Uint8List _frame({int light = 0, bool movement = false}) {
 }
 
 void main() {
+  test('MJPEG uses RGB brightness and requires sustained local motion', () {
+    final detector = LiveMotionDetector();
+    const w = 160, h = 96;
+    final idle = Uint8List(w * h * 4)..fillRange(0, w * h * 4, 80);
+    final moving = Uint8List.fromList(idle);
+    for (var y = 16; y < 64; y++) {
+      for (var x = 20; x < 90; x++) {
+        moving[(y * w + x) * 4 + 1] = 220;
+      }
+    }
+    expect(detector.addRgba(idle, w, h), isFalse);
+    expect(detector.addRgba(moving, w, h), isFalse);
+    expect(detector.addRgba(moving, w, h), isTrue);
+    detector.reset();
+    expect(detector.addRgba(moving, w, h), isFalse);
+  });
+
   test(
     'pending motion identifies the first changed frame and resets after a false candidate',
     () {

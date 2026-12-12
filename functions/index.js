@@ -2696,7 +2696,7 @@ async function ingestCameraEventInternal(
           }
           if (phoneMotion && (
             cameraData.liveMotionEnabled !== true ||
-            !["onvif", "rtsp"].includes(cameraData.connectionType)
+            !["onvif", "rtsp", "mjpeg"].includes(cameraData.connectionType)
           )) {
             throw new HttpsError(
                 "failed-precondition",

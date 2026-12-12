@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../data/mjpeg_motion_monitor.dart';
 
 import '../data/camera_monitoring_coordinator.dart';
 import '../data/camera_service.dart';
@@ -52,9 +53,13 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
       await widget.deviceMotion!.setMotionDetection(enabled);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Nie udało się zmienić wykrywania ruchu. Spróbuj ponownie.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nie udało się zmienić wykrywania ruchu. Spróbuj ponownie.',
+          ),
+        ),
+      );
     }
   }
 
@@ -483,7 +488,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
       final saved = await _cameraService.setNotificationSettings(
         cameraId: widget.camera.id,
         settings: settings,
-        keepMotionAlert: widget.camera.usesLocalConnection,
+        keepMotionAlert: widget.camera.hasLocalPreview,
       );
       if (mounted) setState(() => _notificationSettings = saved);
     } catch (error) {
@@ -679,11 +684,9 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     final bridgeId = _bridgeId;
-    final previewOnly =
-        widget.camera.connectionType == CameraConnectionType.mjpeg;
+    final mjpeg = widget.camera.connectionType == CameraConnectionType.mjpeg;
     final streamOnly =
-        widget.camera.connectionType == CameraConnectionType.rtsp ||
-        previewOnly;
+        widget.camera.connectionType == CameraConnectionType.rtsp || mjpeg;
     final local = widget.camera.hasLocalPreview;
     final notificationsBusy =
         _loadingNotifications ||
@@ -750,7 +753,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                   leading: const Icon(Icons.hub_outlined),
                   title: const Text('Bridge'),
                   subtitle: Text(
-                    previewOnly
+                    mjpeg
                         ? 'Niedostępny dla tego połączenia'
                         : bridgeId ?? 'Nieprzypisany',
                   ),
@@ -805,7 +808,9 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                   CameraMotionSetting(
                     preference: _motionPreference,
                     onChanged:
-                        previewOnly || _loadingMonitoring || notificationsBusy
+                        (mjpeg && !MjpegMotionMonitor.supported) ||
+                            _loadingMonitoring ||
+                            notificationsBusy
                         ? null
                         : _setMotionPreference,
                   ),
@@ -814,8 +819,10 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                     builder: (context, child) => Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: Text(
-                        previewOnly
-                            ? 'Wykrywanie i alerty nie są dostępne dla tego połączenia.'
+                        mjpeg
+                            ? (MjpegMotionMonitor.supported
+                                  ? 'Telefon wykrywa ruch przy otwartym podglądzie tej kamery.'
+                                  : 'Wykrywanie MJPEG wymaga podglądu na Androidzie.')
                             : CameraMonitoringCoordinator.instance.messageFor(
                                 widget.camera.copyWith(
                                   motionDetectionEnabled: _monitoringEnabled,
@@ -848,7 +855,8 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                       return SwitchListTile(
                         secondary: const Icon(Icons.directions_run),
                         title: const Text('Wykrywanie ruchu'),
-                        value: state?.motionDetectionEnabled ??
+                        value:
+                            state?.motionDetectionEnabled ??
                             widget.camera.motionDetectionEnabled,
                         onChanged: state?.isOnline == true && !_deleting
                             ? _setDeviceMotion

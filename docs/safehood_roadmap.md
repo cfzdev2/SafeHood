@@ -2,14 +2,14 @@
 
 **Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
 
-1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Wykrywanie, alerty i nagrania dla MJPEG nadal są do zrobienia.
+1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Maciej potwierdził wspólny panel zapisanej MJPEG i robot… na Xiaomi. Wykrywanie ruchu z otwartego podglądu MJPEG na Androidzie czeka na próbę na telefonie.
 2. Sprzęt: stabilność, wznowienie i monitoring na robot…; osobno Motorola FOCUS72-W. Połączenie Motoroli z Wi-Fi nie potwierdza dostępu do obrazu.
 3. Zgłoszenie: drugie konto dostaje zdjęcie i klip po opublikowaniu zgłoszenia, transmisję na żywo dopiero po zgodzie. Bez dostępu do prywatnej kamery. Powtórzyć test całej ścieżki na wersji do wydania.
 4. Monitoring niezależny od telefonu przez Bridge lub obsługiwaną integrację. Potem próba na LTE z odrębnym backendem testowym.
 5. Darmowa podstawa i opcjonalny Plus jak w tabeli poniżej. Gotowość każdego modelu oceniamy oddzielnie dla parowania, podglądu, zdarzeń i nagrań.
 
 Test MJPEG na komputerze: `node tools/start_virtual_mjpeg.cjs --check` (wymaga FFmpeg w PATH).
-Test telefonu: zatrzymaj poprzednią kamerę wirtualną, uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera>` i wybierz kamerę w „Dodaj kamerę”. Sprawdź obraz przed oraz po zapisaniu kamery. Ta ścieżka obsługuje podgląd, nie monitoring i klipy.
+Test telefonu: zatrzymaj poprzednią kamerę wirtualną, uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera>` i wybierz kamerę w „Dodaj kamerę”. Sprawdź obraz przed oraz po zapisaniu kamery. W ustawieniach wybierz „Historia i alert”, wróć do LIVE, odczekaj 4 sekundy i wpisz `ruch` w terminalu symulatora. Sprawdź zdjęcie, odtwarzanie klipu i alert. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG odbiornikiem jest obecnie otwarty podgląd na Androidzie.
 
 **Wcześniejszy stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
 kamery. Próby ostatnich zmian na sprzęcie są **odłożone i niezaliczone**.

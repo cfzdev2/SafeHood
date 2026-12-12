@@ -72,6 +72,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("org.jcodec:jcodec:0.2.5")
     if (xmEnabled) {
         // FunSDK's POM does not declare its runtime dependencies.
         implementation("com.jftechsoft.funsdk:funsdk:5.1.4")

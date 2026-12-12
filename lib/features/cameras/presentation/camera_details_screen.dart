@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:video_player/video_player.dart';
 import '../../incidents/data/incident_service.dart';
 import '../data/camera_provider_factory.dart';
 import '../data/camera_live_session.dart';
 import '../data/live_motion_monitor.dart';
+import '../data/mjpeg_motion_monitor.dart';
 import '../data/local_camera_connection.dart';
 import 'widgets/mjpeg_view.dart';
 import '../domain/camera.dart';
@@ -49,6 +51,7 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   CameraLiveSession get _liveSession => _video!;
   bool get _isMjpeg => _mjpeg != null;
   LiveMotionMonitor? _liveMotion;
+  MjpegMotionMonitor? _mjpegMotion;
   bool _liveSuspendedForCoveredRoute = false;
 
   bool _audioEnabled = true;
@@ -63,7 +66,11 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     _cameraStateStream = _cameraProvider.watchState();
 
     if (widget.camera.connectionType == CameraConnectionType.mjpeg) {
-      _mjpeg = MjpegPlayback()..phase.addListener(_refreshLive);
+      final playback = _mjpeg = MjpegPlayback()
+        ..phase.addListener(_refreshLive);
+      if (MjpegMotionMonitor.supported) {
+        _mjpegMotion = MjpegMotionMonitor(widget.camera.id, playback);
+      }
     } else {
       _video = CameraLiveSession(
         _cameraProvider,
@@ -279,6 +286,7 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     WidgetsBinding.instance.removeObserver(this);
     _video?.removeListener(_refreshLive);
     _liveMotion?.dispose();
+    _mjpegMotion?.dispose();
     _video?.dispose();
     if (_mjpeg case final mjpeg?) {
       mjpeg.phase.removeListener(_refreshLive);
@@ -665,7 +673,8 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 audioEnabled: _audioEnabled,
                 onToggleAudio: _toggleAudio,
               ),
-              if (_liveMotion case final motion?)
+              if ((_liveMotion ?? _mjpegMotion)
+                  case final ValueListenable<LiveMotionStatus> motion)
                 LiveMotionStatusTile(monitor: motion),
 
               const SizedBox(height: 24),

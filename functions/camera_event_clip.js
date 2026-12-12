@@ -187,7 +187,7 @@ async function savePhoneMotionClip({db, getBucket, FieldValue, Timestamp,
       capturedAt.toMillis() : NaN;
     if (event.ownerId !== ownerId || event.cameraId !== cameraId ||
         camera.deletionPending === true || camera.liveMotionEnabled !== true ||
-        !["onvif", "rtsp"].includes(camera.connectionType) ||
+        !["onvif", "rtsp", "mjpeg"].includes(camera.connectionType) ||
         !Number.isSafeInteger(received) || received > now + 60000 ||
         now - received > 5 * 60 * 1000) {
       fail("Nie można dołączyć nagrania do tego wykrycia.", 403);

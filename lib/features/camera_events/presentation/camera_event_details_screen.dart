@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/camera_event_service.dart';
 import '../domain/camera_event.dart';
 import '../../cameras/data/camera_service.dart';
+import '../../cameras/domain/camera.dart';
+import '../../cameras/presentation/camera_details_screen.dart';
 import 'camera_event_live_screen.dart';
 import 'widgets/camera_event_snapshot.dart';
 import 'widgets/camera_event_clip.dart';
@@ -158,6 +160,9 @@ class _CameraEventDetailsScreenState extends State<CameraEventDetailsScreen> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) {
+            if (camera.connectionType == CameraConnectionType.mjpeg) {
+              return CameraDetailsScreen(camera: camera);
+            }
             return CameraEventLiveScreen(camera: camera);
           },
         ),

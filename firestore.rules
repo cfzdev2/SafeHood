@@ -290,7 +290,7 @@ service cloud.firestore {
           !changedKeys.hasAny(['liveMotionEnabled'])
           || (
             request.resource.data.liveMotionEnabled is bool
-            && resource.data.connectionType in ['onvif', 'rtsp']
+            && resource.data.connectionType in ['onvif', 'rtsp', 'mjpeg']
           )
         )
 

@@ -395,6 +395,10 @@ class _CamerasScreenState extends State<CamerasScreen>
       };
     }
 
+    if (camera.connectionType == CameraConnectionType.mjpeg &&
+        camera.liveMotionEnabled) {
+      return CameraCardStatus.monitoringDuringLive;
+    }
     if (!camera.motionDetectionEnabled) {
       return CameraCardStatus.monitoringDisabled;
     }

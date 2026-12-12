@@ -20,6 +20,7 @@ enum LiveMotionStatus {
   unavailable,
   saving,
   saved,
+  savedWithoutClip,
   saveFailed,
 }
 

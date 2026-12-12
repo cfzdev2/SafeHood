@@ -69,7 +69,7 @@ class CameraService {
       final data = (await transaction.get(reference)).data();
       if (data == null) throw StateError('Kamera nie istnieje.');
       final camera = Camera.fromMap(cameraId, data);
-      if (!camera.usesLocalConnection) {
+      if (!camera.hasLocalPreview) {
         throw StateError('Kamera nie korzysta z lokalnego wykrywania.');
       }
 

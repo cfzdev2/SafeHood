@@ -9,6 +9,7 @@ class MainActivity : FlutterActivity() {
     private var localCameras: LocalCameraChannel? = null
     private var localPlayer: LocalCameraPlayerChannel? = null
     private var backgroundMotion: BackgroundMotionChannel? = null
+    private var mjpegEvidence: MjpegEvidenceChannel? = null
     private var xmCamera: XmCameraChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -19,6 +20,7 @@ class MainActivity : FlutterActivity() {
         localCameras = LocalCameraChannel(this, messenger)
         localPlayer = LocalCameraPlayerChannel(this, messenger, flutterEngine.renderer)
         backgroundMotion = BackgroundMotionChannel(this, messenger)
+        mjpegEvidence = MjpegEvidenceChannel(messenger)
         xmCamera = XmCameraChannel(this, messenger)
     }
 
@@ -33,6 +35,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        mjpegEvidence?.close()
+        mjpegEvidence = null
         xmCamera?.close()
         xmCamera = null
         backgroundMotion?.close()

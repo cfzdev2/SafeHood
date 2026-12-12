@@ -24,6 +24,25 @@ class LiveMotionDetector {
     _episode = false;
   }
 
+  /// Converts a decoded MJPEG preview frame to the same luminance grid as RTSP.
+  bool addRgba(Uint8List rgba, int sourceWidth, int sourceHeight) {
+    if (sourceWidth <= 0 ||
+        sourceHeight <= 0 ||
+        rgba.length != sourceWidth * sourceHeight * 4) {
+      return false;
+    }
+    final sample = Uint8List(pixels);
+    for (var y = 0; y < height; y++) {
+      final row = (y * sourceHeight ~/ height) * sourceWidth;
+      for (var x = 0; x < width; x++) {
+        final i = 4 * (row + x * sourceWidth ~/ width);
+        sample[y * width + x] =
+            (77 * rgba[i] + 150 * rgba[i + 1] + 29 * rgba[i + 2]) >> 8;
+      }
+    }
+    return add(sample);
+  }
+
   bool add(Uint8List frame) {
     if (frame.length != pixels) return false;
     var low = 255;

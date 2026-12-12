@@ -197,4 +197,24 @@ test("phone motion is opt-in and keeps the event private", {
       send({...eventData, source: "onvif", phoneSnapshot: null}),
       {code: "failed-precondition"},
   );
+  const mjpegPath = `users/${ownerId}/cameras/mjpeg`;
+  await db.doc(mjpegPath).set({...commonCamera, connectionType: "mjpeg"});
+  const mjpegEvent = {...eventData, cameraId: "mjpeg", recordingStarted: true};
+  await assert.rejects(send(mjpegEvent), {code: "failed-precondition"});
+  await assertSucceeds(updateDoc(doc(owner.firestore(), mjpegPath), {
+    liveMotionEnabled: true, notificationSettings: alertOnlyForMotion,
+    updatedAt: serverTimestamp(),
+  }));
+  const detected = await send(mjpegEvent);
+  assert.ok(pushes.some((item) => item.token === `token-${ownerId}` &&
+      item.data.eventId === detected.id));
+  await uploadPhoneMotionClip.run({auth: identity(ownerId), data: {
+    eventId: detected.id, cameraId: "mjpeg", mp4Base64: movie,
+  }});
+  const evidence = (await db.doc(`cameraEvents/${detected.id}`).get()).data();
+  assert.deepEqual(Buffer.from(await getBytes(
+      ref(owner.storage(`gs://${bucket}`), evidence.snapshotPath))), jpeg);
+  assert.deepEqual(Buffer.from(await getBytes(
+      ref(owner.storage(`gs://${bucket}`), evidence.clipPath))),
+  Buffer.from(movie, "base64"));
 });

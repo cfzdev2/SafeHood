@@ -11,7 +11,7 @@ function ffmpeg(args, input) {
   return result.stdout;
 }
 function makeFrames() {
-  const bytes = ffmpeg(['-f','lavfi','-i','testsrc2=size=160x96:rate=5','-frames:v','10','-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
+  const bytes = ffmpeg(['-f','lavfi','-i','testsrc=size=160x96:rate=5','-vf','drawbox=x=40:y=22:w=75:h=55:color=white:t=fill','-frames:v','10','-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
   const frames = [];
   for(let offset=0;offset<bytes.length;) {
     const end=bytes.indexOf(Buffer.from([255,217]),offset);
@@ -28,6 +28,10 @@ async function main() {
     throw new Error('Użycie: node tools/start_virtual_mjpeg.cjs --check lub --lan <lokalny IPv4 komputera>');
   }
   const frames=makeFrames();
+  const idle=ffmpeg(['-f','lavfi','-i','testsrc=size=160x96:rate=5','-frames:v','1',
+    '-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
+  let motionUntil=0;
+  const triggerMotion=()=>{ motionUntil=Date.now()+5000; };
   const server=http.createServer((req,res)=>{
     if(req.url==='/') {
       res.writeHead(200,{'Content-Type':'text/html'}).end('<title>SafeHood Network Camera</title><img src="/live/video.mjpg">'); return;
@@ -37,7 +41,7 @@ async function main() {
     let i=0;
     const timer=setInterval(()=>{
       if(res.writableNeedDrain) return;
-      const frame=frames[i++%frames.length];
+      const frame=Date.now()<motionUntil ? frames[i++%frames.length] : idle;
       res.write('--shframe\r\nContent-Type: image/jpeg\r\nContent-Length: '+frame.length+'\r\n\r\n');
       res.write(frame);res.write('\r\n');
     },200);
@@ -45,7 +49,13 @@ async function main() {
   });
   await new Promise((ok,fail)=>server.once('error',fail).listen(check?0:8000,ip,ok));
   const root='http://'+ip+':'+server.address().port;
-  if(!check) {console.log('Kamera testowa: '+root+' — na telefonie wybierz „Dodaj kamerę”. Zakończ: Ctrl+C.');return;}
+  if(!check) {
+    console.log('Kamera testowa: '+root+'. Wpisz ruch i naciśnij Enter, żeby wywołać ruch przez 5 sekund.');
+    require('node:readline').createInterface({input:process.stdin}).on('line', line=>{
+      if(line.trim().toLowerCase()==='ruch') triggerMotion();
+    });
+    return;
+  }
   try {
     const page=await (await fetch(root)).text();
     const res=await fetch(new URL(/src="([^"]+)"/.exec(page)[1],root),{signal:AbortSignal.timeout(6000)});
@@ -53,6 +63,7 @@ async function main() {
     let bytes=Buffer.alloc(0);
     for await(const chunk of res.body) {
       bytes=Buffer.concat([bytes,chunk]);
+      if(!motionUntil && bytes.includes(idle)) triggerMotion();
       if(bytes.includes(frames[2])) break;
     }
     assert(bytes.includes(frames[0]) && bytes.includes(frames[1]) && !frames[0].equals(frames[1]));
