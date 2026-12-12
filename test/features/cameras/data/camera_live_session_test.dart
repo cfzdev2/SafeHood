@@ -487,6 +487,66 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('retries a frozen RTSP picture while its clock still advances', (
+    tester,
+  ) async {
+    final provider = _Provider();
+    final availability = <bool>[];
+    var time = 0;
+    var rendered = 0;
+    final session = CameraLiveSession(
+      provider,
+      createPlayback: provider.createPlayback,
+      onAvailabilityChanged: availability.add,
+      readFrameStats: (_) async => CameraLiveFrameStats(
+        atMillis: time,
+        rendered: rendered,
+        dropped: 0,
+        expectedFps: 15,
+      ),
+    );
+    await session.resume();
+    final cameraPlayer = provider.players.single;
+
+    Future<void> check(_Player player, int frames) async {
+      time += 5000;
+      rendered += frames;
+      player.advance();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+    }
+
+    await check(cameraPlayer, 75);
+    await check(cameraPlayer, 75);
+    await check(cameraPlayer, 0);
+    await check(cameraPlayer, 0);
+    expect(session.controller, same(cameraPlayer));
+    expect(availability, [true]);
+
+    provider.connectionError = TimeoutException('Wi-Fi lost');
+    await check(cameraPlayer, 0);
+    expect(session.phase, CameraLivePhase.retryScheduled);
+    expect(cameraPlayer.disposed, isTrue);
+    expect(availability, [true, false]);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(provider.connects, 2);
+    expect(session.controller, isNull);
+
+    provider.connectionError = null;
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(provider.connects, 3);
+    final replacement = provider.players.last;
+    expect(session.controller, same(replacement));
+    rendered = 0;
+    await check(replacement, 75);
+    expect(availability, [true, false, true]);
+    session.dispose();
+    await tester.pump();
+  });
+
   testWidgets('a freeze tries the other stream, and suspension stops retries', (
     tester,
   ) async {

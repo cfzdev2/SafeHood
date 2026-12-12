@@ -351,22 +351,29 @@ class CameraLiveSession extends ChangeNotifier {
     }
     if (frameStats?.corruptImage == false) _corruptFrameChecks = 0;
 
-    if (position == null && value.isPlaying && !value.isBuffering) {
+    final frameProgress = _readFrameProgress(frameStats);
+    // An RTSP clock can keep advancing while the last decoded frame is frozen.
+    final noNewFrames = frameProgress?.rendered == 0;
+    if (!noNewFrames &&
+        position == null &&
+        value.isPlaying &&
+        !value.isBuffering) {
       // One unavailable clock reading is not evidence that video froze.
       _stalledChecks = 0;
       _resetFrameStats();
       return;
     }
 
-    if (value.isInitialized && position != null && position != _lastPosition) {
-      _lastPosition = position;
+    final clockAdvanced = position != null && position != _lastPosition;
+    if (position != null) _lastPosition = position;
+    if (value.isInitialized && !noNewFrames && clockAdvanced) {
       _stalledChecks = 0;
       _hadProgress = true;
       _preferred = _playback?.openedAttempt;
       // Don't reset the delay for connections that open and stall repeatedly.
       if (value.isBuffering) {
         _handlePlayerChange();
-      } else if (_renderingSlowly(frameStats)) {
+      } else if (_renderingSlowly(frameProgress, frameStats?.expectedFps)) {
         _movingChecks = 0;
         _slowFrameChecks++;
         _noticeStall(frozen: false);
@@ -386,7 +393,8 @@ class CameraLiveSession extends ChangeNotifier {
       }
     } else {
       _movingChecks = 0;
-      _resetFrameStats();
+      _slowFrameChecks = 0;
+      if (!noNewFrames) _resetFrameStats();
       if (++_stalledChecks >= 3) {
         _noticeStall(frozen: true);
       }
@@ -457,20 +465,30 @@ class CameraLiveSession extends ChangeNotifier {
     );
   }
 
-  bool _renderingSlowly(CameraLiveFrameStats? stats) {
+  ({int elapsed, int rendered, int dropped})? _readFrameProgress(
+    CameraLiveFrameStats? stats,
+  ) {
     final previous = _lastFrameStats;
     _lastFrameStats = stats;
-    if (stats == null || previous == null) return false;
+    if (stats == null || previous == null) return null;
     final elapsed = stats.atMillis - previous.atMillis;
     final rendered = stats.rendered - previous.rendered;
     final dropped = stats.dropped - previous.dropped;
     // Ignore a decoder reset or an interval interrupted by a lifecycle change.
     if (elapsed < 3000 || elapsed > 10000 || rendered < 0 || dropped < 0) {
-      return false;
+      return null;
     }
+    return (elapsed: elapsed, rendered: rendered, dropped: dropped);
+  }
 
+  bool _renderingSlowly(
+    ({int elapsed, int rendered, int dropped})? progress,
+    double? expectedFps,
+  ) {
+    if (progress == null) return false;
+    final (:elapsed, :rendered, :dropped) = progress;
     final fps = rendered * 1000 / elapsed;
-    final minimumFps = math.min(5.0, (stats.expectedFps ?? 10.0) * 0.6);
+    final minimumFps = math.min(5.0, (expectedFps ?? 10.0) * 0.6);
     final slow = fps < minimumFps || (dropped >= 10 && dropped * 2 > rendered);
     if (slow && !_reportedSlowFrames) {
       debugPrint(
