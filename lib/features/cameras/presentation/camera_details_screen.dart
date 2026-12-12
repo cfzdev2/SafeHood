@@ -346,29 +346,15 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     return Colors.blue;
   }
 
-  Future<void> _setMotionDetection(bool enabled) async {
-    try {
-      await _cameraProvider.setMotionDetection(enabled);
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Nie udało się zmienić '
-            'wykrywania ruchu. Spróbuj ponownie.',
-          ),
-        ),
-      );
-    }
-  }
-
   Future<void> _openCameraSettings() async {
     final cameraDeleted = await _pushWithoutBackgroundLive<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => CameraSettingsScreen(camera: widget.camera),
+        builder: (_) => CameraSettingsScreen(
+          camera: widget.camera,
+          deviceMotion: _cameraProvider.capabilities.supportsMotionDetection
+              ? _cameraProvider
+              : null,
+        ),
       ),
       shouldResume: (result) => result != true,
     );
@@ -678,7 +664,6 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 state: state,
                 audioEnabled: _audioEnabled,
                 onToggleAudio: _toggleAudio,
-                showUnavailable: _isMjpeg,
               ),
               if (_liveMotion case final motion?)
                 LiveMotionStatusTile(monitor: motion),
@@ -688,30 +673,6 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
               Card(
                 child: Column(
                   children: [
-                    if (capabilities.supportsMotionDetection || _isMjpeg)
-                      SwitchListTile(
-                        secondary: const Icon(Icons.directions_run),
-                        title: const Text('Wykrywanie ruchu'),
-                        subtitle: Text(
-                          !capabilities.supportsMotionDetection
-                              ? 'Niedostępne dla tego połączenia'
-                              : state.motionDetectionEnabled
-                              ? 'Włączone'
-                              : 'Wyłączone',
-                        ),
-                        value: state.motionDetectionEnabled,
-                        onChanged:
-                            capabilities.supportsMotionDetection &&
-                                state.isOnline
-                            ? (enabled) {
-                                _setMotionDetection(enabled);
-                              }
-                            : null,
-                      ),
-
-                    if (capabilities.supportsRecordings || _isMjpeg)
-                      const Divider(height: 1),
-
                     ListTile(
                       leading: const Icon(Icons.history),
                       title: const Text('Historia wykryć'),
@@ -722,25 +683,20 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                       onTap: _openEventHistory,
                     ),
 
-                    const Divider(height: 1),
-
-                    if (capabilities.supportsRecordings || _isMjpeg)
+                    if (capabilities.supportsRecordings) ...[
+                      const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.video_library_outlined),
                         title: const Text('Nagrania'),
                         subtitle: Text(
-                          !capabilities.supportsRecordings
-                              ? 'Niedostępne dla tego połączenia'
-                              : widget.camera.hasSdCard
+                          widget.camera.hasSdCard
                               ? 'Chmura i karta SD'
                               : 'Nagrania w chmurze',
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        enabled: capabilities.supportsRecordings,
-                        onTap: capabilities.supportsRecordings && state.isOnline
-                            ? _openRecordings
-                            : null,
+                        onTap: state.isOnline ? _openRecordings : null,
                       ),
+                    ],
 
                     const Divider(height: 1),
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:safehood/features/cameras/data/camera_provider_factory.dart';
 import 'package:safehood/features/cameras/domain/camera.dart';
+import 'package:safehood/features/cameras/domain/camera_provider.dart';
 import 'package:safehood/features/cameras/presentation/camera_details_screen.dart';
 import 'package:safehood/features/cameras/presentation/widgets/camera_controls_panel.dart';
 
@@ -41,21 +43,16 @@ void main() {
             .onTap,
         isNotNull,
       );
-      for (final label in ['Wykrywanie ruchu', 'Reflektor', 'Syrena']) {
-        final toggle = tester.widget<SwitchListTile>(
-          find.widgetWithText(SwitchListTile, label),
-        );
-        expect(toggle.onChanged, isNull);
+      for (final label in [
+        'Wykrywanie ruchu',
+        'Reflektor',
+        'Syrena',
+        'Sterowanie kamerą',
+        'Dźwięk',
+        'Nagrania',
+      ]) {
+        expect(find.text(label), findsNothing, reason: label);
       }
-      expect(find.text('Dźwięk'), findsOneWidget);
-      expect(find.text('Sterowanie kamerą'), findsOneWidget);
-      expect(find.text('Dźwięk i sterowanie'), findsNothing);
-      expect(
-        tester
-            .widget<ListTile>(find.widgetWithText(ListTile, 'Nagrania'))
-            .enabled,
-        isFalse,
-      );
       expect(find.text('Zgłoś problem'), findsOneWidget);
       expect(find.text('Ustawienia kamery'), findsOneWidget);
       expect(
@@ -74,4 +71,43 @@ void main() {
       expect(find.byType(AlertDialog), findsOneWidget);
     },
   );
+
+  for (final type in [
+    CameraConnectionType.onvif,
+    CameraConnectionType.rtsp,
+    CameraConnectionType.mjpeg,
+  ]) {
+    testWidgets('local ${type.name} controls reflect the camera capabilities', (
+      tester,
+    ) async {
+      final camera = Camera(
+        id: 'local',
+        name: 'Kamera',
+        locationName: 'Dom',
+        brand: '',
+        model: '',
+        isOnline: true,
+        motionDetectionEnabled: false,
+        hasSdCard: false,
+        connectionType: type,
+      );
+      final provider = CameraProviderFactory.create(camera);
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: CameraControlsPanel(
+          provider: provider,
+          state: CameraRuntimeState.fromCamera(camera),
+          audioEnabled: true,
+          onToggleAudio: () async {},
+        )),
+      ));
+      for (final label in ['Syrena', 'Reflektor', 'Sterowanie kamerą']) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(
+        find.text('Dźwięk'),
+        provider.capabilities.supportsAudio ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 }

@@ -9,7 +9,6 @@ class CameraControlsPanel extends StatefulWidget {
   final CameraRuntimeState state;
 
   final bool audioEnabled;
-  final bool showUnavailable;
   final Future<void> Function() onToggleAudio;
 
   const CameraControlsPanel({
@@ -18,7 +17,6 @@ class CameraControlsPanel extends StatefulWidget {
     required this.state,
     required this.audioEnabled,
     required this.onToggleAudio,
-    this.showUnavailable = false,
   });
 
   @override
@@ -307,20 +305,13 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
 
     final isOnline = widget.state.isOnline;
 
-    final showAudio = widget.showUnavailable || capabilities.supportsAudio;
-    final showTalk = widget.showUnavailable || capabilities.supportsTalk;
-    final showPtz = widget.showUnavailable || capabilities.supportsPtz;
-    final showFloodlight =
-        widget.showUnavailable || capabilities.supportsFloodlight;
-    final showSiren = widget.showUnavailable || capabilities.supportsSiren;
-    final hasPrimaryControls = showAudio || showTalk;
-    final hasAdvancedControls = showPtz || showFloodlight || showSiren;
-    final canAudio = isOnline && capabilities.supportsAudio;
-    final canTalk = isOnline && capabilities.supportsTalk;
-    final canPtz = isOnline && capabilities.supportsPtz;
-    final canFloodlight =
-        isOnline && capabilities.supportsFloodlight && !_floodlightBusy;
-    final canSiren = isOnline && capabilities.supportsSiren && !_sirenBusy;
+    final hasPrimaryControls =
+        capabilities.supportsAudio || capabilities.supportsTalk;
+
+    final hasAdvancedControls =
+        capabilities.supportsPtz ||
+        capabilities.supportsFloodlight ||
+        capabilities.supportsSiren;
 
     if (!hasPrimaryControls && !hasAdvancedControls) {
       return const SizedBox.shrink();
@@ -331,23 +322,24 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
         if (hasPrimaryControls)
           Row(
             children: [
-              if (showAudio)
+              if (capabilities.supportsAudio)
                 Expanded(
                   child: _ControlButton(
                     icon: widget.audioEnabled
                         ? Icons.volume_up_outlined
                         : Icons.volume_off_outlined,
                     label: widget.audioEnabled ? 'Dźwięk' : 'Wyciszony',
-                    active: capabilities.supportsAudio && widget.audioEnabled,
-                    onTap: canAudio
+                    active: widget.audioEnabled,
+                    onTap: isOnline
                         ? () {
                             unawaited(widget.onToggleAudio());
                           }
                         : null,
                   ),
                 ),
-              if (showAudio && showTalk) const SizedBox(width: 12),
-              if (showTalk)
+              if (capabilities.supportsAudio && capabilities.supportsTalk)
+                const SizedBox(width: 12),
+              if (capabilities.supportsTalk)
                 Expanded(
                   child: _ControlButton(
                     icon: _talkRequested ? Icons.mic : Icons.mic_outlined,
@@ -356,18 +348,18 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                         : 'Przytrzymaj, '
                               'aby mówić',
                     active: _talkRequested,
-                    onTap: canTalk ? () {} : null,
-                    onTapDown: canTalk
+                    onTap: isOnline ? () {} : null,
+                    onTapDown: isOnline
                         ? (_) {
                             unawaited(_startTalk());
                           }
                         : null,
-                    onTapUp: canTalk
+                    onTapUp: isOnline
                         ? (_) {
                             unawaited(_stopTalk());
                           }
                         : null,
-                    onTapCancel: canTalk
+                    onTapCancel: isOnline
                         ? () {
                             unawaited(_stopTalk());
                           }
@@ -382,7 +374,7 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
           Card(
             child: Column(
               children: [
-                if (showPtz)
+                if (capabilities.supportsPtz)
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -401,7 +393,7 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                         ),
                         const SizedBox(height: 12),
                         IconButton.filledTonal(
-                          onPressed: canPtz
+                          onPressed: isOnline
                               ? () {
                                   _nudgePtz(CameraPtzDirection.up);
                                 }
@@ -412,7 +404,7 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             IconButton.filledTonal(
-                              onPressed: canPtz
+                              onPressed: isOnline
                                   ? () {
                                       _nudgePtz(CameraPtzDirection.left);
                                     }
@@ -421,7 +413,7 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                             ),
                             const SizedBox(width: 38),
                             IconButton.filledTonal(
-                              onPressed: canPtz
+                              onPressed: isOnline
                                   ? () {
                                       _nudgePtz(CameraPtzDirection.right);
                                     }
@@ -431,7 +423,7 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                           ],
                         ),
                         IconButton.filledTonal(
-                          onPressed: canPtz
+                          onPressed: isOnline
                               ? () {
                                   _nudgePtz(CameraPtzDirection.down);
                                 }
@@ -441,40 +433,42 @@ class _CameraControlsPanelState extends State<CameraControlsPanel> {
                       ],
                     ),
                   ),
-                if (showPtz && (showFloodlight || showSiren))
+                if (capabilities.supportsPtz &&
+                    (capabilities.supportsFloodlight ||
+                        capabilities.supportsSiren))
                   const Divider(height: 1),
-                if (showFloodlight)
+                if (capabilities.supportsFloodlight)
                   SwitchListTile(
                     secondary: const Icon(Icons.lightbulb_outline),
                     title: const Text('Reflektor'),
                     subtitle: Text(
-                      !capabilities.supportsFloodlight
-                          ? 'Niedostępny dla tego połączenia'
-                          : _floodlightBusy
+                      _floodlightBusy
                           ? 'Zmieniam...'
                           : _floodlightEnabled
                           ? 'Włączony'
                           : 'Wyłączony',
                     ),
                     value: _floodlightEnabled,
-                    onChanged: canFloodlight ? _setFloodlight : null,
+                    onChanged: isOnline && !_floodlightBusy
+                        ? _setFloodlight
+                        : null,
                   ),
-                if (showFloodlight && showSiren) const Divider(height: 1),
-                if (showSiren)
+                if (capabilities.supportsFloodlight &&
+                    capabilities.supportsSiren)
+                  const Divider(height: 1),
+                if (capabilities.supportsSiren)
                   SwitchListTile(
                     secondary: const Icon(Icons.notifications_active_outlined),
                     title: const Text('Syrena'),
                     subtitle: Text(
-                      !capabilities.supportsSiren
-                          ? 'Niedostępna dla tego połączenia'
-                          : _sirenBusy
+                      _sirenBusy
                           ? 'Zmieniam...'
                           : _sirenEnabled
                           ? 'Włączona'
                           : 'Wyłączona',
                     ),
                     value: _sirenEnabled,
-                    onChanged: canSiren ? _setSiren : null,
+                    onChanged: isOnline && !_sirenBusy ? _setSiren : null,
                   ),
               ],
             ),

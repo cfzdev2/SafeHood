@@ -9,6 +9,7 @@ import '../data/local_camera_connection.dart';
 import 'camera_wifi_setup_screen.dart';
 import 'local_camera_connection_dialog.dart';
 import '../domain/camera.dart';
+import '../domain/camera_provider.dart';
 import '../domain/camera_ai_zone.dart';
 import '../domain/camera_motion_preference.dart';
 import '../domain/camera_notification_settings.dart';
@@ -20,7 +21,13 @@ import 'widgets/camera_motion_setting.dart';
 class CameraSettingsScreen extends StatefulWidget {
   final Camera camera;
 
-  const CameraSettingsScreen({super.key, required this.camera});
+  final CameraProvider? deviceMotion;
+
+  const CameraSettingsScreen({
+    super.key,
+    required this.camera,
+    this.deviceMotion,
+  });
 
   @override
   State<CameraSettingsScreen> createState() => _CameraSettingsScreenState();
@@ -37,6 +44,19 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
 
   final CameraService _cameraService = CameraService();
   final UserProfileService _profileService = UserProfileService();
+
+  late final _deviceMotionState = widget.deviceMotion?.watchState();
+
+  Future<void> _setDeviceMotion(bool enabled) async {
+    try {
+      await widget.deviceMotion!.setMotionDetection(enabled);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Nie udało się zmienić wykrywania ruchu. Spróbuj ponownie.'),
+      ));
+    }
+  }
 
   late bool _monitoringEnabled;
   late bool _liveMotionEnabled;
@@ -819,6 +839,22 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                         _loadingMonitoring || _savingMonitoring || _deleting
                         ? null
                         : _setMonitoringEnabled,
+                  ),
+                if (!local && _deviceMotionState != null)
+                  StreamBuilder<CameraRuntimeState>(
+                    stream: _deviceMotionState,
+                    builder: (context, snapshot) {
+                      final state = snapshot.data;
+                      return SwitchListTile(
+                        secondary: const Icon(Icons.directions_run),
+                        title: const Text('Wykrywanie ruchu'),
+                        value: state?.motionDetectionEnabled ??
+                            widget.camera.motionDetectionEnabled,
+                        onChanged: state?.isOnline == true && !_deleting
+                            ? _setDeviceMotion
+                            : null,
+                      );
+                    },
                   ),
                 if (_loadingMonitoring || _savingMonitoring)
                   const LinearProgressIndicator(),
