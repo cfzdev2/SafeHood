@@ -20,7 +20,7 @@ class MainActivity : FlutterActivity() {
         localCameras = LocalCameraChannel(this, messenger)
         localPlayer = LocalCameraPlayerChannel(this, messenger, flutterEngine.renderer)
         backgroundMotion = BackgroundMotionChannel(this, messenger)
-        mjpegEvidence = MjpegEvidenceChannel(messenger)
+        mjpegEvidence = MjpegEvidenceChannel(this, messenger)
         xmCamera = XmCameraChannel(this, messenger)
     }
 

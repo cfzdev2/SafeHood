@@ -22,12 +22,14 @@ class CameraEventIngestResult {
   final String type;
   final bool merged;
   final int occurrenceCount;
+  final String? localMotionAlertCameraName;
 
   const CameraEventIngestResult({
     required this.eventId,
     required this.type,
     required this.merged,
     required this.occurrenceCount,
+    this.localMotionAlertCameraName,
   });
 }
 
@@ -229,6 +231,8 @@ class CameraEventService {
     DateTime? occurredAt,
     Uint8List? phoneSnapshot,
     bool recordingStarted = false,
+    bool localMotionAlert = false,
+    String? localMotionDeviceId,
   }) async {
     _requireUid();
 
@@ -251,6 +255,8 @@ class CameraEventService {
       'type': normalizedType,
       'source': source.trim().isEmpty ? 'unknown' : source.trim(),
       if (recordingStarted) 'recordingStarted': true,
+      if (localMotionAlert) 'localMotionAlert': true,
+      'localMotionDeviceId': ?localMotionDeviceId,
       if (phoneSnapshot != null) 'phoneSnapshot': base64Encode(phoneSnapshot),
       'confidence': ?confidence,
       if (snapshotUrl != null && snapshotUrl.trim().isNotEmpty)
@@ -277,6 +283,9 @@ class CameraEventService {
       type: data['type'] as String? ?? normalizedType,
       merged: data['merged'] == true,
       occurrenceCount: data['occurrenceCount'] as int? ?? 1,
+      localMotionAlertCameraName: data['showLocalMotionAlert'] == true
+          ? data['cameraName'] as String? ?? 'Kamera'
+          : null,
     );
   }
 

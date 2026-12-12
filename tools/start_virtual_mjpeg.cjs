@@ -22,26 +22,46 @@ function makeFrames() {
   return frames;
 }
 async function main() {
-  const check=process.argv[2]==='--check';
-  const ip=check?'127.0.0.1':process.argv[2]==='--lan'?process.argv[3]:null;
-  if (!check && !Object.values(networkInterfaces()).flat().some(n=>n && n.address===ip && !n.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip))) {
-    throw new Error('Użycie: node tools/start_virtual_mjpeg.cjs --check lub --lan <lokalny IPv4 komputera>');
+  const [mode, ...options] = process.argv.slice(2);
+  const automatic = options.includes('--auto-motion');
+  const positional = options.filter(option => option !== '--auto-motion');
+  const check = mode === '--check' && positional.length === 0;
+  const ip = check ? '127.0.0.1' : positional[0];
+  const lan = mode === '--lan' && positional.length === 1 &&
+    Object.values(networkInterfaces()).flat().some(
+      entry => entry && entry.address === ip && !entry.internal &&
+        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip),
+    );
+  if (!check && !lan) {
+    throw new Error('Użycie: node tools/start_virtual_mjpeg.cjs --check [--auto-motion] lub --lan <lokalny IPv4 komputera> [--auto-motion]');
   }
+  const motionDuration = 5000;
+  const automaticDelay = check ? 800 : 7000;
   const frames=makeFrames();
   const idle=ffmpeg(['-f','lavfi','-i','testsrc=size=160x96:rate=5','-frames:v','1',
     '-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
   let motionUntil=0;
-  const triggerMotion=()=>{ motionUntil=Date.now()+5000; };
+  const triggerMotion = () => { motionUntil = Date.now() + motionDuration; };
   const server=http.createServer((req,res)=>{
     if(req.url==='/') {
       res.writeHead(200,{'Content-Type':'text/html'}).end('<title>SafeHood Network Camera</title><img src="/live/video.mjpg">'); return;
     }
     if(req.url!=='/live/video.mjpg') {res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':'multipart/x-mixed-replace; boundary=shframe','Cache-Control':'no-store'});
+    const start = Date.now();
+    let automaticStarted = false;
     let i=0;
     const timer=setInterval(()=>{
       if(res.writableNeedDrain) return;
-      const frame=Date.now()<motionUntil ? frames[i++%frames.length] : idle;
+      const now = Date.now();
+      const elapsed = now - start;
+      const autoMotion = automatic && elapsed >= automaticDelay &&
+        elapsed < automaticDelay + motionDuration;
+      if (autoMotion && !automaticStarted) {
+        automaticStarted = true;
+        if (!check) console.log('Ruch automatyczny przez 5 sekund.');
+      }
+      const frame = autoMotion || now < motionUntil ? frames[i++ % frames.length] : idle;
       res.write('--shframe\r\nContent-Type: image/jpeg\r\nContent-Length: '+frame.length+'\r\n\r\n');
       res.write(frame);res.write('\r\n');
     },200);
@@ -50,9 +70,16 @@ async function main() {
   await new Promise((ok,fail)=>server.once('error',fail).listen(check?0:8000,ip,ok));
   const root='http://'+ip+':'+server.address().port;
   if(!check) {
-    console.log('Kamera testowa: '+root+'. Wpisz ruch i naciśnij Enter, żeby wywołać ruch przez 5 sekund.');
+    console.log('Kamera testowa: ' + root);
+    if (automatic) {
+      console.log('Ruch pojawi się po 7 sekundach od otwarcia podglądu.');
+      return;
+    }
+    console.log('Wpisz ruch i naciśnij Enter, żeby wywołać ruch ręcznie.');
     require('node:readline').createInterface({input:process.stdin}).on('line', line=>{
-      if(line.trim().toLowerCase()==='ruch') triggerMotion();
+      if (line.trim().toLowerCase() !== 'ruch') return;
+      triggerMotion();
+      console.log('Ruch ręczny przez 5 sekund.');
     });
     return;
   }
@@ -63,9 +90,10 @@ async function main() {
     let bytes=Buffer.alloc(0);
     for await(const chunk of res.body) {
       bytes=Buffer.concat([bytes,chunk]);
-      if(!motionUntil && bytes.includes(idle)) triggerMotion();
+      if (!automatic && !motionUntil && bytes.includes(idle)) triggerMotion();
       if(bytes.includes(frames[2])) break;
     }
+    assert(bytes.indexOf(idle) >= 0 && bytes.indexOf(idle) < bytes.indexOf(frames[0]));
     assert(bytes.includes(frames[0]) && bytes.includes(frames[1]) && !frames[0].equals(frames[1]));
     const out=ffmpeg(['-f','mjpeg','-i','pipe:0','-frames:v','3','-threads','1','-pix_fmt','gray','-f','rawvideo','pipe:1'],Buffer.concat(frames.slice(0,3)));
     assert.equal(out.length,160*96*3);

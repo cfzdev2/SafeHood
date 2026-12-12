@@ -2333,6 +2333,7 @@ function getCameraEventNotificationTitle(
  * @param {string} cameraName Nazwa kamery.
  * @param {string} eventId ID zdarzenia.
  * @param {string} eventType Typ zdarzenia.
+ * @param {string=} skipDeviceId Telefon, który pokaże powiadomienie lokalnie.
  * @return {Promise<void>}
  */
 async function sendCameraEventNotification({
@@ -2341,6 +2342,7 @@ async function sendCameraEventNotification({
   cameraName,
   eventId,
   eventType,
+  skipDeviceId,
 }) {
   const cameraDocument =
       await db
@@ -2386,6 +2388,7 @@ async function sendCameraEventNotification({
 
   for (const deviceDocument of
     devicesSnapshot.docs) {
+    if (deviceDocument.id === skipDeviceId) continue;
     const device =
         deviceDocument.data();
 
@@ -2774,7 +2777,15 @@ async function ingestCameraEventInternal(
           }
 
           const complete = (eventResult) => {
-            if (!receiptRef) return eventResult;
+            if (!receiptRef) {
+              return {
+                ...eventResult,
+                showLocalMotionAlert: phoneMotion &&
+                  cameraData.connectionType === "mjpeg" &&
+                  input.localMotionAlert === true &&
+                  eventResult.notificationRequired,
+              };
+            }
             transaction.set(receiptRef, {
               ownerId, cameraId, bridgeId: receipt.bridgeId,
               externalEventId, payloadHash, result: eventResult,
@@ -3169,7 +3180,8 @@ async function ingestCameraEventInternal(
     }
   }
 
-  if (result.notificationRequired && !result.duplicate) {
+  if (result.notificationRequired && !result.duplicate &&
+      !(result.showLocalMotionAlert && process.env.FUNCTIONS_EMULATOR === "true")) {
     try {
       await sendCameraEventNotification({
         ownerId,
@@ -3180,6 +3192,8 @@ async function ingestCameraEventInternal(
     result.eventId,
         eventType:
     result.notificationType,
+        skipDeviceId: result.showLocalMotionAlert ? input.localMotionDeviceId :
+          undefined,
       });
     } catch (error) {
       console.error(
@@ -5375,6 +5389,10 @@ exports.ingestCameraEvent = onCall(
             phoneMotion,
             recordingStarted: phoneMotion && data.recordingStarted === true,
             phoneSnapshot,
+            localMotionAlert: phoneMotion && data.localMotionAlert === true,
+            localMotionDeviceId: typeof data.localMotionDeviceId === "string" &&
+              /^[a-zA-Z0-9_-]{1,128}$/.test(data.localMotionDeviceId) ?
+              data.localMotionDeviceId : undefined,
             confidence: data.confidence,
             snapshotUrl:
                 phoneMotion ? null : data.snapshotUrl,
@@ -5400,6 +5418,10 @@ exports.ingestCameraEvent = onCall(
 
       return {
         id: result.eventId,
+        ...(result.showLocalMotionAlert ? {
+          showLocalMotionAlert: true,
+          cameraName: result.cameraName,
+        } : {}),
         type: result.type,
         merged: result.merged,
         occurrenceCount:

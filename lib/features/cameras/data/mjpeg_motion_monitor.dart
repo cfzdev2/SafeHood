@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +21,7 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
     : super(LiveMotionStatus.off) {
     playback.phase.addListener(_phaseChanged);
     playback.frame.addListener(_frameChanged);
+    _installationId = _findInstallationId();
   }
 
   static bool get supported =>
@@ -31,6 +33,7 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
   final _frames = Queue<({int ms, Uint8List rgba})>();
   final _detector = LiveMotionDetector();
   StreamSubscription<bool>? _settings;
+  late final Future<String?> _installationId;
   bool _enabled = false;
   bool _busy = false;
   int _generation = 0;
@@ -39,6 +42,16 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
   int _width = 0;
   int _height = 0;
   String? _owner;
+
+  Future<String?> _findInstallationId() async {
+    try {
+      return await FirebaseInstallations.instance.getId().timeout(
+        const Duration(seconds: 2),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   void _phaseChanged() {
     if (playback.phase.value == MjpegPhase.live) {
@@ -151,6 +164,8 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
       final jpeg = result?['jpeg'] as Uint8List?;
       final clip = result?['mp4'] as Uint8List?;
       if (jpeg == null) throw StateError('Brak zdjęcia zdarzenia');
+      final installationId = await _installationId;
+      if (!_current(generation)) return;
       final owner = _owner;
       final events = CameraEventService();
       final saved = await events.ingestFromCamera(
@@ -160,7 +175,13 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
         occurredAt: occurredAt,
         phoneSnapshot: jpeg,
         recordingStarted: clip != null,
+        localMotionAlert: true,
+        localMotionDeviceId: installationId,
       );
+      if (saved.localMotionAlertCameraName case final name?
+          when owner == FirebaseAuth.instance.currentUser?.uid) {
+        unawaited(_showAlert(saved.eventId, name));
+      }
       var clipSaved = false;
       if (clip != null && owner == FirebaseAuth.instance.currentUser?.uid) {
         try {
@@ -183,6 +204,17 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
     } catch (error) {
       if (_current(generation)) value = LiveMotionStatus.saveFailed;
       debugPrint('MJPEG motion: ${error.runtimeType}');
+    }
+  }
+
+  Future<void> _showAlert(String eventId, String cameraName) async {
+    try {
+      await _channel.invokeMethod<void>('notify', {
+        'eventId': eventId,
+        'cameraName': cameraName,
+      });
+    } catch (error) {
+      debugPrint('MJPEG Android alert: ${error.runtimeType}');
     }
   }
 

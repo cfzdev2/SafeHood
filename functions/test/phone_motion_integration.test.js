@@ -199,15 +199,35 @@ test("phone motion is opt-in and keeps the event private", {
   );
   const mjpegPath = `users/${ownerId}/cameras/mjpeg`;
   await db.doc(mjpegPath).set({...commonCamera, connectionType: "mjpeg"});
-  const mjpegEvent = {...eventData, cameraId: "mjpeg", recordingStarted: true};
+  await db.doc(`users/${ownerId}/devices/second-phone`).set({
+    notificationsAllowed: true,
+    fcmToken: "second-owner-token",
+  });
+  const mjpegEvent = {
+    ...eventData, cameraId: "mjpeg", recordingStarted: true,
+    localMotionAlert: true, localMotionDeviceId: "phone",
+  };
   await assert.rejects(send(mjpegEvent), {code: "failed-precondition"});
-  await assertSucceeds(updateDoc(doc(owner.firestore(), mjpegPath), {
-    liveMotionEnabled: true, notificationSettings: alertOnlyForMotion,
+  const mjpeg = doc(owner.firestore(), mjpegPath);
+  await assertSucceeds(updateDoc(mjpeg, {
+    liveMotionEnabled: true,
+    notificationSettings: {...alertOnlyForMotion, motionAlert: false},
+    updatedAt: serverTimestamp(),
+  }));
+  const withoutAlert = await send(mjpegEvent);
+  assert.equal(withoutAlert.showLocalMotionAlert, undefined);
+  assert.equal(pushes.length, 1);
+
+  await assertSucceeds(updateDoc(mjpeg, {
+    notificationSettings: alertOnlyForMotion,
     updatedAt: serverTimestamp(),
   }));
   const detected = await send(mjpegEvent);
-  assert.ok(pushes.some((item) => item.token === `token-${ownerId}` &&
-      item.data.eventId === detected.id));
+  assert.equal(detected.showLocalMotionAlert, true);
+  assert.equal(detected.cameraName, commonCamera.name);
+  assert.equal((await send(mjpegEvent)).showLocalMotionAlert, undefined);
+  assert.deepEqual(pushes.filter((item) => item.data.eventId === detected.id)
+      .map((item) => item.token), ["second-owner-token"]);
   await uploadPhoneMotionClip.run({auth: identity(ownerId), data: {
     eventId: detected.id, cameraId: "mjpeg", mp4Base64: movie,
   }});

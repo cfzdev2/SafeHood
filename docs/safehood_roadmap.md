@@ -9,7 +9,7 @@
 5. Darmowa podstawa i opcjonalny Plus jak w tabeli poniżej. Gotowość każdego modelu oceniamy oddzielnie dla parowania, podglądu, zdarzeń i nagrań.
 
 Test MJPEG na komputerze: `node tools/start_virtual_mjpeg.cjs --check` (wymaga FFmpeg w PATH).
-Test telefonu: zatrzymaj poprzednią kamerę wirtualną, uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera>` i wybierz kamerę w „Dodaj kamerę”. Sprawdź obraz przed oraz po zapisaniu kamery. W ustawieniach wybierz „Historia i alert”, wróć do LIVE, odczekaj 4 sekundy i wpisz `ruch` w terminalu symulatora. Sprawdź zdjęcie, odtwarzanie klipu i alert. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG odbiornikiem jest obecnie otwarty podgląd na Androidzie.
+Test telefonu: uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera> --auto-motion`. W ustawieniach zapisanej kamery wybierz „Historia i alert” i wróć do LIVE. Po około 7 sekundach od otwarcia strumienia na obrazie pojawi się biały prostokąt, a w terminalu komunikat „Ruch automatyczny przez 5 sekund”. Sprawdź zdjęcie, odtwarzanie klipu i alert. Możesz też uruchomić symulator bez `--auto-motion` i wpisać `ruch` po 4 sekundach podglądu. Terminal potwierdzi przyjęcie polecenia. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG odbiornikiem jest obecnie otwarty podgląd na Androidzie.
 
 **Wcześniejszy stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
 kamery. Próby ostatnich zmian na sprzęcie są **odłożone i niezaliczone**.
