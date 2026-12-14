@@ -180,9 +180,10 @@ w [bazie wiedzy](safehood_knowledge_base.md).
 
 ## Próby do domknięcia
 
-Na `robot…` następną próbą jest automatyczne wznowienie monitoringu po
-przerwie. G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga
-osobnego projektu Firebase.
+Na `robot…` następną próbą są ustawienia wykrywania (G06). Próbę
+automatycznego wznowienia monitoringu po przerwie (G15) użytkownik odłożył.
+G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
+projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
 zgodności oraz próby z rzeczywistym źródłem.
 [Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

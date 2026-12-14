@@ -129,12 +129,13 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Na `robot…` sprawdzić ponowne wykrycie ruchu po automatycznym wznowieniu
-   monitoringu po zaniku zasilania kamery i po utracie Wi-Fi (G15).
-   Do sprawdzenia pozostają też płynność LIVE przy większym ruchu (G04)
-   i wpis bez dostępnego materiału (G09). Dla Motoroli i kolejnych modeli
-   prowadzimy własne próby. Do pilotażu dopuszczamy modele, które przeszły
-   cały przepływ.
+1. Na `robot…` sprawdzić tryby „Tylko historia” i „Wyłączone” (G06).
+   Próbę G15 odkładamy. Po powrocie do niej sprawdzimy, czy po przerwie
+   w zasilaniu lub utracie Wi-Fi sam wraca zielony status monitoringu
+   i zapisuje się nowe wykrycie. Do sprawdzenia pozostają też płynność
+   LIVE przy większym ruchu (G04) i wpis bez dostępnego materiału (G09).
+   Dla Motoroli i kolejnych modeli prowadzimy własne próby. Do pilotażu
+   dopuszczamy modele, które przeszły cały przepływ.
 2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
    jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
    otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
