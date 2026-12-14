@@ -3,16 +3,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
+const {localRtspInput} = require('../bridge/camera_monitoring_inputs');
 
 const root = path.join(__dirname, '..');
 const configPath = path.join(root, 'bridge', 'config.json');
 
-async function main() {
-  if (!fs.existsSync(configPath)) {
-    console.log('[SafeHood] Bridge nie jest sparowany. Sparuj go w aplikacji i uruchom zadanie „SafeHood - Bridge”.');
-    return;
-  }
-
+function readConfig() {
   let config;
   try {
     config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -24,7 +20,49 @@ async function main() {
       .every((value) => typeof value === 'string' && value.trim())) {
     throw new Error('Plik bridge/config.json nie zawiera kompletnych danych parowania.');
   }
+  return config;
+}
 
+function saveRtsp(cameraId) {
+  const value = fs.readFileSync(0, 'utf8').trim();
+  const url = URL.canParse(value) ? new URL(value) : null;
+  const input = url && localRtspInput({connectionType: 'onvif', ipAddress: url.hostname}, value);
+  if (!input) throw new Error('Podaj pełny adres RTSP kamery w sieci lokalnej.');
+
+  const temporary = `${configPath}.tmp`;
+  const file = fs.openSync(temporary, 'wx', 0o600);
+  try {
+    try {
+      const current = readConfig();
+      current.cameraRtspUrls = {...current.cameraRtspUrls, [cameraId]: input};
+      fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`);
+    } finally {
+      fs.closeSync(file);
+    }
+    fs.renameSync(temporary, configPath);
+  } catch (error) {
+    fs.rmSync(temporary, {force: true});
+    throw error;
+  }
+  console.log(`[SafeHood] Zapisano lokalny RTSP kamery ${cameraId}. Uruchom ponownie Bridge.`);
+}
+
+async function main() {
+  if (!fs.existsSync(configPath)) {
+    console.log('[SafeHood] Bridge nie jest sparowany. Sparuj go w aplikacji i uruchom zadanie „SafeHood - Bridge”.');
+    return;
+  }
+
+  const [action, cameraId, ...extra] = process.argv.slice(2);
+  if (action !== undefined) {
+    if (action !== '--set-rtsp' || extra.length || !/^[a-zA-Z0-9_-]{1,128}$/.test(cameraId ?? '')) {
+      throw new Error('Użycie: node tools/start_dev_bridge.cjs [--set-rtsp ID_KAMERY]. Adres RTSP podaj na stdin.');
+    }
+    saveRtsp(cameraId);
+    return;
+  }
+
+  const {projectId, region, bridgeId, bridgeSecret} = readConfig();
   const firebase = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
   const port = firebase.emulators?.functions?.port ?? 5001;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {

@@ -119,6 +119,20 @@ test('AI waits for the motion stream on startup and recovery without contacting 
   assert.equal(calls, 1);
 });
 
+test('local RTSP configuration is limited to the assigned ONVIF camera address', () => {
+  const {localRtspInput} = require('../camera_monitoring_inputs');
+  const camera = {connectionType: 'onvif', ipAddress: '192.168.10.77'};
+  const url = 'rtsp://camera:test@192.168.10.77:554/live?channel=1';
+  assert.equal(localRtspInput(camera, url), url);
+  assert.equal(localRtspInput(camera, undefined), null);
+  assert.equal(localRtspInput(camera, 'rtsp://192.168.10.78/live'), null);
+  assert.equal(localRtspInput(camera, 'http://192.168.10.77/live'), null);
+  assert.equal(localRtspInput(camera, 'rtsp://192.168.10.77:0/live'), null);
+  assert.equal(localRtspInput({...camera, connectionType: 'mjpeg'}, url), null);
+  assert.equal(localRtspInput({...camera, ipAddress: '203.0.113.8'},
+    'rtsp://203.0.113.8/live'), null);
+});
+
 test('idle stream releases its producer before retry; stopping a healthy session does not', {
   timeout: 2000,
 }, async () => {

@@ -25,6 +25,28 @@ profilu, trybu transportu i usługi Media2; nadal potrzebuje dostępu do
 kamery w LAN. Dla Bridge z kamerą wymagającą logowania potrzebna jest
 odrębna konfiguracja.
 
+## Lokalny RTSP w Bridge’u
+
+Jeśli komputer odczytuje strumień RTSP, a usługa ONVIF kamery jest
+niedostępna, skonfiguruj lokalny adres dla istniejącej kamery przypisanej
+do Bridge’a. Identyfikator kamery odczytasz z komunikatu `[BRIDGE] dodaję kamerę`.
+W Git Bash podstaw ten identyfikator w miejscu `ID_KAMERY`.
+
+```bash
+(
+  read -rs -p 'Wklej adres RTSP i naciśnij Enter: ' safehood_rtsp
+  printf '\n'
+  printf '%s' "$safehood_rtsp" | node tools/start_dev_bridge.cjs --set-rtsp ID_KAMERY
+)
+```
+
+Polecenie zapisuje adres w lokalnym `bridge/config.json`. Bridge użyje go,
+gdy prywatny IPv4 adresu RTSP zgadza się z adresem przypisanej kamery.
+Po ponownym uruchomieniu Bridge’a wybierz dla tej kamery **Historia i alert**.
+Bridge wykrywa wtedy ruch z klatek RTSP i zapisuje zdarzenia z materiałami
+w tej samej historii. Standardowy odczyt ONVIF można przywrócić, usuwając
+wpis tej kamery z `cameraRtspUrls` w konfiguracji Bridge’a.
+
 ## Powrót monitoringu po utracie Wi-Fi
 
 Gdy telefon monitoruje kamerę w tle, utrata Wi-Fi zamyka stare połączenia

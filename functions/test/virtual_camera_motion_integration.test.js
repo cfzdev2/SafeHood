@@ -13,6 +13,7 @@ const {deleteApp, getApp} = require("firebase-admin/app");
 const {getFirestore, Timestamp} = require("firebase-admin/firestore");
 const {getMessaging} = require("firebase-admin/messaging");
 const {getStorage} = require("firebase-admin/storage");
+const {resolveOnvifStreamUri} = require("../../bridge/onvif_stream_resolver");
 const {inspectMp4} = require("../camera_event_clip");
 
 const root = path.resolve(__dirname, "../..");
@@ -142,8 +143,9 @@ test("Bridge saves motion while the phone is off", async (suite) => {
   const db = getFirestore();
   const bucket = getStorage().bucket();
 
-  for (const mjpeg of [false, true]) {
-    const protocol = mjpeg ? "MJPEG" : "ONVIF/RTSP";
+  for (const protocol of ["ONVIF/RTSP", "MJPEG", "RTSP skonfigurowane lokalnie"]) {
+    const mjpeg = protocol === "MJPEG";
+    const directRtsp = protocol === "RTSP skonfigurowane lokalnie";
     await suite.test(protocol, {timeout: 125000}, async (t) => {
       const pushes = [];
       t.mock.method(getMessaging(), "sendEach", async (messages) => {
@@ -176,8 +178,14 @@ test("Bridge saves motion while the phone is off", async (suite) => {
         assert.equal(address.hostname, "127.0.0.1");
         assert.equal(address.pathname, mjpeg ? "/live/video.mjpg" :
           "/onvif/device_service");
-        const cameraIp = mjpeg ? "192.168.10.77" : "127.0.0.1";
+        const cameraIp = mjpeg || directRtsp ? "192.168.10.77" : "127.0.0.1";
         const route = {path: address.pathname, port: Number(address.port)};
+        const fixtureRtsp = directRtsp ? await resolveOnvifStreamUri({
+          onvifServiceUrl: endpoint,
+        }) : null;
+        const configuredRtsp = fixtureRtsp?.replace("127.0.0.1", cameraIp);
+        const onvifEndpoint = directRtsp ?
+          `http://${cameraIp}:${route.port}${route.path}` : endpoint;
 
         const owner = db.doc(`users/${uid}`);
         const seed = db.batch();
@@ -194,7 +202,7 @@ test("Bridge saves motion while the phone is off", async (suite) => {
         seed.set(owner.collection("cameras").doc(cameraId), {
           name: "Wirtualna kamera", connectionType: mjpeg ? "mjpeg" : "onvif",
           ipAddress: cameraIp, openPorts: [route.port],
-          ...(mjpeg ? {} : {onvifServiceUrl: endpoint}),
+          ...(mjpeg ? {} : {onvifServiceUrl: onvifEndpoint}),
           motionDetectionEnabled: !mjpeg, aiEnabled: false,
           liveMotionEnabled: true, notificationSettings: {motionAlert: true},
         });
@@ -227,6 +235,7 @@ test("Bridge saves motion while the phone is off", async (suite) => {
         }
         await fs.writeFile(path.join(worker, "config.json"), JSON.stringify({
           projectId: project, region: "europe-central2", bridgeId, bridgeSecret,
+          ...(directRtsp ? {cameraRtspUrls: {[cameraId]: configuredRtsp}} : {}),
         }));
         let preload;
         if (mjpeg) {
@@ -240,6 +249,24 @@ test("Bridge saves motion while the phone is off", async (suite) => {
             "http.get = (uri, ...args) => get(",
             `  uri.href === ${JSON.stringify(url)} ?`,
             `    new URL(${JSON.stringify(endpoint)}) : uri, ...args);`,
+          ].join("\n"));
+        } else if (directRtsp) {
+          // Feed FFmpeg the loopback fixture for the configured LAN stream.
+          // ONVIF at the recorded camera address remains unavailable.
+          preload = path.join(directory, "fixture-transport.cjs");
+          await fs.writeFile(preload, [
+            "const fetch = globalThis.fetch;",
+            "globalThis.fetch = (uri, ...args) => {",
+            `  if (new URL(uri).hostname === ${JSON.stringify(cameraIp)}) {`,
+            "    return Promise.reject(new Error('Fixture ONVIF unavailable'));",
+            "  }",
+            "  return fetch(uri, ...args);",
+            "};",
+            "const cp = require('node:child_process');",
+            "const spawn = cp.spawn;",
+            "cp.spawn = (command, args, ...rest) => spawn(command,",
+            `  args.map(arg => arg === ${JSON.stringify(configuredRtsp)} ?`,
+            `    ${JSON.stringify(fixtureRtsp)} : arg), ...rest);`,
           ].join("\n"));
         }
         bridge = startChild(path.join(worker, "authenticated_index.js"), [], {
@@ -295,6 +322,7 @@ test("Bridge saves motion while the phone is off", async (suite) => {
         assert.deepEqual(pushes.map(({token, data}) =>
           [token, data.eventId, data.cameraEventType]),
         [["test-owner-token", saved.id, "motion"]]);
+        if (directRtsp) assert.doesNotMatch(bridge.log, /\[BRIDGE ONVIF\]/);
       } catch (error) {
         throw new Error(`${error.message}\nKamera:\n${camera?.log || "-"}\n` +
           `Bridge:\n${bridge?.log || "-"}`, {cause: error});

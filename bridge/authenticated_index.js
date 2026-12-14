@@ -51,7 +51,9 @@ const {AiEventOutbox} = require('./ai/event_outbox');
 const {ClipUploadQueue} = require('./ai/clip_upload_queue');
 const {EventRecordingManager} = require('./ai/event_recording_manager');
 const {buildBridgeDiagnostics} = require('./ai/bridge_diagnostics');
-const {wantsAi, motionOwnsVideo, framesOnly: useFramesOnly, aiConnection} = require('./camera_monitoring_inputs');
+const {
+  wantsAi, motionOwnsVideo, framesOnly: useFramesOnly, localRtspInput, aiConnection,
+} = require('./camera_monitoring_inputs');
 const {BackgroundMotionSession} = require('./background_motion_session');
 const {motionDeliveryDelayMs, selectReadyCameraAlert} = require('./camera_alert_priority');
 const {CameraFrameCache} = require('./camera_frame_cache');
@@ -965,12 +967,18 @@ function monitoringFingerprint(camera, framesOnly) {
     camera.onvifDeviceId ?? null, framesOnly]);
 }
 
-const resolveCameraConnection = createRecoveringCameraResolver({
+const resolveOnvifCameraConnection = createRecoveringCameraResolver({
   resolveStream: resolveOnvifStreamUri,
   recoverEndpoint: (camera, signal) => endpointRecovery.recover(camera, signal),
   reportEndpoint: (payload, signal) =>
     callBridgeEndpoint('reportBridgeCameraEndpoint', payload, 5000, signal),
 });
+
+async function resolveCameraConnection(camera, options) {
+  options?.signal?.throwIfAborted();
+  const input = localRtspInput(camera, bridgeConfig.cameraRtspUrls?.[camera.id]);
+  return input === null ? resolveOnvifCameraConnection(camera, options) : {input, endpoint: null};
+}
 
 async function resolveMonitoredCamera(camera, options) {
   if (camera.connectionType === 'mjpeg') {
@@ -985,6 +993,14 @@ async function resolveMonitoredCamera(camera, options) {
 
 function startSession(camera, framesOnly) {
   const fingerprint = monitoringFingerprint(camera, framesOnly);
+  const configuredRtsp = bridgeConfig.cameraRtspUrls?.[camera.id];
+  if (configuredRtsp !== undefined) {
+    if (localRtspInput(camera, configuredRtsp) !== null) {
+      console.log(`[BRIDGE CAMERA][${camera.id}] używam lokalnego RTSP`);
+    } else {
+      console.warn(`[BRIDGE CAMERA][${camera.id}] lokalny adres RTSP nie pasuje do kamery.`);
+    }
+  }
   cameraStatuses.set(camera.id, 'connecting');
   cameraHealth.set(camera.id, {reason: 'connecting', source: 'none'});
   let eventStatus = framesOnly ? 'offline' : 'connecting';
@@ -1106,7 +1122,9 @@ async function syncCameras(
         cameraId,
       );
 
-    const framesOnly = camera.connectionType === 'mjpeg' || useFramesOnly(camera, localAiEnabled);
+    const directRtsp = localRtspInput(camera, bridgeConfig.cameraRtspUrls?.[cameraId]);
+    const framesOnly = camera.connectionType === 'mjpeg' || directRtsp !== null ||
+      useFramesOnly(camera, localAiEnabled);
     if (!existing) {
       startSession(camera, framesOnly);
 

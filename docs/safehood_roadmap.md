@@ -28,12 +28,19 @@ Stan na 14 grudnia 2026.
   połączenie HTTP po żądaniu i dopisuje kod błędu gniazda do logu, jeśli
   klient go zwróci. Po zmianie `test:virtual-motion` zapisał zdjęcia i filmy
   z wirtualnych ONVIF/RTSP i MJPEG.
-- **Najbliższy krok to ponowne włączenie wykrywania na `robot…`.**
-  Uruchomić aktualnego Bridge’a na Windows. Przy „Historia i alert”
-  zaczekać na potwierdzenie monitoringu, potem sprawdzić dwa kolejne
-  wejścia do LIVE. Przy ponownym błędzie zapisać kod z logu ONVIF
-  i sprawdzić port 8899 z Windows. Próba z wyłączonym Xiaomi czeka
-  na stabilne połączenie Bridge’a z fizyczną kamerą.
+- **Po aktualizacji Bridge’a port ONVIF kamery `robot…` odrzuca połączenia.**
+  Bridge uruchomiony na Windows w wersji `541d588` odebrał konfigurację
+  z lokalnego Firebase i zgłaszał jedną aktywną kamerę. Próby połączenia
+  z portem ONVIF 8899 `robot…` zwracały `ECONNREFUSED`. Przy działającym
+  podglądzie na Xiaomi port RTSP odpowiadał z Windows.
+- **Bridge zapisuje ruch z lokalnie skonfigurowanego RTSP.** W automatycznej
+  próbie z wirtualną kamerą i niedostępnym ONVIF zapisano zdarzenie, zdjęcie
+  i 15-sekundowy film z obrazu RTSP. Fizyczna kamera czeka na próbę.
+- **Najbliższy krok to próba lokalnego RTSP w Bridge’u na `robot…`.**
+  Użyć pełnego adresu ze sprawdzonego podglądu i włączyć „Historia
+  i alert”. Po uzyskaniu „Monitoringu przez Bridge” sprawdzić ponowne
+  wejście do LIVE oraz zapis wykrycia z wyłączonym Xiaomi.
+  [Ustawienie lokalnego RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG

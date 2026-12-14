@@ -162,6 +162,11 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   Ograniczyliśmy częstotliwość odczytu ONVIF,
   włączyliśmy zamykanie HTTP po żądaniu i dodaliśmy kody błędów gniazda
   do logu. [Wynik próby i dalsza diagnostyka](safehood_roadmap.md#stan-bieżący)
+- **14.12.** Na Windows `robot…` odrzucała połączenie na porcie ONVIF,
+  a port RTSP odpowiadał. Bridge dostał możliwość użycia lokalnego RTSP
+  dla już przypisanej kamery ONVIF. Adres jest zapisywany w konfiguracji
+  odbiornika, a wykrycia z klatek trafiają do historii kamery.
+  [Konfiguracja RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
 
 ## Próby do domknięcia
 
