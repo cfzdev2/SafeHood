@@ -155,6 +155,13 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   historia kamery pokazała zdarzenie z chwili wpisania `ruch`, zdjęcie
   i film. Zaliczyliśmy zapis z niezależnego odbiornika w scenariuszu G08
   na symulatorze. [Test generalny](safehood_acceptance_test.md) · [Wynik w planie](safehood_roadmap.md#stan-bieżący)
+- **14.12.** Na `robot…` pierwszy podgląd po włączeniu kamery działał,
+  a ponowne wejście po powrocie do listy kończyło się brakiem obrazu.
+  Bridge okresowo odbierał odpowiedzi ONVIF, po czym tracił dostęp do
+  usługi urządzenia i obrazu. Po wyłączeniu wykrywania LIVE wrócił.
+  Ograniczyliśmy częstotliwość odczytu ONVIF,
+  włączyliśmy zamykanie HTTP po żądaniu i dodaliśmy kody błędów gniazda
+  do logu. [Wynik próby i dalsza diagnostyka](safehood_roadmap.md#stan-bieżący)
 
 ## Próby do domknięcia
 

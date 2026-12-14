@@ -10,6 +10,7 @@ const RECONNECT_DELAYS_MS = [
   16000,
   30000,
 ];
+const MIN_PULL_INTERVAL_MS = 1000;
 
 const GET_CAPABILITIES_SOAP =
   `<?xml version="1.0" encoding="UTF-8"?>
@@ -477,6 +478,7 @@ class OnvifCameraSession {
     );
 
     while (this.running) {
+      const pullStartedAt = performance.now();
       const responseXml =
         await this.sendSoap(
           pullPointUrl,
@@ -510,6 +512,10 @@ class OnvifCameraSession {
           );
         }
       }
+
+      // Some cameras answer immediately even with a long-poll timeout.
+      const remaining = Math.ceil(MIN_PULL_INTERVAL_MS - (performance.now() - pullStartedAt));
+      if (remaining > 0) await this.wait(remaining);
     }
   }
 
@@ -552,6 +558,7 @@ class OnvifCameraSession {
 
               'User-Agent':
                 'SafeHood-Bridge/1.0',
+              Connection: 'close',
             },
 
             body: body.trim(),
@@ -582,9 +589,11 @@ class OnvifCameraSession {
         );
       }
 
-      throw new Error(
-        `${endpoint.pathname}: ${error.message}`,
-      );
+      const code = error.cause?.code;
+      const socketError = typeof code === 'string' && /^[A-Z0-9_]{2,40}$/.test(code)
+        ? ` (${code})`
+        : '';
+      throw new Error(`${endpoint.pathname}: ${error.message}${socketError}`);
     } finally {
       clearTimeout(timeout);
 

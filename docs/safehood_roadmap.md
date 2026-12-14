@@ -18,12 +18,22 @@ Stan na 14 grudnia 2026.
   Na Xiaomi obraz pojawił się po włączeniu kamery. Po powrocie do listy
   oba statusy były czerwone. Po kilku minutach karta pokazała „Dostępna
   z telefonu”, a Bridge dalej nie potwierdzał odbioru. Przy ponownym
-  otwarciu nie pojawił się obraz.
-- **Najbliższy krok to sprawdzenie ponownego otwarcia LIVE na `robot…`.**
-  Na tej kamerze wyłączyć wykrywanie, poczekać na zwolnienie strumienia
-  i sprawdzić dwa kolejne wejścia do podglądu. Zapisać status i log
-  Bridge’a z chwili wystąpienia błędu. Próba zapisu przy wyłączonym Xiaomi
-  czeka na stabilne połączenie Bridge’a z fizyczną kamerą.
+  otwarciu nie pojawił się obraz. Log pokazał krótkie działanie ONVIF,
+  potem `fetch failed` dla odczytu alarmów i usługi urządzenia oraz brak
+  obrazu. Bridge nadal pobierał konfigurację z Firebase i wysyłał heartbeat.
+  Przy czerwonym statusie próba TCP z Windows na port ONVIF 8899 zwróciła
+  `False`. Po wyłączeniu wykrywania obraz LIVE wrócił od razu.
+- **Bridge ogranicza częstotliwość żądań ONVIF.** Między początkami
+  kolejnych odczytów alarmów jest co najmniej sekunda. Bridge zamyka
+  połączenie HTTP po żądaniu i dopisuje kod błędu gniazda do logu, jeśli
+  klient go zwróci. Po zmianie `test:virtual-motion` zapisał zdjęcia i filmy
+  z wirtualnych ONVIF/RTSP i MJPEG.
+- **Najbliższy krok to ponowne włączenie wykrywania na `robot…`.**
+  Uruchomić aktualnego Bridge’a na Windows. Przy „Historia i alert”
+  zaczekać na potwierdzenie monitoringu, potem sprawdzić dwa kolejne
+  wejścia do LIVE. Przy ponownym błędzie zapisać kod z logu ONVIF
+  i sprawdzić port 8899 z Windows. Próba z wyłączonym Xiaomi czeka
+  na stabilne połączenie Bridge’a z fizyczną kamerą.
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG

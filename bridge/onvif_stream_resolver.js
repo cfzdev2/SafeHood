@@ -228,6 +228,7 @@ async function sendSoap(
               'application/soap+xml; charset=utf-8',
             'User-Agent':
               'SafeHood-Bridge/1.0',
+            Connection: 'close',
           },
           body: body.trim(),
           redirect: 'error',

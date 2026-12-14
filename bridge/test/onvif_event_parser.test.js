@@ -1,9 +1,10 @@
 'use strict';
 
-const {deepEqual, rejects} = require('node:assert/strict');
+const {deepEqual, ok, rejects} = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const test = require('node:test');
+const {OnvifCameraSession} = require('../onvif_camera_session');
 const {parseOnvifEvents} = require('../onvif_event_parser');
 
 test('ONVIF separates alarms in one pull and ignores false or initial states', () => {
@@ -16,7 +17,6 @@ test('ONVIF separates alarms in one pull and ignores false or initial states', (
 });
 
 test('subscription is not online until a valid pull reply, including a quiet camera', async () => {
-  const {OnvifCameraSession} = require('../onvif_camera_session');
   const xml = (body) => `<s:Envelope><s:Body>${body}</s:Body></s:Envelope>`;
   const capabilities = xml('<GetCapabilitiesResponse><Events><XAddr>http://192.168.1.9/onvif/events</XAddr></Events></GetCapabilitiesResponse>');
   const subscription = xml('<CreatePullPointSubscriptionResponse><SubscriptionReference><Address>http://192.168.1.9/pull</Address></SubscriptionReference></CreatePullPointSubscriptionResponse>');
@@ -25,6 +25,7 @@ test('subscription is not online until a valid pull reply, including a quiet cam
 
   for (const reply of [fault, validEmpty]) {
     const statuses = [];
+    const waits = [];
     const session = new OnvifCameraSession({
       camera: {id: 'camera', ipAddress: '192.168.1.9'},
       onDetection: () => { throw new Error('No detection in an empty reply'); },
@@ -32,6 +33,7 @@ test('subscription is not online until a valid pull reply, including a quiet cam
     });
     let requests = 0;
     session.running = true;
+    session.wait = async (delay) => waits.push(delay);
     session.sendSoap = async () => {
       requests++;
       if (requests === 1) return capabilities;
@@ -40,6 +42,8 @@ test('subscription is not online until a valid pull reply, including a quiet cam
         deepEqual(statuses, []);
         return reply;
       }
+      ok(waits[0] > 0 && waits[0] <= 1000,
+          'An immediate reply must leave time before the next pull');
       session.running = false;
       return null;
     };
@@ -51,4 +55,25 @@ test('subscription is not online until a valid pull reply, including a quiet cam
       deepEqual(statuses, []);
     }
   }
+});
+
+test('ONVIF SOAP closes its HTTP connection and keeps the socket error code', async (t) => {
+  const session = new OnvifCameraSession({
+    camera: {id: 'camera', ipAddress: '192.0.2.1'},
+    onDetection: () => {},
+    onStatusChanged: () => {},
+  });
+  session.running = true;
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    deepEqual(options.headers.Connection, 'close');
+    throw new TypeError('fetch failed', {cause: {
+      code: 'ECONNRESET',
+      message: 'socket details',
+    }});
+  });
+  await rejects(session.sendSoap(
+      new URL('http://192.0.2.1:8899/onvif/device_service'),
+      '<GetCapabilities/>',
+      100,
+  ), {message: '/onvif/device_service: fetch failed (ECONNRESET)'});
 });
