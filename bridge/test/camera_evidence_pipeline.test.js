@@ -203,3 +203,18 @@ test('motion without a current JPEG saves its triggering sample and requests its
     '-pix_fmt','gray','-f','rawvideo','pipe:1'], {input: picture.jpeg});
   assert.ok(Math.abs(bytes[0] - 185) < 4);
 });
+
+test('motion photos match frame order across delayed or oversized JPEGs', () => {
+  const {MotionFramePairs} = require('../camera_frame_cache');
+  const hits = [];
+  const pairs = new MotionFramePairs((frame, photo) => hits.push([frame, photo]));
+  pairs.photo('quiet');
+  pairs.sample(0);
+  pairs.sample(1);
+  pairs.photo('movement');
+  pairs.photo(null); // The parser discarded frame 2.
+  pairs.sample(2);
+  pairs.sample(3);
+  pairs.photo('next');
+  assert.deepEqual(hits, [[0, 'quiet'], [1, 'movement'], [2, null], [3, 'next']]);
+});

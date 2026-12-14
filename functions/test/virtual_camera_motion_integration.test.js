@@ -31,16 +31,18 @@ const until = async (read, {ms, label, check} = {}) => {
   throw new Error(`Timeout: ${label}`);
 };
 
-const startChild = (entry, args, env = process.env) => {
+const startChild = (entry, args, env, preload) => {
   // An IPC shutdown works on Windows, where child.kill() terminates Node
   // without running the SIGTERM handler that stops its FFmpeg children.
   const bootstrap = "process.on('message', data => {" +
       " if (data === 'stop') process.disconnect();" +
       "}); process.on('disconnect', () => process.emit('SIGTERM'));" +
       "require(process.argv[1]);";
-  const child = spawn(process.execPath, ["-e", bootstrap, entry, ...args], {
-    env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
-  });
+  const requireArgs = preload ? ["--require", preload] : [];
+  const child = spawn(process.execPath,
+      [...requireArgs, "-e", bootstrap, entry, ...args], {
+        env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
+      });
   const result = {child, log: "", exited: false, error: null};
   const append = (data) => {
     result.log = (result.log + data.toString()).slice(-12000);
@@ -126,19 +128,23 @@ const imageHasSubject = (bytes) => {
   return bytes[18 * width + 32] > bytes[2 * width + 2] + 50;
 };
 
-test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
-    {timeout: 80000}, async (t) => {
-      for (const key of ["FIRESTORE_EMULATOR_HOST",
-        "FIREBASE_STORAGE_EMULATOR_HOST"]) {
-        assert.match(process.env[key] || "", /^(127\.0\.0\.1|localhost):\d+$/,
-            `Wymagany jest lokalny emulator: ${key}`);
-      }
-      assert.equal(process.env.GCLOUD_PROJECT, project);
-      process.env.FIREBASE_CONFIG = JSON.stringify({projectId: project,
-        storageBucket: `${project}.appspot.com`});
-      const functions = require("../index");
-      const db = getFirestore();
-      const bucket = getStorage().bucket();
+test("Bridge saves motion while the phone is off", async (suite) => {
+  for (const key of ["FIRESTORE_EMULATOR_HOST",
+    "FIREBASE_STORAGE_EMULATOR_HOST"]) {
+    assert.match(process.env[key] || "", /^(127\.0\.0\.1|localhost):\d+$/,
+        `Wymagany jest lokalny emulator: ${key}`);
+  }
+  assert.equal(process.env.GCLOUD_PROJECT, project);
+  process.env.FIREBASE_CONFIG = JSON.stringify({projectId: project,
+    storageBucket: `${project}.appspot.com`});
+  const functions = require("../index");
+  suite.after(() => deleteApp(getApp()));
+  const db = getFirestore();
+  const bucket = getStorage().bucket();
+
+  for (const mjpeg of [false, true]) {
+    const protocol = mjpeg ? "MJPEG" : "ONVIF/RTSP";
+    await suite.test(protocol, {timeout: 125000}, async (t) => {
       const pushes = [];
       t.mock.method(getMessaging(), "sendEach", async (messages) => {
         pushes.push(...messages);
@@ -154,15 +160,10 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
       let bridge;
       let api;
       try {
-        const input = path.join(directory, "motion.mp4");
-        // Quiet opening lets the detector and pre-event buffer warm up. A
-        // bright object then enters only the center, not the whole scene.
-        runFfmpeg(["-f", "lavfi", "-i", "color=c=gray:s=320x180:r=10:d=40",
-          "-vf", "drawbox=x=95:y=45:w=130:h=90:c=white:t=fill:" +
-            "enable='gte(t,12)'",
-          "-c:v", "libx264", "-threads:v", "1", "-pix_fmt", "yuv420p", input]);
-        camera = startChild(path.join(root, "tools/start_virtual_camera.cjs"),
-            ["--fixture", input], {...process.env, SAFEHOOD_FFMPEG: ffmpeg});
+        const tool = mjpeg ? "start_virtual_mjpeg.cjs" :
+            "start_virtual_camera.cjs";
+        camera = startChild(path.join(root, "tools", tool),
+            ["--fixture-motion"], {...process.env, SAFEHOOD_FFMPEG: ffmpeg});
         const checkChildren = () => {
           for (const child of [camera, bridge].filter(Boolean)) {
             if (child.error) throw child.error;
@@ -171,8 +172,12 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
         };
         const endpoint = await until(() => camera.endpoint, {ms: 20000,
           label: "kamera", check: checkChildren});
-        assert.match(endpoint,
-            /^http:\/\/127\.0\.0\.1:\d+\/onvif\/device_service$/);
+        const address = new URL(endpoint);
+        assert.equal(address.hostname, "127.0.0.1");
+        assert.equal(address.pathname, mjpeg ? "/live/video.mjpg" :
+          "/onvif/device_service");
+        const cameraIp = mjpeg ? "192.168.10.77" : "127.0.0.1";
+        const route = {path: address.pathname, port: Number(address.port)};
 
         const owner = db.doc(`users/${uid}`);
         const seed = db.batch();
@@ -187,12 +192,23 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
           secretHash: createHash("sha256").update(bridgeSecret).digest("hex"),
         });
         seed.set(owner.collection("cameras").doc(cameraId), {
-          name: "Wirtualna kamera", connectionType: "onvif",
-          ipAddress: "127.0.0.1", onvifServiceUrl: endpoint, bridgeId,
-          monitoringMode: "bridge", motionDetectionEnabled: true,
-          liveMotionEnabled: false, notificationSettings: {motionAlert: true},
+          name: "Wirtualna kamera", connectionType: mjpeg ? "mjpeg" : "onvif",
+          ipAddress: cameraIp, openPorts: [route.port],
+          ...(mjpeg ? {} : {onvifServiceUrl: endpoint}),
+          motionDetectionEnabled: !mjpeg, aiEnabled: false,
+          liveMotionEnabled: true, notificationSettings: {motionAlert: true},
         });
         await seed.commit();
+        const assign = (data) => functions.assignCameraToOnlineBridge.run({
+          auth: {uid, token: {email_verified: true}}, data: {cameraId, ...data},
+        });
+        if (mjpeg) {
+          await assert.rejects(() => assign({mjpegRoute:
+            {...route, path: route.path + "?password=test"}}),
+          {code: "failed-precondition"});
+        }
+        const assignment = await assign(mjpeg ? {mjpegRoute: route} : {});
+        assert.equal(assignment.bridgeId, bridgeId);
         api = await serveBridgeHandlers(functions);
 
         // Run the real Bridge with private temporary config and storage. Never
@@ -212,12 +228,35 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
         await fs.writeFile(path.join(worker, "config.json"), JSON.stringify({
           projectId: project, region: "europe-central2", bridgeId, bridgeSecret,
         }));
+        let preload;
+        if (mjpeg) {
+          // Route only the fixture address to loopback. This keeps the camera
+          // process local even on CI machines without a LAN interface.
+          preload = path.join(directory, "fixture-transport.cjs");
+          const url = `http://${cameraIp}:${route.port}${route.path}`;
+          await fs.writeFile(preload, [
+            "const http = require('node:http');",
+            "const get = http.get;",
+            "http.get = (uri, ...args) => get(",
+            `  uri.href === ${JSON.stringify(url)} ?`,
+            `    new URL(${JSON.stringify(endpoint)}) : uri, ...args);`,
+          ].join("\n"));
+        }
         bridge = startChild(path.join(worker, "authenticated_index.js"), [], {
           ...process.env, NODE_PATH: path.join(bridgeSource, "node_modules"),
           SAFEHOOD_FUNCTIONS_BASE_URL: `http://127.0.0.1:${api.address().port}`,
           SAFEHOOD_FFMPEG_PATH: ffmpeg, FFMPEG_PATH: ffmpeg,
-        });
+        }, preload);
 
+        await until(async () => {
+          const state = (await owner.collection("cameras").doc(cameraId)
+              .get()).data();
+          return ["frames", "events_and_frames"]
+              .includes(state.bridgeMonitoringSource);
+        }, {ms: 40000, label: "odbiór klatek Bridge", check: checkChildren});
+        // Accumulate pre-event footage before moving the subject into view.
+        await delay(7000);
+        camera.child.send("motion");
         const saved = await until(async () => {
           const events = await db.collection("cameraEvents")
               .where("ownerId", "==", uid).get();
@@ -239,6 +278,10 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
         const [movie] = await bucket.file(saved.clipPath).download();
         const info = inspectMp4(movie);
         assert.ok(info.durationMillis >= 5000);
+        console.log("Virtual motion evidence:", JSON.stringify({
+          protocol, snapshotBytes: photo.length, clipBytes: movie.length,
+          clipDurationMillis: info.durationMillis,
+        }));
         const jpeg = path.join(directory, "snapshot.jpg");
         const mp4 = path.join(directory, "clip.mp4");
         await fs.writeFile(jpeg, photo);
@@ -261,6 +304,7 @@ test("motion in live RTSP reaches Firebase as an event with JPEG and MP4",
         if (api) await new Promise((resolve) => api.close(resolve));
         await fs.rm(directory, {force: true, recursive: true,
           maxRetries: 5, retryDelay: 100});
-        await deleteApp(getApp());
       }
     });
+  }
+});

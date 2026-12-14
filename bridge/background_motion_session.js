@@ -195,13 +195,13 @@ class BackgroundMotionSession {
         };
         source = this.createSource({
           input, width, height, pixelFormat: 'gray', framesPerSecond: 2,
-          onFrame: (frame) => {
+          onFrame: (frame, jpeg) => {
             if (!this.running || this.finishWait !== finish) return;
             resetIdle();
             this.retryIndex = 0;
             this.onReason('receiving_frames');
             this._status('online');
-            this._sample(frame);
+            this._sample(frame, jpeg);
           },
           onExit: finish,
         });
@@ -221,7 +221,7 @@ class BackgroundMotionSession {
     }
   }
 
-  _sample(frame) {
+  _sample(frame, jpeg) {
     if (!this.motion.add(frame)) return;
     const now = this.now();
     if (this.pendingEvent || (this.lastEvent != null && now - this.lastEvent < 30000)) {
@@ -232,7 +232,7 @@ class BackgroundMotionSession {
     Promise.resolve().then(() => {
       if (!this.running) return;
       return this.onDetection(this.camera, {
-        type: 'motion', source: 'bridge-motion', motionSample: frame,
+        type: 'motion', source: 'bridge-motion', motionSample: frame, motionJpeg: jpeg,
         occurredAt: new Date(now).toISOString(),
       }, this.abort.signal);
     }).catch(() => {

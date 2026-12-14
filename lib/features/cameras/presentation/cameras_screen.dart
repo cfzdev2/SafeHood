@@ -352,7 +352,7 @@ class _CamerasScreenState extends State<CamerasScreen>
               builder: (context, availability) => ListenableBuilder(
                 listenable: CameraMonitoringCoordinator.instance,
                 builder: (context, child) {
-                  final monitoring = camera.usesLocalConnection
+                  final monitoring = camera.hasLocalPreview
                       ? CameraMonitoringCoordinator.instance.detailsFor(
                           camera,
                           phoneAvailability: availability,
@@ -382,6 +382,11 @@ class _CamerasScreenState extends State<CamerasScreen>
     List<BridgeStatus> bridges,
     AutomaticMonitoringStatus? localStatus,
   ) {
+    if (localStatus == AutomaticMonitoringStatus.unavailable &&
+        camera.connectionType == CameraConnectionType.mjpeg &&
+        camera.bridgeId == null) {
+      return CameraCardStatus.monitoringDuringLive;
+    }
     if (localStatus != null) {
       return switch (localStatus) {
         AutomaticMonitoringStatus.off => CameraCardStatus.monitoringDisabled,
@@ -395,10 +400,6 @@ class _CamerasScreenState extends State<CamerasScreen>
       };
     }
 
-    if (camera.connectionType == CameraConnectionType.mjpeg &&
-        camera.liveMotionEnabled) {
-      return CameraCardStatus.monitoringDuringLive;
-    }
     if (!camera.motionDetectionEnabled) {
       return CameraCardStatus.monitoringDisabled;
     }

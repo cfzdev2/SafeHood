@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const bridgeInput = require("../bridge_mjpeg");
 const {createHash} = require("node:crypto");
 const {Timestamp, FieldValue} = require("firebase-admin/firestore");
 const {HttpsError} = require("firebase-functions/v2/https");
@@ -162,6 +163,7 @@ const createHarness = ({
   });
   const exported = {};
   vm.runInNewContext(uploadCode, {
+    ...bridgeInput,
     ...snapshotHelpers, createHash, normalizeBridgeExternalEventId: (id) => id,
     exports: exported, db, FieldValue, updateLinkedIncidentMedia,
     onRequest: (_options, handler) => handler,
@@ -173,6 +175,7 @@ const createHarness = ({
     console: {log: () => {}, error: () => {}},
   });
   const aggregate = vm.runInNewContext(aggregationCode, {
+    ...bridgeInput,
     db, Timestamp, HttpsError, createHash,
     ...aiMetadataHelpers,
     sendCameraEventNotification: async (data) => notifications.push(data),

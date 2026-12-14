@@ -2,14 +2,16 @@
 
 **Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
 
-1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Maciej potwierdził wspólny panel zapisanej MJPEG i robot… na Xiaomi. Wykrywanie ruchu z otwartego podglądu MJPEG na Androidzie czeka na próbę na telefonie.
+1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Maciej potwierdził wspólny panel zapisanej MJPEG i robot… na Xiaomi. Maciej potwierdził ruch z otwartego podglądu MJPEG na Xiaomi, alert i wpis w historii.
 2. Sprzęt: stabilność, wznowienie i monitoring na robot…; osobno Motorola FOCUS72-W. Połączenie Motoroli z Wi-Fi nie potwierdza dostępu do obrazu.
 3. Zgłoszenie: drugie konto dostaje zdjęcie i klip po opublikowaniu zgłoszenia, transmisję na żywo dopiero po zgodzie. Bez dostępu do prywatnej kamery. Powtórzyć test całej ścieżki na wersji do wydania.
 4. Monitoring niezależny od telefonu przez Bridge lub obsługiwaną integrację. Potem próba na LTE z odrębnym backendem testowym.
 5. Darmowa podstawa i opcjonalny Plus jak w tabeli poniżej. Gotowość każdego modelu oceniamy oddzielnie dla parowania, podglądu, zdarzeń i nagrań.
 
 Test MJPEG na komputerze: `node tools/start_virtual_mjpeg.cjs --check` (wymaga FFmpeg w PATH).
-Test telefonu: uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera> --auto-motion`. W ustawieniach zapisanej kamery wybierz „Historia i alert” i wróć do LIVE. Po około 7 sekundach od otwarcia strumienia na obrazie pojawi się biały prostokąt, a w terminalu komunikat „Ruch automatyczny przez 5 sekund”. Sprawdź zdjęcie, odtwarzanie klipu i alert. Możesz też uruchomić symulator bez `--auto-motion` i wpisać `ruch` po 4 sekundach podglądu. Terminal potwierdzi przyjęcie polecenia. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG odbiornikiem jest obecnie otwarty podgląd na Androidzie.
+Test telefonu: uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera> --auto-motion`. W ustawieniach zapisanej kamery wybierz „Historia i alert” i wróć do LIVE. Po około 7 sekundach od otwarcia strumienia na obrazie pojawi się biały prostokąt, a w terminalu komunikat „Ruch automatyczny przez 5 sekund”. Sprawdź zdjęcie, odtwarzanie klipu i alert. Możesz też uruchomić symulator bez `--auto-motion` i wpisać `ruch` po 4 sekundach podglądu. Terminal potwierdzi przyjęcie polecenia. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG podgląd na Androidzie jest zapasowym odbiornikiem. Sparowany Bridge może automatycznie przejąć wykrywanie, gdy ma dostęp do obsługiwanej ścieżki HTTP bez danych logowania.
+
+**Do powrotu po pracach nad monitoringiem (13.12.2026).** Odkładamy próbę na koncie właściciela i rzeczywistym drugim koncie sąsiada. Wrócić do G11–G14: potwierdzić prywatność przed publikacją, zdjęcie i film po zgłoszeniu, alert, zgodę na LIVE oraz cofnięcie dostępu. Otwarte są również próba wznowienia na robot…, obraz z Motoroli i próba LTE z fizyczną kamerą. Konfiguracja pilotażu i dostęp do pierwszej funkcji Plus są opisane w [instrukcji pilotażu](safehood_pilot.md).
 
 **Wcześniejszy stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
 kamery. Próby ostatnich zmian na sprzęcie są **odłożone i niezaliczone**.
@@ -132,6 +134,13 @@ przywróć zasilanie. Dane o monitoringu starsze niż 90 sekund nie mogą
 podtrzymywać zielonego statusu.
 
 ## Próba monitoringu niezależnego od telefonu
+
+Symulatory ONVIF/RTSP i MJPEG pozwalają sprawdzić Bridge bez uruchamiania
+aplikacji. Uruchom `npm --prefix functions run test:virtual-motion`.
+Test porusza obiekt przed każdą wirtualną kamerą, odczytuje prywatne zdjęcie
+i nagranie oraz sprawdza odbiorcę żądania FCM. Do próby na Xiaomi można
+uruchomić symulator MJPEG bez `--auto-motion`, poczekać na „Monitoring
+przez Bridge”, wyjść z LIVE i wpisać `ruch` w terminalu symulatora.
 
 Po potwierdzeniu odbioru zdarzeń przez Bridge lub integrację producenta
 zamknij SafeHood i odłącz telefon od domowego Wi-Fi. Inne urządzenie ma

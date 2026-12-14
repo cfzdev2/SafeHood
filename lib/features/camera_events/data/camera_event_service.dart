@@ -86,20 +86,23 @@ class CameraEventService {
   }) {
     final uid = _requireUid();
 
-    return _events.where('ownerId', isEqualTo: uid).snapshots().map((snapshot) {
-      final events = snapshot.docs
-          .map((doc) => CameraEvent.fromMap(id: doc.id, map: doc.data()))
-          .where((event) => event.cameraId == cameraId)
-          .toList();
+    return _events
+        .where('ownerId', isEqualTo: uid)
+        .where('cameraId', isEqualTo: cameraId)
+        .snapshots()
+        .map((snapshot) {
+          final events = snapshot.docs
+              .map((doc) => CameraEvent.fromMap(id: doc.id, map: doc.data()))
+              .toList();
 
-      events.sort((a, b) => b.lastOccurredAt.compareTo(a.lastOccurredAt));
+          events.sort((a, b) => b.lastOccurredAt.compareTo(a.lastOccurredAt));
 
-      if (events.length <= limit) {
-        return events;
-      }
+          if (events.length <= limit) {
+            return events;
+          }
 
-      return events.take(limit).toList();
-    });
+          return events.take(limit).toList();
+        });
   }
 
   Stream<CameraEvent?> watchEvent(String eventId) {

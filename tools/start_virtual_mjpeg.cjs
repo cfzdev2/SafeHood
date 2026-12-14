@@ -6,12 +6,12 @@ const { spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 
 function ffmpeg(args, input) {
-  const result = spawnSync('ffmpeg', ['-hide_banner','-loglevel','error',...args], {input,maxBuffer:4*1024*1024});
+  const result = spawnSync(process.env.SAFEHOOD_FFMPEG || 'ffmpeg', ['-hide_banner','-loglevel','error',...args], {input,maxBuffer:4*1024*1024});
   if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr.toString());
   return result.stdout;
 }
-function makeFrames() {
-  const bytes = ffmpeg(['-f','lavfi','-i','testsrc=size=160x96:rate=5','-vf','drawbox=x=40:y=22:w=75:h=55:color=white:t=fill','-frames:v','10','-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
+function makeFrames(background) {
+  const bytes = ffmpeg(['-f','lavfi','-i',background,'-vf','drawbox=x=40:y=22:w=75:h=55:color=white:t=fill','-frames:v','10','-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
   const frames = [];
   for(let offset=0;offset<bytes.length;) {
     const end=bytes.indexOf(Buffer.from([255,217]),offset);
@@ -26,19 +26,21 @@ async function main() {
   const automatic = options.includes('--auto-motion');
   const positional = options.filter(option => option !== '--auto-motion');
   const check = mode === '--check' && positional.length === 0;
-  const ip = check ? '127.0.0.1' : positional[0];
+  const fixture = mode === '--fixture-motion' && options.length === 0 && !!process.send;
+  const ip = check || fixture ? '127.0.0.1' : positional[0];
   const lan = mode === '--lan' && positional.length === 1 &&
     Object.values(networkInterfaces()).flat().some(
       entry => entry && entry.address === ip && !entry.internal &&
         /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip),
     );
-  if (!check && !lan) {
+  if (!check && !fixture && !lan) {
     throw new Error('Użycie: node tools/start_virtual_mjpeg.cjs --check [--auto-motion] lub --lan <lokalny IPv4 komputera> [--auto-motion]');
   }
-  const motionDuration = 5000;
+  const motionDuration = fixture ? 20000 : 5000;
   const automaticDelay = check ? 800 : 7000;
-  const frames=makeFrames();
-  const idle=ffmpeg(['-f','lavfi','-i','testsrc=size=160x96:rate=5','-frames:v','1',
+  const background = fixture ? 'color=c=gray:size=160x96:rate=5' : 'testsrc=size=160x96:rate=5';
+  const frames=makeFrames(background);
+  const idle=ffmpeg(['-f','lavfi','-i',background,'-frames:v','1',
     '-threads','1','-c:v','mjpeg','-f','image2pipe','pipe:1']);
   let motionUntil=0;
   const triggerMotion = () => { motionUntil = Date.now() + motionDuration; };
@@ -67,8 +69,17 @@ async function main() {
     },200);
     res.on('close',()=>clearInterval(timer));
   });
-  await new Promise((ok,fail)=>server.once('error',fail).listen(check?0:8000,ip,ok));
+  await new Promise((ok,fail)=>server.once('error',fail).listen(check || fixture ? 0 : 8000,ip,ok));
   const root='http://'+ip+':'+server.address().port;
+  if (fixture) {
+    process.on('message', (message) => { if (message === 'motion') triggerMotion(); });
+    process.once('SIGTERM', () => {
+      server.closeAllConnections();
+      server.close();
+    });
+    process.send({endpoint: root + '/live/video.mjpg'});
+    return;
+  }
   if(!check) {
     console.log('Kamera testowa: ' + root);
     if (automatic) {

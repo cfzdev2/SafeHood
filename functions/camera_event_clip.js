@@ -1,5 +1,6 @@
 "use strict";
 
+const {hasBridgeInput, bridgeMotionEnabled} = require("./bridge_mjpeg");
 const {createHash} = require("node:crypto");
 const {normalizeDocumentId} = require("./camera_event_snapshot");
 const {updateLinkedIncidentMedia} = require("./incident_event_media");
@@ -301,9 +302,9 @@ function createClipUploadHandler({db, authenticate, getBucket,
         const camera = snapshot.data();
         if (camera.deletionPending === true ||
             camera.bridgeId !== identity.bridgeId ||
-            camera.connectionType !== "onvif" ||
+            !hasBridgeInput(camera) ||
             (receiptSnapshot.exists && (motionEvidence ?
-              camera.motionDetectionEnabled === false :
+              !bridgeMotionEnabled(camera) :
               camera.aiRecordingEnabled !== true))) {
           fail("Nagrywanie tej kamery jest niedostępne.", 403);
         }

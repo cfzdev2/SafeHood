@@ -77,8 +77,8 @@ class EventRecordingManager {
     try {
       recorder = this.bufferFactory({input,
         emitFrames: this.onSample !== null || this.onSnapshot !== null,
-        onSample: (frame) => {
-          if (this._recorders.get(cameraId) === recorder) this.onSample?.(cameraId, frame);
+        onSample: (frame, jpeg) => {
+          if (this._recorders.get(cameraId) === recorder) this.onSample?.(cameraId, frame, jpeg);
         },
         onPreview: (jpeg) => {
           if (this._recorders.get(cameraId) === recorder) this.onPreview?.(cameraId, jpeg);

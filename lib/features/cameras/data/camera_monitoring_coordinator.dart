@@ -83,8 +83,8 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
       await CameraBackgroundMotion.instance.start(camera);
     },
     stopPhone: CameraBackgroundMotion.instance.stop,
-    assignBridge: (id) async {
-      await CameraService().assignToOnlineBridge(id);
+    assignBridge: (camera) async {
+      await CameraService().assignToOnlineBridge(camera);
     },
     supportsPhone: CameraBackgroundMotion.supported,
   );
@@ -93,7 +93,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
   final Future<void> Function() refreshPhone;
   final Future<void> Function(Camera) startPhone;
   final Future<void> Function(String) stopPhone;
-  final Future<void> Function(String) assignBridge;
+  final Future<void> Function(Camera) assignBridge;
   final bool Function(Camera) supportsPhone;
   final DateTime Function() _now;
   final _bridgeAttempts = <String, DateTime>{};
@@ -152,6 +152,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
                     ))),
       )) {
         _phoneAttempts.remove(previous.id);
+        _bridgeAttempts.remove(previous.id);
         _suppressed.remove(previous.id);
       }
     }
@@ -178,6 +179,13 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
 
   AutomaticMonitoringStatus statusFor(Camera camera) =>
       detailsFor(camera).status;
+
+  bool independentlyMonitored(String cameraId) => _cameras.any(
+    (camera) =>
+        camera.id == cameraId &&
+        cameraMotionIsEnabled(camera) &&
+        hasIndependentCameraMonitoring(camera, _bridges, _now()),
+  );
 
   String messageFor(Camera camera) => detailsFor(camera).message;
 
@@ -259,6 +267,20 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
       }
     }
 
+    if (camera.connectionType == CameraConnectionType.mjpeg &&
+        camera.bridgeId == null) {
+      final phonePreview =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      return CameraMonitoringDetails(
+        AutomaticMonitoringStatus.unavailable,
+        label: phonePreview
+            ? 'Wykrywanie w podglądzie'
+            : 'Brak stałego monitoringu',
+        detail: phonePreview
+            ? 'Telefon wykrywa ruch przy otwartym podglądzie.'
+            : 'Do wykrywania potrzebny jest Bridge z dostępem do obrazu.',
+      );
+    }
     return CameraMonitoringDetails(
       bridge.isConnecting
           ? AutomaticMonitoringStatus.connecting
@@ -304,8 +326,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     bool current() => _running && generation == _generation;
     final desired = _cameras
         .where(
-          (camera) =>
-              camera.usesLocalConnection && cameraMotionIsEnabled(camera),
+          (camera) => camera.hasLocalPreview && cameraMotionIsEnabled(camera),
         )
         .toList();
     final now = _now();
@@ -315,10 +336,11 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     if (_foreground && _bridges.any((bridge) => bridge.isOnlineAt(now))) {
       for (final camera in desired) {
         if (!current()) return;
-        if (camera.connectionType != CameraConnectionType.onvif ||
+        if ((camera.connectionType != CameraConnectionType.onvif &&
+                camera.connectionType != CameraConnectionType.mjpeg) ||
             hasIndependentCameraMonitoring(camera, _bridges, now) ||
-            !camera.liveMotionEnabled ||
-            (supportsPhone(camera) && !camera.aiEnabled) ||
+            (camera.connectionType == CameraConnectionType.onvif &&
+                !camera.motionDetectionEnabled) ||
             (camera.bridgeId != null &&
                 camera.monitoringMode == CameraMonitoringMode.bridge &&
                 _bridges.any(
@@ -333,7 +355,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
         }
         _bridgeAttempts[camera.id] = now;
         try {
-          await assignBridge(camera.id);
+          await assignBridge(camera);
         } catch (_) {
           // A missing independent receiver must not disable phone detection.
         }
@@ -347,6 +369,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
       final candidates = desired
           .where(
             (camera) =>
+                camera.usesLocalConnection &&
                 camera.liveMotionEnabled &&
                 supportsPhone(camera) &&
                 !hasIndependentCameraMonitoring(camera, _bridges, _now()),

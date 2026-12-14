@@ -155,19 +155,20 @@ async function main(args) {
   // Test driver supplies synthetic footage and uses only ephemeral loopback ports.
   const fixtureClip = args.length === 2 && args[0] === '--fixture' && process.send
     ? path.resolve(args[1]) : null;
+  const controlled = args.length === 1 && args[0] === '--fixture-motion' && !!process.send;
   const localMotion = args.length === 1 && args[0] === '--motion';
   const lanMotion = args.length === 3 && args[0] === '--lan' && args[2] === '--motion';
-  const motion = localMotion || lanMotion;
+  const motion = controlled || localMotion || lanMotion;
   if (diagnose && !motion) throw new Error('Tryb --diagnose wymaga --motion.');
   const host = args[0] === '--lan' && (args.length === 2 || lanMotion) ? args[1] : '127.0.0.1';
-  if (!check && !fixtureClip && !localMotion && args.length !== 0 &&
+  if (!check && !fixtureClip && !controlled && !localMotion && args.length !== 0 &&
       (host === '127.0.0.1' || net.isIP(host) !== 4 ||
       !Object.values(os.networkInterfaces()).flat().some((entry) =>
         entry?.address === host && !entry.internal &&
         /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)))) {
     throw new Error('Użycie: node tools/start_virtual_camera.cjs [--check | --motion [--diagnose] | --lan ADRES_IP_KOMPUTERA [--motion [--diagnose]]]');
   }
-  const isolated = check || fixtureClip !== null;
+  const isolated = check || controlled || fixtureClip !== null;
   const httpPort = isolated ? await availablePort(host) : 8899;
   let rtspPort = isolated ? await availablePort(host) : 8554;
   while (rtspPort === httpPort) rtspPort = await availablePort(host);
@@ -368,7 +369,9 @@ async function main(args) {
         ? 'Tylko na tym komputerze. Aby użyć telefonu, uruchom z --lan i lokalnym IP komputera.'
         : 'W SafeHood na telefonie połączonym z tą samą siecią wybierz „Dodaj kamerę”.');
       if (diagnose) console.log('[RTSP] Otwórz podgląd w SafeHood. Czekam na sesję wideo.');
-      if (motion) {
+      if (controlled) {
+        process.on('message', (message) => { if (message === 'motion') subjectVisible = true; });
+      } else if (motion) {
         console.log('Gdy monitoring kamery będzie aktywny, naciśnij Enter, żeby wywołać ruch.');
         motionInput = readline.createInterface({input: process.stdin, terminal: false});
         motionInput.once('line', () => {

@@ -368,6 +368,20 @@ service cloud.firestore {
         );
   }
 
+  function isDisconnectingMjpegBridge() {
+    return resource.data.connectionType == 'mjpeg'
+        && 'bridgeMjpegRoute' in resource.data
+        && !('bridgeMjpegRoute' in request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'bridgeMjpegRoute', 'bridgeId', 'bridgeMonitoringStatus',
+          'bridgeMonitoringSource', 'updatedAt'
+        ])
+        && request.resource.data.bridgeId == null
+        && request.resource.data.bridgeMonitoringStatus == 'offline'
+        && request.resource.data.bridgeMonitoringSource == 'none'
+        && request.resource.data.updatedAt == request.time;
+  }
+
   allow read:
     if isCameraOwner();
 
@@ -376,6 +390,7 @@ service cloud.firestore {
   allow create:
     if isCameraOwner()
     && !request.resource.data.keys().hasAny([
+      'bridgeMjpegRoute',
       'xmAlarmRouteId',
       'xmSerialNumber',
       'xmMonitoringStatus',
@@ -384,7 +399,7 @@ service cloud.firestore {
 
   allow update:
     if isCameraOwner()
-    && isValidCameraUpdate();
+    && (isValidCameraUpdate() || isDisconnectingMjpegBridge());
 
   // Usuwanie odbywa się wyłącznie przez
   // bezpieczną funkcję Cloud Functions.

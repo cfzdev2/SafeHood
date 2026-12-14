@@ -78,13 +78,13 @@ void main() {
   );
 
   test(
-    'an online Bridge does not auto-assign a phone-monitored camera',
+    'an online Bridge is assigned while phone detection continues until confirmed',
     () async {
       final h = Harness();
       addTearDown(h.controller.dispose);
       await h.controller.updateBridges([h.bridge]);
       await h.controller.updateCameras([enabled]);
-      expect(h.assigned, isEmpty);
+      expect(h.assigned, [enabled.id]);
       final assigned = enabled.copyWith(
         bridgeId: 'bridge',
         bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.connecting,
@@ -92,6 +92,36 @@ void main() {
       await h.controller.updateCameras([assigned]);
       expect(h.stopped, isEmpty);
       expect(h.controller.statusFor(assigned), AutomaticMonitoringStatus.phone);
+    },
+  );
+
+  test(
+    'an enabled MJPEG preview can be assigned without a phone service',
+    () async {
+      final h = Harness();
+      addTearDown(h.controller.dispose);
+      final mjpeg = enabled.copyWith(
+        id: 'mjpeg',
+        connectionType: CameraConnectionType.mjpeg,
+        motionDetectionEnabled: false,
+      );
+      await h.controller.updateBridges([h.bridge]);
+      await h.controller.updateCameras([mjpeg]);
+      expect(h.assigned, [mjpeg.id]);
+      expect(h.started, isEmpty);
+      expect(h.controller.independentlyMonitored(mjpeg.id), isFalse);
+
+      await h.controller.updateCameras([
+        mjpeg.copyWith(
+          bridgeId: h.bridge.id,
+          bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+          bridgeMonitoringSource: 'frames',
+          bridgeMonitoringUpdatedAt: h.now,
+        ),
+      ]);
+      expect(h.controller.independentlyMonitored(mjpeg.id), isTrue);
+      h.now = h.now.add(const Duration(seconds: 91));
+      expect(h.controller.independentlyMonitored(mjpeg.id), isFalse);
     },
   );
 
@@ -351,8 +381,8 @@ class Harness {
         stopped.add(id);
         state.value = const CameraBackgroundMotionStatus();
       },
-      assignBridge: (id) async {
-        assigned.add(id);
+      assignBridge: (camera) async {
+        assigned.add(camera.id);
       },
       supportsPhone: (_) => true,
       now: () => now,

@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -8,6 +9,11 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val pilotBuild = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    .any { it.startsWith("SAFEHOOD_PILOT_PROJECT=") && it.substringAfter("=").isNotBlank() }
 
 val xmProperties = Properties().apply {
     val source = rootProject.file("xm-sdk.properties")
@@ -42,7 +48,8 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.safehood.securityapp"
+        applicationId = if (pilotBuild) "com.safehood.securityapp.pilot" else "com.safehood.securityapp"
+        manifestPlaceholders["safehoodLabel"] = if (pilotBuild) "SafeHood Pilot" else "safehood"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

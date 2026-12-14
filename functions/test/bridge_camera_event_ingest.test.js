@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const bridgeInput = require("../bridge_mjpeg");
 
 const source = fs.readFileSync(
     path.join(__dirname, "..", "index.js"),
@@ -80,6 +81,7 @@ const createHarness = ({
   const exported = {};
 
   vm.runInNewContext(handlerCode, {
+    ...bridgeInput,
     exports: exported,
     onRequest: (_options, handler) => handler,
     HttpsError: TestHttpsError,

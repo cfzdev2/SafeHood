@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application
-        android:label="safehood"
+        android:label="${safehoodLabel}"
         android:name="${applicationName}"
         android:fullBackupContent="@xml/safehood_backup"
         android:dataExtractionRules="@xml/safehood_data_extraction"

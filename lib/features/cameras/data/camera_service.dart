@@ -88,13 +88,39 @@ class CameraService {
     });
   }
 
-  Future<String> assignToOnlineBridge(String cameraId) async {
+  Future<String> assignToOnlineBridge(Camera camera) async {
+    final parameters = <String, dynamic>{'cameraId': camera.id};
+    if (camera.connectionType == CameraConnectionType.mjpeg) {
+      final connection = await const LocalCameraConnectionStore().read(
+        camera.id,
+      );
+      final uri = connection.mjpegUri;
+      const paths = {
+        '/live/video.mjpg',
+        '/video.mjpg',
+        '/video.mjpeg',
+        '/stream',
+        '/mjpeg',
+        '/video',
+        '/mjpg/video.mjpg',
+        '/videostream.cgi',
+      };
+      if (uri == null ||
+          uri.host != camera.ipAddress ||
+          connection.login != null ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          !paths.contains(uri.path)) {
+        throw StateError('Brak lokalnego adresu MJPEG dla Bridge’a.');
+      }
+      parameters['mjpegRoute'] = {'path': uri.path, 'port': uri.port};
+    }
     final result = await _functions
         .httpsCallable(
           'assignCameraToOnlineBridge',
           options: HttpsCallableOptions(timeout: const Duration(seconds: 6)),
         )
-        .call<Map<String, dynamic>>({'cameraId': cameraId});
+        .call<Map<String, dynamic>>(parameters);
     final bridgeId = result.data['bridgeId'];
     if (bridgeId is! String || bridgeId.isEmpty) {
       throw StateError('Nie otrzymano identyfikatora Bridge.');
@@ -177,9 +203,40 @@ class CameraService {
   }
 
   Future<void> saveLocalCameraConnection(
-    String cameraId,
+    Camera camera,
     LocalCameraConnection connection,
-  ) => const LocalCameraConnectionStore().save(_uid, cameraId, connection);
+  ) async {
+    const store = LocalCameraConnectionStore();
+    final uid = _uid;
+    if (camera.connectionType != CameraConnectionType.mjpeg ||
+        camera.bridgeId == null) {
+      return store.save(uid, camera.id, connection);
+    }
+
+    final previous = await store.read(camera.id);
+    await store.save(uid, camera.id, connection);
+    final ref = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('cameras')
+        .doc(camera.id);
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final data = (await transaction.get(ref)).data();
+        if (data == null || !data.containsKey('bridgeMjpegRoute')) return;
+        transaction.update(ref, {
+          'bridgeMjpegRoute': FieldValue.delete(),
+          'bridgeId': null,
+          'bridgeMonitoringStatus': 'offline',
+          'bridgeMonitoringSource': 'none',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (_) {
+      await store.save(uid, camera.id, previous);
+      rethrow;
+    }
+  }
 
   Future<void> updateCameraDetails({
     required String cameraId,

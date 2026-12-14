@@ -137,6 +137,10 @@ FFmpeg. Dostarczenie FCM sąsiadowi sprawdzamy na emulatorze z działającą
 obsługą Google; w razie jej braku test odbioru wykonujemy kolejno na Xiaomi
 po zmianie konta i wywołaniu osobnego zdarzenia testowego.
 
+Próba zgłoszenia na dwóch kontach jest odłożona na prośbę Macieja.
+Po powrocie do niej wykonamy razem G11–G14, w tym odczyt zdjęcia i filmu
+u sąsiada oraz przyznanie i odebranie dostępu do obrazu.
+
 ## Rejestr prób na sprzęcie — wszystkie odłożone
 
 Wyniki do wpisania po wykonaniu: **ZALICZONE**, **BŁĄD** albo **BLOKADA**.

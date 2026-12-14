@@ -4,7 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {randomUUID} = require('node:crypto');
-const {JpegFrameParser} = require('../camera_frame_cache');
+const {privateEndpoint} = require('../camera_endpoint_recovery');
+const {feedMjpeg} = require('../mjpeg_input');
+const {JpegFrameParser, MotionFramePairs} = require('../camera_frame_cache');
 
 const MAX_SEGMENT_DURATION_SECONDS = 6;
 const SEGMENT_OVERLAP_TOLERANCE_SECONDS = 0.15;
@@ -23,7 +25,10 @@ function buildBufferArguments({input, realtimeInput = true, emitFrames = false})
   }
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
   if (/^rtsps?:\/\//i.test(input)) args.push('-rtsp_transport', 'tcp');
-  else if (realtimeInput) args.push('-re');
+  else if (input.startsWith('http://')) {
+    args.push('-protocol_whitelist', 'pipe', '-f', 'mpjpeg', '-use_wallclock_as_timestamps', '1');
+    input = 'pipe:0';
+  } else if (realtimeInput) args.push('-re');
   const result = [...args, '-i', input, '-map', '0:v:0', '-an',
     '-vf', "fps=10,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
     '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
@@ -122,6 +127,10 @@ class EventVideoBuffer {
   }
 
   async start() {
+    const httpInput = this.input.startsWith('http://');
+    const uri = httpInput ? privateEndpoint(this.input) : null;
+    if (httpInput && !uri) throw new Error('Nieprawidłowy adres MJPEG.');
+    const stdin = uri ? 'pipe' : 'ignore';
     await fs.mkdir(this.directory, {recursive: true, mode: 0o700});
     await fs.mkdir(this.workDirectory, {recursive: true, mode: 0o700});
     this.running = true;
@@ -129,9 +138,10 @@ class EventVideoBuffer {
     this._terminationErrorReported = false;
     const child = this.spawnProcess(this.ffmpegPath,
       buildBufferArguments(this), {cwd: this.directory,
-        stdio: this.emitFrames ? ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe'] :
-          ['ignore', 'pipe', 'pipe'], windowsHide: true});
+        stdio: this.emitFrames ? [stdin, 'pipe', 'pipe', 'pipe', 'pipe', 'pipe'] :
+          [stdin, 'pipe', 'pipe'], windowsHide: true});
     this._child = child;
+
     const reportTermination = (message, error) => {
       if (this._terminationErrorReported || this._stopping) return;
       this._terminationErrorReported = true;
@@ -148,12 +158,17 @@ class EventVideoBuffer {
         child.kill('SIGTERM');
       });
     }
+    if (uri) feedMjpeg(uri, child);
     // Drain FFmpeg diagnostics without logging the camera URL or credentials.
     child.stdout?.on('data', () => {});
     child.stderr?.on('data', () => {});
     if (this.emitFrames) {
       const parser = new JpegFrameParser((jpeg) => this._notify(this.onPreview, jpeg));
-      const photo = new JpegFrameParser((jpeg) => this._notify(this.onSnapshot, jpeg), 512 * 1024);
+      const pairs = new MotionFramePairs((frame, jpeg) => this._notify(this.onSample, frame, jpeg));
+      const photo = new JpegFrameParser((jpeg) => {
+        this._notify(this.onSnapshot, jpeg);
+        pairs.photo(jpeg);
+      }, 512 * 1024, () => pairs.photo(null));
       child.stdio?.[5]?.on('data', (bytes) => photo.add(bytes));
       child.stdio?.[3]?.on('data', (bytes) => parser.add(bytes));
       let pending = Buffer.alloc(0);
@@ -162,7 +177,7 @@ class EventVideoBuffer {
         while (pending.length >= 64 * 36) {
           const frame = Buffer.from(pending.subarray(0, 64 * 36));
           pending = pending.subarray(64 * 36);
-          this._notify(this.onSample, frame);
+          pairs.sample(frame);
         }
       });
     }
@@ -201,6 +216,7 @@ class EventVideoBuffer {
     this._capture = capture;
     this._io = this._io.then(async () => {
       await fs.mkdir(capture.directory, {recursive: true, mode: 0o700});
+      capture.ready = true;
       await this._poll();
     }).catch((error) => this._cancel(error));
     return 'queued';
@@ -223,6 +239,8 @@ class EventVideoBuffer {
       }
       rows = [];
     }
+    // A previous poll may finish reading the index before the queued mkdir.
+    if (this._capture && !this._capture.ready) return;
     if (rows.length) {
       const latest = rows.at(-1).end;
       const previousOrigin = this.originMillis;
@@ -361,8 +379,8 @@ class EventVideoBuffer {
     await fs.rm(this.directory, {recursive: true, force: true});
   }
 
-  _notify(callback, value) {
-    try { callback(value); } catch (_) {}
+  _notify(callback, ...args) {
+    try { callback(...args); } catch (_) {}
   }
 }
 

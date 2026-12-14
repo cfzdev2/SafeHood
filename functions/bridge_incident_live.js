@@ -1,5 +1,6 @@
 "use strict";
 
+const {hasBridgeInput} = require("./bridge_mjpeg");
 const {decodeJpegBase64, normalizeDocumentId} =
   require("./camera_event_snapshot");
 const {smallJpeg, maximumFrameBytes, minimumFrameInterval} =
@@ -23,7 +24,7 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
     report.participantIds.includes(identity.ownerId) &&
     camera && !camera.deletionPending &&
     camera.bridgeId === identity.bridgeId &&
-    camera.connectionType === "onvif" &&
+    hasBridgeInput(camera) &&
     (!camera.monitoringMode || camera.monitoringMode === "bridge");
 
   const list = async (request, response) => {

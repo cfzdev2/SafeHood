@@ -49,8 +49,8 @@ class CameraFrameCache {
     return frame && this.now() - frame.capturedAtMillis <= 3000 ? frame : null;
   }
 
-  sample(cameraId, frame) {
-    for (const listener of this.listeners.get(cameraId) || []) listener.onFrame(frame);
+  sample(cameraId, frame, jpeg) {
+    for (const listener of this.listeners.get(cameraId) || []) listener.onFrame(frame, jpeg);
   }
 
   lost(cameraId) {
@@ -80,8 +80,43 @@ class CameraFrameCache {
   }
 }
 
+// The identical 2 fps FFmpeg filters emit one sample and one photo per frame,
+// but OS pipes can be read in either order. Never attach a neighbouring photo.
+class MotionFramePairs {
+  constructor(onFrame) {
+    this.onFrame = onFrame;
+    this.samples = new Map();
+    this.photos = new Map();
+    this.sampleIndex = 0;
+    this.photoIndex = 0;
+  }
+
+  sample(frame) {
+    const index = this.sampleIndex++;
+    this.samples.set(index, frame);
+    this.drain();
+  }
+
+  photo(jpeg) {
+    this.photos.set(this.photoIndex++, jpeg);
+    if (this.photos.size > 4) this.photos.delete(this.photos.keys().next().value);
+    this.drain();
+  }
+
+  drain() {
+    for (const [index, frame] of this.samples) {
+      if (index >= this.photoIndex && this.samples.size <= 4) break;
+      this.samples.delete(index);
+      const jpeg = this.photos.get(index);
+      this.photos.delete(index);
+      this.onFrame(frame, jpeg);
+    }
+  }
+}
+
 class JpegFrameParser {
-  constructor(onFrame, maximumBytes = maximumPreviewBytes) {
+  constructor(onFrame, maximumBytes = maximumPreviewBytes, onSkipped = () => {}) {
+    this.onSkipped = onSkipped;
     this.onFrame = onFrame;
     this.maximumBytes = maximumBytes;
     this.pending = Buffer.alloc(0);
@@ -99,10 +134,14 @@ class JpegFrameParser {
       const end = this.pending.indexOf(Buffer.from([255, 217]), 2);
       if (end < 0) break;
       if (end + 2 <= this.maximumBytes) this.onFrame(Buffer.from(this.pending.subarray(0, end + 2)));
+      else this.onSkipped();
       this.pending = this.pending.subarray(end + 2);
     }
-    if (this.pending.length > this.maximumBytes) this.pending = Buffer.alloc(0);
+    if (this.pending.length > this.maximumBytes) {
+      this.onSkipped();
+      this.pending = Buffer.alloc(0);
+    }
   }
 }
 
-module.exports = {CameraFrameCache, JpegFrameParser};
+module.exports = {CameraFrameCache, JpegFrameParser, MotionFramePairs};

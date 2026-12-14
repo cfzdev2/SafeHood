@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import '../../camera_events/data/camera_event_service.dart';
 import '../presentation/widgets/mjpeg_view.dart';
 import 'camera_service.dart';
+import 'camera_monitoring_coordinator.dart';
 import 'live_motion_detector.dart';
 import 'live_motion_monitor.dart';
 
@@ -19,6 +20,7 @@ import 'live_motion_monitor.dart';
 class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
   MjpegMotionMonitor(this.cameraId, this.playback)
     : super(LiveMotionStatus.off) {
+    CameraMonitoringCoordinator.instance.addListener(_receiverChanged);
     playback.phase.addListener(_phaseChanged);
     playback.frame.addListener(_frameChanged);
     _installationId = _findInstallationId();
@@ -34,6 +36,7 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
   final _detector = LiveMotionDetector();
   StreamSubscription<bool>? _settings;
   late final Future<String?> _installationId;
+  bool _requested = false;
   bool _enabled = false;
   bool _busy = false;
   int _generation = 0;
@@ -61,9 +64,8 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
       final connection = _connection = Object();
       void configure(bool enabled) {
         if (!identical(connection, _connection)) return;
-        _enabled = enabled;
-        _reset();
-        value = enabled ? LiveMotionStatus.watching : LiveMotionStatus.off;
+        _requested = enabled;
+        _receiverChanged();
       }
 
       _settings = CameraService()
@@ -73,6 +75,16 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
     }
     _disconnect();
     value = LiveMotionStatus.off;
+  }
+
+  void _receiverChanged() {
+    final enabled =
+        _requested &&
+        !CameraMonitoringCoordinator.instance.independentlyMonitored(cameraId);
+    if (_enabled == enabled) return;
+    _enabled = enabled;
+    _reset();
+    value = enabled ? LiveMotionStatus.watching : LiveMotionStatus.off;
   }
 
   Object? _connection;
@@ -89,6 +101,7 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
     unawaited(_settings?.cancel());
     _settings = null;
     _owner = null;
+    _requested = false;
     _enabled = false;
     _reset();
   }
@@ -220,6 +233,7 @@ class MjpegMotionMonitor extends ValueNotifier<LiveMotionStatus> {
 
   @override
   void dispose() {
+    CameraMonitoringCoordinator.instance.removeListener(_receiverChanged);
     playback.phase.removeListener(_phaseChanged);
     playback.frame.removeListener(_frameChanged);
     _disconnect();

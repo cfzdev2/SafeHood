@@ -8,7 +8,7 @@ const path =
 
 const {createHash} = require('node:crypto');
 const {
-  CameraEndpointRecovery, createRecoveringCameraResolver,
+  CameraEndpointRecovery, createRecoveringCameraResolver, privateEndpoint,
 } = require('./camera_endpoint_recovery');
 const endpointRecovery = new CameraEndpointRecovery();
 
@@ -207,7 +207,7 @@ const clipQueue = new ClipUploadQueue({
 
 const frameCache = new CameraFrameCache();
 const recordingManager = new EventRecordingManager({directory: recordingDirectory, uploadQueue: clipQueue,
-  onSample: (id, frame) => frameCache.sample(id, frame),
+  onSample: (id, frame, jpeg) => frameCache.sample(id, frame, jpeg),
   onSnapshot: (id, jpeg) => frameCache.snapshot(id, jpeg),
   onPreview: (id, jpeg) => frameCache.preview(id, jpeg),
   onSourceExit: (id) => frameCache.lost(id),
@@ -973,6 +973,13 @@ const resolveCameraConnection = createRecoveringCameraResolver({
 });
 
 async function resolveMonitoredCamera(camera, options) {
+  if (camera.connectionType === 'mjpeg') {
+    const uri = privateEndpoint(camera.mjpegUrl);
+    if (!uri || uri.protocol !== 'http:' || uri.hostname !== camera.ipAddress) {
+      throw new Error('Nieprawidłowy adres kamery MJPEG.');
+    }
+    return uri.href;
+  }
   return (await resolveCameraConnection(camera, options)).input;
 }
 
@@ -1026,7 +1033,7 @@ function startSession(camera, framesOnly) {
   }) : null;
   const session = {
     start() {
-      if (framesOnly) console.log(`[BRIDGE CAMERA][${camera.id}] ruch i AI ze wspólnego obrazu; bez PullPoint`);
+      if (framesOnly) console.log(`[BRIDGE CAMERA][${camera.id}] wykrywanie z obrazu`);
       events?.start();
       motion?.start();
     },
@@ -1099,7 +1106,7 @@ async function syncCameras(
         cameraId,
       );
 
-    const framesOnly = useFramesOnly(camera, localAiEnabled);
+    const framesOnly = camera.connectionType === 'mjpeg' || useFramesOnly(camera, localAiEnabled);
     if (!existing) {
       startSession(camera, framesOnly);
 

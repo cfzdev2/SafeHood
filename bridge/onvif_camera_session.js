@@ -148,6 +148,7 @@ function connectionFingerprint(camera) {
       camera.ipAddress ?? null,
     onvifServiceUrl:
       camera.onvifServiceUrl ?? null,
+    mjpegUrl: camera.mjpegUrl ?? null,
     openPorts:
       normalizePorts(
         camera.openPorts,

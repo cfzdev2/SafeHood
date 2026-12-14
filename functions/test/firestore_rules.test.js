@@ -18,6 +18,7 @@ const {
 } = require("@firebase/rules-unit-testing");
 
 const {
+  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -719,3 +720,31 @@ test(
       );
     },
 );
+
+test("owner can disconnect a Bridge MJPEG route", async () => {
+  const segments = ["users", ownerId, "cameras", cameraId];
+  const bridgeMjpegRoute = {path: "/live/video.mjpg", port: 8000};
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), ...segments), {
+      connectionType: "mjpeg", bridgeId: "bridge",
+      bridgeMonitoringStatus: "online", bridgeMonitoringSource: "frames",
+      bridgeMjpegRoute,
+    });
+  });
+  const own = doc(firestoreFor(ownerId), ...segments);
+  const stranger = doc(firestoreFor(strangerId), ...segments);
+  const disconnect = {
+    bridgeId: null, bridgeMjpegRoute: deleteField(),
+    bridgeMonitoringStatus: "offline", bridgeMonitoringSource: "none",
+    updatedAt: serverTimestamp(),
+  };
+  await assertFails(updateDoc(stranger, disconnect));
+  await assertFails(updateDoc(own, {
+    ...disconnect, ipAddress: "192.168.10.77",
+  }));
+  await assertSucceeds(updateDoc(own, disconnect));
+  await assertFails(updateDoc(own, {bridgeMjpegRoute,
+    updatedAt: serverTimestamp()}));
+  await assertFails(setDoc(doc(firestoreFor(ownerId), "users", ownerId,
+      "cameras", "new-camera"), {connectionType: "mjpeg", bridgeMjpegRoute}));
+});

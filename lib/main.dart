@@ -138,7 +138,7 @@ void _showForegroundPush(RemoteMessage message) {
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await _initializeFirebaseApp();
 
   debugPrint(
     'PUSH BACKGROUND: '
@@ -214,6 +214,28 @@ Future<void> main() async {
 }
 
 Future<void> _initializeBackend() async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await _initializeFirebaseApp();
   await _configureFirebaseBackend();
+}
+
+Future<void> _initializeFirebaseApp() async {
+  const pilot = String.fromEnvironment('SAFEHOOD_PILOT_PROJECT');
+  if (pilot.isEmpty) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    return;
+  }
+  if (_useFirebaseEmulators ||
+      kIsWeb ||
+      defaultTargetPlatform != TargetPlatform.android) {
+    throw StateError('Pilotaż wymaga Androida i połączenia z chmurą.');
+  }
+  final app = await Firebase.initializeApp();
+  if (app.options.projectId != pilot ||
+      pilot == DefaultFirebaseOptions.android.projectId) {
+    throw StateError(
+      'Konfiguracja Firebase nie odpowiada projektowi pilotażu.',
+    );
+  }
 }

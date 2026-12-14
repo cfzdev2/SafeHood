@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../data/mjpeg_motion_monitor.dart';
 
 import '../data/camera_monitoring_coordinator.dart';
 import '../data/camera_service.dart';
@@ -548,7 +547,8 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
 
   Future<void> _editLocalConnection() async {
     try {
-      final camera = widget.camera;
+      final camera =
+          await _cameraService.getCamera(widget.camera.id) ?? widget.camera;
       final current = await const LocalCameraConnectionStore().read(camera.id);
       if (!mounted) return;
       final connection = await showLocalCameraConnectionDialog(
@@ -559,7 +559,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
         allowOnvifOverride: camera.connectionType == CameraConnectionType.onvif,
       );
       if (!mounted || connection == null) return;
-      await _cameraService.saveLocalCameraConnection(camera.id, connection);
+      await _cameraService.saveLocalCameraConnection(camera, connection);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -752,11 +752,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.hub_outlined),
                   title: const Text('Bridge'),
-                  subtitle: Text(
-                    mjpeg
-                        ? 'Niedostępny dla tego połączenia'
-                        : bridgeId ?? 'Nieprzypisany',
-                  ),
+                  subtitle: Text(bridgeId ?? 'Nieprzypisany'),
                 ),
               ],
             ),
@@ -807,10 +803,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                 if (local) ...[
                   CameraMotionSetting(
                     preference: _motionPreference,
-                    onChanged:
-                        (mjpeg && !MjpegMotionMonitor.supported) ||
-                            _loadingMonitoring ||
-                            notificationsBusy
+                    onChanged: _loadingMonitoring || notificationsBusy
                         ? null
                         : _setMotionPreference,
                   ),
@@ -819,16 +812,12 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
                     builder: (context, child) => Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: Text(
-                        mjpeg
-                            ? (MjpegMotionMonitor.supported
-                                  ? 'Telefon wykrywa ruch przy otwartym podglądzie tej kamery.'
-                                  : 'Wykrywanie MJPEG wymaga podglądu na Androidzie.')
-                            : CameraMonitoringCoordinator.instance.messageFor(
-                                widget.camera.copyWith(
-                                  motionDetectionEnabled: _monitoringEnabled,
-                                  liveMotionEnabled: _liveMotionEnabled,
-                                ),
-                              ),
+                        CameraMonitoringCoordinator.instance.messageFor(
+                          widget.camera.copyWith(
+                            motionDetectionEnabled: _monitoringEnabled,
+                            liveMotionEnabled: _liveMotionEnabled,
+                          ),
+                        ),
                       ),
                     ),
                   ),

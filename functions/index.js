@@ -1,3 +1,5 @@
+const {bridgeMotionEnabled, hasBridgeInput, mjpegEndpoint} =
+  require("./bridge_mjpeg");
 const {
   createHash,
   randomBytes,
@@ -2720,8 +2722,8 @@ async function ingestCameraEventInternal(
             }
           }
           if (bridgeMotion && (
-            cameraData.motionDetectionEnabled === false ||
-            cameraData.connectionType !== "onvif" ||
+            !bridgeMotionEnabled(cameraData) ||
+            !hasBridgeInput(cameraData) ||
             cameraData.bridgeId !== input.bridgeId
           )) {
             throw new HttpsError(
@@ -3181,7 +3183,8 @@ async function ingestCameraEventInternal(
   }
 
   if (result.notificationRequired && !result.duplicate &&
-      !(result.showLocalMotionAlert && process.env.FUNCTIONS_EMULATOR === "true")) {
+      !(result.showLocalMotionAlert &&
+      process.env.FUNCTIONS_EMULATOR === "true")) {
     try {
       await sendCameraEventNotification({
         ownerId,
@@ -3694,11 +3697,15 @@ exports.assignCameraToOnlineBridge = onCall(
         const camera = (await transaction.get(cameraRef)).data();
         const bridge = (await transaction.get(selected.ref)).data();
         const identity = (await transaction.get(credentials)).data();
+        const route = request.data?.mjpegRoute;
+        const endpoint = mjpegEndpoint(camera ?? {}, route);
+        const mjpeg = camera?.connectionType === "mjpeg";
         if (!camera || camera.deletionPending ||
-            camera.connectionType !== "onvif" ||
-            camera.motionDetectionEnabled === false) {
+            (mjpeg ? !endpoint : camera.connectionType !== "onvif") ||
+            !bridgeMotionEnabled(camera)) {
           throw new HttpsError(
-              "failed-precondition", "Włącz wykrywanie ruchu w kamerze ONVIF.",
+              "failed-precondition",
+              "Sprawdź połączenie z kamerą i włącz wykrywanie ruchu.",
           );
         }
         if (!isOnline(bridge) || !identity || identity.ownerId !== auth.uid ||
@@ -3708,9 +3715,13 @@ exports.assignCameraToOnlineBridge = onCall(
           );
         }
         if (camera.bridgeId !== selected.id ||
-            camera.monitoringMode !== "bridge") {
+            camera.monitoringMode !== "bridge" || (mjpeg &&
+            (camera.bridgeMjpegRoute?.port !== route.port ||
+            camera.bridgeMjpegRoute?.path !== route.path))) {
           transaction.update(cameraRef, {
             bridgeId: selected.id, monitoringMode: "bridge",
+            ...(mjpeg ? {bridgeMjpegRoute: {path: route.path,
+              port: route.port}} : {}),
             bridgeMonitoringStatus: "connecting",
             bridgeAssignedAt: FieldValue.serverTimestamp(),
             bridgeMonitoringUpdatedAt: FieldValue.serverTimestamp(),
@@ -4312,10 +4323,10 @@ exports.getBridgeConfiguration = onRequest(
               document.data();
 
           const motionDetectionEnabled =
-              camera.motionDetectionEnabled !== false;
+              bridgeMotionEnabled(camera);
 
           const aiEnabled =
-              camera.aiEnabled === true;
+              camera.connectionType === "onvif" && camera.aiEnabled === true;
 
           const aiPersonEnabled =
               camera.aiPersonEnabled !== false;
@@ -4344,14 +4355,10 @@ exports.getBridgeConfiguration = onRequest(
                 aiVehicleEnabled
               );
 
-          // A camera with phone motion enabled stays on the phone unless
-          // Bridge AI was explicitly enabled. This also covers old assignments.
           if (
             held.has(document.id) ||
             camera.deletionPending === true ||
-            camera.connectionType !==
-              "onvif" ||
-            (camera.liveMotionEnabled === true && !effectiveAiEnabled) ||
+            !hasBridgeInput(camera) ||
             (
               !motionDetectionEnabled &&
               !effectiveAiEnabled
@@ -4423,8 +4430,9 @@ exports.getBridgeConfiguration = onRequest(
                   camera.openPorts :
                   [],
 
-            connectionType:
-                "onvif",
+            connectionType: camera.connectionType,
+            ...(camera.connectionType === "mjpeg" ? {mjpegUrl:
+              mjpegEndpoint(camera, camera.bridgeMjpegRoute)} : {}),
 
             monitoringMode:
                 "bridge",
@@ -4821,8 +4829,7 @@ exports.ingestBridgeCameraEvent =
             if (
               camera.bridgeId !==
                 bridgeIdentity.bridgeId ||
-              camera.connectionType !==
-                "onvif"
+              !hasBridgeInput(camera)
             ) {
               response.status(403).json({
                 error:
@@ -4839,6 +4846,11 @@ exports.ingestBridgeCameraEvent =
             const source =
                 normalizeCameraEventSource(data.source);
 
+            if (camera.connectionType === "mjpeg" &&
+                (source !== "bridge-motion" || type !== "motion")) {
+              response.status(409).json({error: "Nieobsługiwane wykrycie."});
+              return;
+            }
             if (source === "local-ai") {
               const userSnapshot =
                   await db
@@ -4866,9 +4878,7 @@ exports.ingestBridgeCameraEvent =
 
                 return;
               }
-            } else if (
-              camera.motionDetectionEnabled === false
-            ) {
+            } else if (!bridgeMotionEnabled(camera)) {
               response.status(409).json({
                 error:
                     "Monitoring kamery jest " +
@@ -5120,8 +5130,7 @@ exports.uploadBridgeCameraEventSnapshot =
               camera.deletionPending === true ||
               camera.bridgeId !==
                 bridgeIdentity.bridgeId ||
-              camera.connectionType !==
-                "onvif"
+              !hasBridgeInput(camera)
             ) {
               throw new CameraEventSnapshotError(
                   "permission-denied",

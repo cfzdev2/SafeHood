@@ -133,10 +133,12 @@ class CameraEvidencePipeline {
     const occurredAtMillis = Number.isFinite(detection.occurredAtMillis) ? detection.occurredAtMillis :
       Number.isFinite(Date.parse(detection.occurredAt)) ? Date.parse(detection.occurredAt) : this.now();
     // Copy the event-time frame before any network wait; never fetch a later scene on retry.
-    let frame = this.frameCache.read(camera.id, occurredAtMillis);
     const sample = detection.motionSample;
     const hasSample = Buffer.isBuffer(sample) && sample.length === 64 * 36;
-    if (hasSample && frame && Math.abs(occurredAtMillis - frame.capturedAtMillis) > 750) frame = null;
+    let frame = hasSample ? null : this.frameCache.read(camera.id, occurredAtMillis);
+    if (hasSample && Buffer.isBuffer(detection.motionJpeg)) {
+      frame = {jpeg: detection.motionJpeg, capturedAtMillis: occurredAtMillis};
+    }
 
     const result = await this.eventOutbox.enqueue({cameraId: camera.id,
       type: detection.type, source: detection.source || 'onvif',

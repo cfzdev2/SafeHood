@@ -50,8 +50,12 @@ class BridgePreviewHold {
           );
         }
       });
+      final updated = camera.bridgeMonitoringUpdatedAt;
       if (camera.bridgeId == null ||
-          (!camera.aiEnabled && camera.liveMotionEnabled)) {
+          updated == null ||
+          DateTime.now().difference(updated) > const Duration(seconds: 90) ||
+          camera.bridgeMonitoringStatus ==
+              CameraMonitoringRuntimeStatus.offline) {
         unawaited(write.catchError((Object _) {}));
         return;
       }

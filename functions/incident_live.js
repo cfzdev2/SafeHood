@@ -1,5 +1,6 @@
 "use strict";
 
+const {hasBridgeInput, bridgeMotionEnabled} = require("./bridge_mjpeg");
 const {randomBytes} = require("node:crypto");
 const {decodeJpegBase64, normalizeDocumentId} =
   require("./camera_event_snapshot");
@@ -40,15 +41,15 @@ function smallJpeg(bytes) {
 }
 
 const cameraHasBridgeFrames = (camera, profile) => {
-  if (!camera || camera.deletionPending || camera.connectionType !== "onvif" ||
+  if (!camera || camera.deletionPending || !hasBridgeInput(camera) ||
       (camera.monitoringMode && camera.monitoringMode !== "bridge")) {
     return false;
   }
-  const ai = profile?.localAiEnabled === true && camera.aiEnabled === true &&
+  const ai = camera.connectionType === "onvif" &&
+    profile?.localAiEnabled === true && camera.aiEnabled === true &&
     (camera.aiPersonEnabled !== false || camera.aiVehicleEnabled !== false) &&
     normalizeCameraAiZoneConfiguration(camera).valid;
-  if (camera.liveMotionEnabled === true && !ai) return false;
-  return camera.motionDetectionEnabled !== false ||
+  return bridgeMotionEnabled(camera) ||
     (ai && camera.aiRecordingEnabled === true);
 };
 
