@@ -1,0 +1,2 @@
+# Keep the Markdown vault on LF when edited from Windows.
+*.md text eol=lf
