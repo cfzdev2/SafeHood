@@ -10,11 +10,11 @@ Stan na 14 grudnia 2026.
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
   zgłoszenie dla sąsiada. Prace nad Plus odkładamy do czasu sprawdzenia
   zainteresowania darmową wersją. [Zakres wydania](SafeHood.md)
-- **Zaliczona próba zapisu przy wyłączonym Xiaomi.** Bridge i symulator
+- **Zaliczona próba G08 z symulatorem MJPEG.** Bridge i symulator
   MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
   w historii pojawiło się zdarzenie z godziny wpisania `ruch` w terminalu
   symulatora, wraz ze zdjęciem i filmem.
-- **Fizyczna kamera `robot…` traci podgląd po wyjściu z LIVE (G04).**
+- **Kamera `robot…` traciła podgląd po wyjściu z LIVE w próbie z ONVIF (G04).**
   Na Xiaomi obraz pojawił się po włączeniu kamery. Po powrocie do listy
   oba statusy były czerwone. Po kilku minutach karta pokazała „Dostępna
   z telefonu”, a Bridge dalej nie potwierdzał odbioru. Przy ponownym
@@ -35,11 +35,11 @@ Stan na 14 grudnia 2026.
   podglądzie na Xiaomi port RTSP odpowiadał z Windows.
 - **Bridge zapisuje ruch z lokalnie skonfigurowanego RTSP.** W automatycznej
   próbie z wirtualną kamerą i niedostępnym ONVIF zapisano zdarzenie, zdjęcie
-  i 15-sekundowy film z obrazu RTSP. Fizyczna kamera czeka na próbę.
-- **Najbliższy krok to próba lokalnego RTSP w Bridge’u na `robot…`.**
-  Użyć pełnego adresu ze sprawdzonego podglądu i włączyć „Historia
-  i alert”. Po uzyskaniu „Monitoringu przez Bridge” sprawdzić ponowne
-  wejście do LIVE oraz zapis wykrycia z wyłączonym Xiaomi.
+  i 15-sekundowy film z obrazu RTSP.
+- **Fizyczna kamera `robot…` zaliczyła G08.** Po ustawieniu lokalnego RTSP
+  w Bridge’u na Windows zdarzenie i film powstały przy całkowicie
+  wyłączonym Xiaomi. Po powrocie telefonu do domowego Wi-Fi pojawiło się
+  powiadomienie, a historia pokazała wykrycie z filmem.
   [Ustawienie lokalnego RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
@@ -124,10 +124,11 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Na fizycznej kamerze `robot…` potwierdzić podgląd, wykrycie bez telefonu,
-   zdjęcie, film i automatyczny powrót po przerwie. Dla Motoroli i kolejnych
-   modeli prowadzimy własne próby. Do pilotażu dopuszczamy modele, które
-   przeszły cały przepływ.
+1. Na `robot…` sprawdzić powrót do LIVE przy włączonym trybie „Historia
+   i alert” (G04), zdjęcie i odtworzenie filmu ze zdarzenia (G09) oraz
+   wznowienie monitoringu po przerwie (G15). Dla Motoroli i kolejnych modeli
+   prowadzimy własne próby. Do pilotażu dopuszczamy modele, które przeszły
+   cały przepływ.
 2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
    jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
    otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
@@ -193,11 +194,10 @@ wywołać rzeczywisty ruch przed kamerą. Zdarzenie musi zapisać się w backend
 a właściciel ma odebrać alert przez internet. Utrata odbiornika ma być widoczna
 jako brak stałego monitoringu, bez utraty zapisanego ustawienia ruchu.
 
-Dla chińskiej kamery robot potwierdziliśmy dotąd lokalny obraz i detekcję
-z klatek. Z logów użytkownika wynika, że Bridge na komputerze nie nawiązywał
-połączenia z jej adresami ONVIF/RTSP. Pełny test niezależny od telefonu
-pozostaje niepotwierdzony. Dla Motoroli dotychczasowy strumień przez Hubble
-i ADB również nie stanowi samodzielnej integracji SafeHood.
+Wynik G08 na `robot…` jest w [rejestrze prób](safehood_acceptance_test.md).
+Powiadomienie na danych komórkowych sprawdzamy w G07 na osobnym projekcie
+Firebase. Motorola nadal wymaga potwierdzenia źródła obrazu dostępnego
+bezpośrednio w SafeHood.
 
 Testy automatyzacji:
 - Flutter: `flutter test test/features/cameras/data/camera_monitoring_coordinator_test.dart`.

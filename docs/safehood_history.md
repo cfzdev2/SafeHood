@@ -167,12 +167,19 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   dla już przypisanej kamery ONVIF. Adres jest zapisywany w konfiguracji
   odbiornika, a wykrycia z klatek trafiają do historii kamery.
   [Konfiguracja RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
+- **14.12.** Po skonfigurowaniu lokalnego RTSP i ponownym uruchomieniu
+  Bridge’a na Windows powstało zdarzenie z filmem z fizycznej kamery
+  `robot…`, gdy Xiaomi było całkowicie wyłączone. Po uruchomieniu telefonu
+  i połączeniu z domowym Wi-Fi SafeHood pokazał powiadomienie, a zdarzenie
+  z filmem było w historii. Próba G08 zaliczona na fizycznej kamerze.
+  [Rejestr prób](safehood_acceptance_test.md)
 
 ## Próby do domknięcia
 
-Na fizycznej kamerze `robot…` sprawdzamy monitoring przez Bridge i
-wznowienie po przerwie. G11–G14 dotyczą odłożonej próby z sąsiadem.
-Próba LTE wymaga osobnego projektu Firebase.
+Na `robot…` pozostają powrót do LIVE z włączonym wykrywaniem, potwierdzenie
+zdjęcia i odtwarzania zapisanego filmu oraz wznowienie po przerwie.
+G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
+projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
 zgodności oraz próby z rzeczywistym źródłem.
 [Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

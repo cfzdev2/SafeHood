@@ -1,8 +1,7 @@
 # SafeHood — dalsze prace i test generalny
 
-Aktualizacja: **23.11.2026**. Użytkownik odłożył testy na sprzęcie, bo nie
-ma teraz możliwości ich wykonać. Ten dokument jest punktem powrotu do pracy.
-Pakiet zmian: 23.11.2026, gałąź `codex/unify-camera-wizard`.
+Wyniki prób sprzętowych według stanu na **14.12.2026**.
+Pakiet zmian z 23.11.2026 jest na gałęzi `codex/unify-camera-wizard`.
 
 ## Wymaganie produktu
 
@@ -22,8 +21,8 @@ backendu z prywatnym adresem kamery.
 | Obszar | Obecny stan | Co pozostaje sprawdzić |
 | --- | --- | --- |
 | Logika pakietu | Analiza Darta bez problemów; 96 testów Fluttera, zestawy Bridge i backendu oraz próby na emulatorach przeszły. Szczegóły poniżej. | Działanie tej wersji na Xiaomi i obu kamerach. |
-| Chińska kamera `robot…` / NVT | Użytkownik wcześniej potwierdził lokalny LIVE oraz zdarzenie ruchu ze zdjęciem przy otwartym podglądzie. | Automatyczny start bez LIVE, minimalizacja, rzeczywiste media i monitoring niezależny od telefonu. |
-| Połączenie komputera z chińską kamerą | W poprzednich logach TCP z Windows do kamery kończył się timeoutem, mimo działającego połączenia telefonu. | Osiągalność kamery przez niezależny odbiornik; znany problem P0. Dawne IP `192.168.1.9` wymaga aktualnego potwierdzenia. |
+| Chińska kamera `robot…` / NVT | Lokalny LIVE i wykrycie ze zdjęciem przy otwartym podglądzie potwierdzono wcześniej. Przy wyłączonym Xiaomi Bridge zapisał zdarzenie i film (G08). | Powrót do LIVE z włączonym wykrywaniem, zdjęcie i odtworzenie filmu z próby na Bridge’u, odzyskanie połączenia. |
+| Połączenie komputera z chińską kamerą | Port ONVIF na Windows zwracał `ECONNREFUSED`. Bridge po skonfigurowaniu lokalnego RTSP zapisał materiał z fizycznej kamery. | Ciągłość obrazu i automatyczny powrót po przerwie. |
 | Motorola FOCUS72-W | Samodzielna konfiguracja Wi-Fi przez SafeHood potwierdzona na hotspocie Windows. Pod znanym adresem kamera odpowiada, ale próby bezpośredniego obrazu nie zwróciły klatek. | Potwierdzony strumień obrazu bez przekaźnika Hubble/ADB, potem zdarzenia. |
 | Klipy zdarzeń | Zwykły ruch Bridge/ONVIF używa wspólnego bufora i trwałych kolejek, także przy wyłączonej AI. Emulator sprawdza prawdziwy zapis JPEG/MP4 i ponowienia. | Prawdziwe nagrania z odpowiedniej kamery przy każdym obsługiwanym sposobie wykrywania. |
 | Obraz w zgłoszeniu | Jest osadzony, dostępny tylko uczestnikom. Aktywny odbiornik Bridge może publikować bez otwartego telefonu autora; uprawnienia sprawdzono na emulatorze. | Odbiór na drugim koncie i źródło na sprzęcie. Obecny podgląd to do 1 klatki/s, 320 px, bez dźwięku, maksymalnie 10 minut. |
@@ -141,22 +140,22 @@ Próba zgłoszenia na dwóch kontach jest odłożona na prośbę Macieja.
 Po powrocie do niej wykonamy razem G11–G14, w tym odczyt zdjęcia i filmu
 u sąsiada oraz przyznanie i odebranie dostępu do obrazu.
 
-## Rejestr prób na sprzęcie — wszystkie odłożone
+## Rejestr prób na sprzęcie
 
 Wyniki do wpisania po wykonaniu: **ZALICZONE**, **BŁĄD** albo **BLOKADA**.
 **ODŁOŻONE** oznacza brak aktualnego testu. Nie przepisujemy automatycznie
 wcześniejszego sukcesu podglądu na wyniki monitoringu, nagrań czy powiadomień.
 
-| ID | Próba | Oczekiwany wynik | Status na 23.11.2026 |
+| ID | Próba | Oczekiwany wynik | Status |
 | --- | --- | --- | --- |
 | G01 | Start środowiska i logowanie A/B, następnie restart z zapisanymi danymi. | Konta, kamera i ustawienia pozostają; brak nieskończonego „łączenia z profilem”. | ODŁOŻONE |
 | G02 | Dodanie kamery z trybu konfiguracji przez SafeHood, gdy przeznaczymy ją do ponownej konfiguracji. | Kreator sam wybiera obsługę; kamera dołącza do Wi-Fi, pokazuje prawdziwy obraz i trafia na główną listę. | ODŁOŻONE |
 | G03 | Otwieranie istniejącej kamery bez ponownego parowania. | Zapisane dane działają; brak dublowania kamery. | ODŁOŻONE |
-| G04 | LIVE przy świetle i większym ruchu, pełny ekran, wyjście i powrót. | Bez utrwalonych pasów i czarnego ekranu; zacięcie uruchamia powrót obrazu; zapisujemy faktyczną płynność. | ODŁOŻONE |
+| G04 | LIVE przy świetle i większym ruchu, pełny ekran, wyjście i powrót. | Bez utrwalonych pasów i czarnego ekranu; zacięcie uruchamia powrót obrazu; zapisujemy faktyczną płynność. | BŁĄD w próbie z ONVIF. Do powtórzenia z lokalnym RTSP w Bridge’u. |
 | G05 | Jedno ustawienie „Historia i alert”, bez otwierania LIVE; następnie Home i wygaszenie ekranu. | Odbiornik uruchamia się automatycznie, prawdziwy ruch tworzy zdarzenie i alert. Brak drugiego przełącznika. | ODŁOŻONE |
 | G06 | „Tylko historia”, następnie „Wyłączone”. Pomiędzy próbami czekamy na upływ ustawionego odstępu alertów. | Najpierw jest zapis bez alertu, potem brak nowych wykryć z tej kamery. Inne kamery nadal działają zgodnie ze swoimi ustawieniami. | ODŁOŻONE |
-| G07 — P0 | Przy działającym niezależnym odbiorniku zamykamy SafeHood i przełączamy telefon z domowego Wi-Fi na dane komórkowe. Wywołujemy ruch. | Zdarzenie i alert docierają mimo zamkniętej aplikacji i braku lokalnego połączenia telefonu z kamerą. Sam test G05 nie zalicza tej próby. | ODŁOŻONE; niezależny odbiornik niepotwierdzony |
-| G08 — P0 | Wyłączamy telefon, wywołujemy ruch i notujemy godzinę; potem włączamy telefon i sprawdzamy historię. | Backend zapisał zdarzenie w czasie, gdy telefon był wyłączony. Nie wymagamy otrzymania push na wyłączonym telefonie. | ODŁOŻONE; niezależny odbiornik niepotwierdzony |
+| G07 — P0 | Przy działającym niezależnym odbiorniku zamykamy SafeHood i przełączamy telefon z domowego Wi-Fi na dane komórkowe. Wywołujemy ruch. | Zdarzenie i alert docierają mimo zamkniętej aplikacji i braku lokalnego połączenia telefonu z kamerą. Sam test G05 nie zalicza tej próby. | ODŁOŻONE. Do sprawdzenia na danych komórkowych na osobnym projekcie Firebase. |
+| G08 — P0 | Wyłączamy telefon, wywołujemy ruch i notujemy godzinę; potem włączamy telefon i sprawdzamy historię. | Backend zapisał zdarzenie w czasie, gdy telefon był wyłączony. Nie wymagamy otrzymania push na wyłączonym telefonie. | **ZALICZONE** na symulatorze MJPEG i fizycznej kamerze `robot…` przez Bridge 14.12.2026. Przy `robot…` w historii był film, a po powrocie Xiaomi do Wi-Fi pojawiło się powiadomienie. |
 | G09 | Zdjęcie i film z prawdziwego zdarzenia, następnie zdarzenie bez dostępnego materiału. | Właściwa kamera, moment i pomieszczenie; film daje się odtworzyć. Przy braku pliku jest informacja o braku materiału, a nie demonstracyjne zdjęcie/film. | ODŁOŻONE |
 | G10 | Kilka ruchów w jednym epizodzie i ponowienie wysyłki. | Agregacja i odstęp alertów działają zgodnie z ustawieniami; brak zdublowanych zgłoszeń i powiadomień od ponowienia. | ODŁOŻONE |
 | G11 | Właściciel tworzy zgłoszenie ze zdarzenia; konto B jest uprawnionym sąsiadem. | Prywatne wykrycie nie alarmuje sąsiadów automatycznie. Dopiero zgłoszenie trafia do właściwych osób. | ODŁOŻONE |
