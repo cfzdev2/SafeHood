@@ -150,12 +150,17 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   Wycofaliśmy prototyp wyszukiwania z historii i skrypt nadawania dostępu
   testowego. Pierwszy pilotaż skupia się na monitoringu, materiałach,
   alertach i zgłoszeniach. [Zakres wydania](SafeHood.md) · [Kolejność prób](safehood_roadmap.md)
+- **14.12.** W próbie z symulatorem MJPEG i Bridge’em w systemie Windows ruch
+  wywołano w terminalu przy wyłączonym Xiaomi. Po włączeniu telefonu
+  historia kamery pokazała zdarzenie z chwili wpisania `ruch`, zdjęcie
+  i film. Zaliczyliśmy zapis z niezależnego odbiornika w scenariuszu G08
+  na symulatorze. [Test generalny](safehood_acceptance_test.md) · [Wynik w planie](safehood_roadmap.md#stan-bieżący)
 
 ## Próby do domknięcia
 
-Aktualny punkt wyjścia to Bridge z symulatorem MJPEG i wyłączonym Xiaomi.
-Następnie sprawdzamy fizyczną kamerę `robot…`, wznowienie po przerwie i
-osobny projekt Firebase na LTE. G11–G14 dotyczą odłożonej próby z sąsiadem.
+Na fizycznej kamerze `robot…` sprawdzamy monitoring przez Bridge i
+wznowienie po przerwie. G11–G14 dotyczą odłożonej próby z sąsiadem.
+Próba LTE wymaga osobnego projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
 zgodności oraz próby z rzeczywistym źródłem.
 [Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

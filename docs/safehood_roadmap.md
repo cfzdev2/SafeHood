@@ -10,10 +10,14 @@ Stan na 14 grudnia 2026.
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
   zgłoszenie dla sąsiada. Prace nad Plus odkładamy do czasu sprawdzenia
   zainteresowania darmową wersją. [Zakres wydania](SafeHood.md)
-- **Najbliższy krok to próba Bridge’a z wyłączonym Xiaomi.** Na kamerze
-  MJPEG z symulatora włącz „Historia i alert” i poczekaj na „Monitoring
-  przez Bridge”. Wyłącz Xiaomi, wpisz `ruch` w terminalu symulatora i po
-  włączeniu telefonu sprawdź czas zdarzenia, zdjęcie oraz film.
+- **Zaliczona próba zapisu przy wyłączonym Xiaomi.** Bridge i symulator
+  MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
+  w historii pojawiło się zdarzenie z godziny wpisania `ruch` w terminalu
+  symulatora, wraz ze zdjęciem i filmem.
+- **Najbliższy krok to próba na fizycznej kamerze `robot…`.** Otworzyć
+  zapisaną kamerę i potwierdzić podgląd. Przy ustawieniu „Historia i alert”
+  wyjść z LIVE i sprawdzić, czy pojawi się „Monitoring przez Bridge”.
+  Następnie wywołać ruch przed kamerą przy wyłączonym Xiaomi.
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
@@ -22,8 +26,7 @@ Stan na 14 grudnia 2026.
   zgłoszenie dla uprawnionego sąsiada, dostęp do udostępnionego filmu i
   prywatność filmu przy braku zgody. `test:incident-live` potwierdził
   kontrolę dostępu do LIVE podczas udostępniania. [Test przepływu](#test-przepływu)
-- Na kamerze `robot…` czekają próba Bridge’a i powrót obrazu po przerwie.
-  Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
+- Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
 - Próba LTE wymaga osobnego projektu Firebase i sprawdzenia powiadomienia
   oraz nagrania na telefonie. [Instrukcja pilotażu](safehood_pilot.md)
 - Wrócić do odłożonego testu z sąsiadem na dwóch kontach. Scenariusze G11–G14
@@ -98,16 +101,14 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Potwierdzić na Xiaomi, że Bridge rejestruje ruch z symulatora MJPEG
-   przy wyłączonym telefonie, ze zdjęciem i odtwarzalnym filmem.
-2. Na fizycznej kamerze `robot…` potwierdzić podgląd, wykrycie bez telefonu,
+1. Na fizycznej kamerze `robot…` potwierdzić podgląd, wykrycie bez telefonu,
    zdjęcie, film i automatyczny powrót po przerwie. Dla Motoroli i kolejnych
    modeli prowadzimy własne próby. Do pilotażu dopuszczamy modele, które
    przeszły cały przepływ.
-3. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
+2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
    jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
    otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
-4. Potwierdzić dostarczenie powiadomienia i odtwarzanie nagrania na LTE
+3. Potwierdzić dostarczenie powiadomienia i odtwarzanie nagrania na LTE
    na osobnym projekcie Firebase. Po przejściu prób dać darmową wersję
    kilku osobom do używania i zebrać ich opinie.
 
@@ -155,9 +156,13 @@ podtrzymywać zielonego statusu.
 Symulatory ONVIF/RTSP i MJPEG pozwalają sprawdzić Bridge bez uruchamiania
 aplikacji. Uruchom `npm --prefix functions run test:virtual-motion`.
 Test porusza obiekt przed każdą wirtualną kamerą, odczytuje prywatne zdjęcie
-i nagranie oraz sprawdza odbiorcę żądania FCM. Do próby na Xiaomi można
-uruchomić symulator MJPEG bez `--auto-motion`, poczekać na „Monitoring
-przez Bridge”, wyjść z LIVE i wpisać `ruch` w terminalu symulatora.
+i nagranie oraz sprawdza odbiorcę żądania FCM. Do ręcznej próby na Xiaomi
+uruchom symulator MJPEG w trybie `--lan` z adresem IPv4 komputera. Gdy pojawi
+się status „Monitoring przez Bridge”, wyjdź z LIVE, wyłącz Xiaomi
+i wywołaj ruch poleceniem `ruch` w terminalu symulatora. Po włączeniu
+telefonu przywróć dostęp przez USB poleceniem
+`node tools/start_dev_android.cjs --reverse-only`, jeśli profil się nie
+ładuje. Odczytaj z historii czas zdarzenia, zdjęcie i film.
 
 Po potwierdzeniu odbioru zdarzeń przez Bridge lub integrację producenta
 zamknij SafeHood i odłącz telefon od domowego Wi-Fi. Inne urządzenie ma
