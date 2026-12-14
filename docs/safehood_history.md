@@ -173,13 +173,16 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   i połączeniu z domowym Wi-Fi SafeHood pokazał powiadomienie, a zdarzenie
   z filmem było w historii. Próba G08 zaliczona na fizycznej kamerze.
   [Rejestr prób](safehood_acceptance_test.md)
+- **14.12.** Użytkownik potwierdził powrót do LIVE na `robot…` przy
+  włączonym wykrywaniu i zielony status „Monitoring przez Bridge” na liście.
+  Zdarzenie z próby bez telefonu miało zdjęcie i odtwarzalny film.
+  [Próby G04 i G09](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 
 ## Próby do domknięcia
 
-Na `robot…` pozostają powrót do LIVE z włączonym wykrywaniem, potwierdzenie
-zdjęcia i odtwarzania zapisanego filmu oraz wznowienie po przerwie.
-G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
-projektu Firebase.
+Na `robot…` następną próbą jest automatyczne wznowienie monitoringu po
+przerwie. G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga
+osobnego projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
 zgodności oraz próby z rzeczywistym źródłem.
 [Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

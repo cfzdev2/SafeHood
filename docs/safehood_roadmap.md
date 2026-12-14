@@ -39,8 +39,13 @@ Stan na 14 grudnia 2026.
 - **Fizyczna kamera `robot…` zaliczyła G08.** Po ustawieniu lokalnego RTSP
   w Bridge’u na Windows zdarzenie i film powstały przy całkowicie
   wyłączonym Xiaomi. Po powrocie telefonu do domowego Wi-Fi pojawiło się
-  powiadomienie, a historia pokazała wykrycie z filmem.
+  powiadomienie. W historii potwierdzono zdjęcie i odtworzenie filmu z tego
+  wykrycia (G09).
   [Ustawienie lokalnego RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
+- **Na `robot…` działa ponowne otwarcie LIVE przy włączonym wykrywaniu.**
+  Po ustawieniu lokalnego RTSP obraz się ładuje, a na liście kamer wraca
+  zielony status „Monitoring przez Bridge”.
+  [Próba G04](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
@@ -124,9 +129,10 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Na `robot…` sprawdzić powrót do LIVE przy włączonym trybie „Historia
-   i alert” (G04), zdjęcie i odtworzenie filmu ze zdarzenia (G09) oraz
-   wznowienie monitoringu po przerwie (G15). Dla Motoroli i kolejnych modeli
+1. Na `robot…` sprawdzić ponowne wykrycie ruchu po automatycznym wznowieniu
+   monitoringu po zaniku zasilania kamery i po utracie Wi-Fi (G15).
+   Do sprawdzenia pozostają też płynność LIVE przy większym ruchu (G04)
+   i wpis bez dostępnego materiału (G09). Dla Motoroli i kolejnych modeli
    prowadzimy własne próby. Do pilotażu dopuszczamy modele, które przeszły
    cały przepływ.
 2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
