@@ -1,6 +1,6 @@
 # safehood
 
-[Dokumentacja SafeHood](docs/safehood_knowledge_base.md) opisuje założenia, architekturę, historię rozwoju i aktualny plan prac.
+Zacznij od [opisu SafeHood i planów](docs/SafeHood.md). Architektura, historia rozwoju i aktualne prace są w [bazie wiedzy](docs/safehood_knowledge_base.md).
 
 A new Flutter project.
 

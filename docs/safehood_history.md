@@ -140,6 +140,11 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   Dodaliśmy osobną konfigurację Androida i Bridge’a do pilotażu LTE oraz
   pierwszą wyszukiwarkę w historii Plus.
   [Pakiet Bridge, LTE i Plus](https://github.com/cfzdev2/SafeHood/commit/dad8016) · [Stan do wznowienia pracy](https://github.com/cfzdev2/SafeHood/commit/94e5f3e)
+- **Założenia planu Plus.** Maciej wskazał brak reklam i lokalną analizę
+  AI jako cechy planu płatnego. W opisie produktu zapisaliśmy też
+  wyszukiwanie wykryć, rozszerzone reguły, dłuższą historię i propozycję
+  podsumowań aktywności. Podstawowe wykrycia, alerty, historia i
+  zgłoszenia należą do darmowej wersji. [Główna notatka produktu](SafeHood.md)
 
 ## Próby do domknięcia
 

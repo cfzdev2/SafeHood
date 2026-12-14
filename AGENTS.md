@@ -1,6 +1,7 @@
 # SafeHood
 
-- Zacznij od [bazy wiedzy](docs/safehood_knowledge_base.md).
+- Założenia produktu i pakiety są w [głównej notatce SafeHood](docs/SafeHood.md).
+  Przy zmianach technicznych zacznij od [bazy wiedzy](docs/safehood_knowledge_base.md).
   [Historia](docs/safehood_history.md) zawiera wcześniejsze decyzje i wyniki,
   a [plan](docs/safehood_roadmap.md) aktualny stan i następny krok.
 - Jeśli praca zmienia plan lub potwierdza wynik próby, uaktualnij stan w planie.
