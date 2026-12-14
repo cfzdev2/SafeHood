@@ -1,5 +1,30 @@
 # SafeHood: darmowa podstawa i dalsze prace
 
+## Stan bieżący
+
+Stan na 14 grudnia 2026.
+
+- **Najbliższy krok to próba Bridge’a z wyłączonym Xiaomi.** Na kamerze
+  MJPEG z symulatora włącz „Historia i alert” i poczekaj na „Monitoring
+  przez Bridge”. Wyłącz Xiaomi, wpisz `ruch` w terminalu symulatora i po
+  włączeniu telefonu sprawdź czas zdarzenia, zdjęcie oraz film.
+- Xiaomi potwierdził ruch i alert w aplikacji przy otwartym podglądzie MJPEG.
+  Testy automatyczne Bridge’a na ONVIF/RTSP i MJPEG potwierdziły zapis zdjęcia
+  oraz 15-sekundowego filmu bez telefonu. Odbiorcę żądania powiadomienia
+  sprawdzono w emulatorze.
+- Na kamerze `robot…` czekają próba Bridge’a i powrót obrazu po przerwie.
+  Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
+- Próba LTE wymaga osobnego projektu Firebase i sprawdzenia powiadomienia
+  oraz nagrania na telefonie. Kod pilotażu i wyszukiwanie Plus są w repozytorium.
+  Sposób uruchomienia opisuje [instrukcja pilotażu](safehood_pilot.md).
+- Wrócić do odłożonego testu z sąsiadem na dwóch kontach. Scenariusze G11–G14
+  obejmują prywatność zdarzenia, zdjęcie i film w zgłoszeniu, alert oraz zgodę
+  na LIVE i cofnięcie dostępu. [Scenariusz na dwa konta](safehood_acceptance_test.md)
+
+Tu zapisujemy wyniki wykonanych prób, decyzje i następny krok. Notatka jest
+dostępna w Obsidianie w lokalnym folderze `docs`, a w ChatGPT przez GitHuba
+na gałęzi `codex/mjpeg-camera-settings`.
+
 **Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
 
 1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Maciej potwierdził wspólny panel zapisanej MJPEG i robot… na Xiaomi. Maciej potwierdził ruch z otwartego podglądu MJPEG na Xiaomi, alert i wpis w historii.
