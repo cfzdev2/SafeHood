@@ -30,13 +30,13 @@ odrębna konfiguracja.
 Jeśli komputer odczytuje strumień RTSP, a usługa ONVIF kamery jest
 niedostępna, skonfiguruj lokalny adres dla istniejącej kamery przypisanej
 do Bridge’a. Identyfikator kamery odczytasz z komunikatu `[BRIDGE] dodaję kamerę`.
-W Git Bash podstaw ten identyfikator w miejscu `ID_KAMERY`.
+W Git Bash na Windows podstaw ten identyfikator w miejscu `ID_KAMERY`.
 
 ```bash
 (
   read -rs -p 'Wklej adres RTSP i naciśnij Enter: ' safehood_rtsp
   printf '\n'
-  printf '%s' "$safehood_rtsp" | node tools/start_dev_bridge.cjs --set-rtsp ID_KAMERY
+  printf '%s' "$safehood_rtsp" | command node.exe tools/start_dev_bridge.cjs --set-rtsp ID_KAMERY
 )
 ```
 
