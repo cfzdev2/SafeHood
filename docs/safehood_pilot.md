@@ -26,17 +26,18 @@ Wpis bez stabilnego UUID nie daje podstawy do automatycznej zmiany IP.
 Na takim urządzeniu najpierw ustalamy tożsamość w kreatorze i potwierdzamy
 obraz; nazwa „NVT”, marka czy kolejny adres nie wystarczają.
 
-## Darmowa podstawa
+## Zakres darmowego pilotażu
 
 Ruch, prywatna historia z rzeczywistymi materiałami, alert właściciela,
 zgłoszenia i społeczność pozostają podstawą produktu. Osoby i pojazdy są
 oznaczane tylko na podstawie rzeczywistego wykrycia z kamery lub działającego
 modelu. Różnica klatek rozpoznaje ruch, nie klasę obiektu.
 
-Pierwszą funkcją Plus jest wyszukiwanie po zapisanych cechach wykrycia.
-Podsumowania, dłuższa historia i bardziej rozbudowane reguły pozostają propozycjami. Techniczne użycie modelu do podstawowej
-klasyfikacji samo w sobie nie oznacza płatnej funkcji. Pakiet nie dodaje
-rozliczeń ani nie wiąże podstawowych zdarzeń z wykupieniem dodatku AI.
+Pilotaż obejmuje jeden darmowy wariant bez reklam. Udostępniamy go na
+Androidzie dla modeli z potwierdzonym monitoringiem oraz sprawdzamy odbiór
+zgłoszeń na koncie sąsiada bez kamery. Z uczestnikami sprawdzamy, czy
+samodzielnie dodają kamerę, czy alerty są przydatne i czy wracają do
+aplikacji po pierwszej konfiguracji.
 
 ## Osobne wdrożenie po akceptacji
 
@@ -109,22 +110,3 @@ zdarzenia, zdjęcie i odtwarzanie filmu. Do osobnej próby push zostaw telefon
 włączony, z aplikacją w tle na LTE, i wywołaj kolejny ruch po czasie agregacji.
 Zapisz czas ruchu i dostarczenia alertu. Wyłączony telefon może sprawdzić
 rejestrację zdarzenia, odbiór powiadomienia sprawdza telefon połączony z siecią.
-
-## Pierwsza funkcja Plus
-
-Administrator pilotażu może nadać uprawnienie jednemu kontu testowemu. Skrypt
-używa Firebase Admin i wymaga poświadczeń administratora Auth tego projektu
-(Application Default Credentials). Nie zapisuj kluczy w repozytorium.
-
-```bash
-node tools/pilot_plus.cjs "$PILOT" "$TEST_UID" on
-```
-
-Po ponownym zalogowaniu otwórz historię kamery. Wyszukiwarka obejmuje
-100 ostatnich wykryć tej kamery. Wpisz np. „osoba zdjęcie” lub „rower film”.
-Każde słowo musi odpowiadać typowi zdarzenia, klasie obiektu rozpoznanej
-w zapisie lub faktycznie dostępnemu materiałowi. Zwykłe wykrycie ruchu
-bez klasy obiektu pojawi się pod hasłem „ruch”. Parametr `off` odbiera Plus.
-Powtórz próbę po ponownym zalogowaniu i potwierdź dostęp do historii,
-zdjęcia, nagrania, alertów i tworzenia zgłoszeń. Limity retencji i koszt
-dalszych funkcji ustalimy po pomiarze pilotażu.

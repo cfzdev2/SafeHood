@@ -1,9 +1,7 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../data/camera_event_service.dart';
 import '../domain/camera_event.dart';
-import '../domain/camera_event_search.dart';
 import 'camera_event_details_screen.dart';
 import 'widgets/camera_event_snapshot.dart';
 
@@ -18,6 +16,7 @@ class CameraEventHistoryScreen extends StatelessWidget {
   });
 
   final CameraEventService _eventService = CameraEventService();
+
   String _eventTitle(CameraEventType type) {
     switch (type) {
       case CameraEventType.motion:
@@ -205,12 +204,12 @@ class CameraEventHistoryScreen extends StatelessWidget {
             );
           }
 
-          Widget list(List<CameraEvent> matches) => ListView.separated(
+          return ListView.separated(
             padding: const EdgeInsets.all(16),
-            itemCount: matches.length,
+            itemCount: events.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
-              final event = matches[index];
+              final event = events[index];
 
               return _CameraEventHistoryCard(
                 event: event,
@@ -231,82 +230,8 @@ class CameraEventHistoryScreen extends StatelessWidget {
               );
             },
           );
-          return _HistoryResults(
-            key: ValueKey((cameraId, events.first.ownerId)),
-            events: events,
-            buildList: list,
-          );
         },
       ),
-    );
-  }
-}
-
-class _HistoryResults extends StatefulWidget {
-  final List<CameraEvent> events;
-  final Widget Function(List<CameraEvent>) buildList;
-  const _HistoryResults({
-    super.key,
-    required this.events,
-    required this.buildList,
-  });
-
-  @override
-  State<_HistoryResults> createState() => _HistoryResultsState();
-}
-
-class _HistoryResultsState extends State<_HistoryResults> {
-  final _query = TextEditingController();
-  late final _plusOwner = FirebaseAuth.instance.idTokenChanges().asyncMap((
-    user,
-  ) async {
-    if (user == null) return null;
-    final token = await user.getIdTokenResult();
-    return token.claims?['safehoodPlus'] == true ? user.uid : null;
-  });
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<String?>(
-    stream: _plusOwner,
-    builder: (context, entitlement) {
-      if (entitlement.hasError ||
-          entitlement.data != widget.events.first.ownerId) {
-        return widget.buildList(widget.events);
-      }
-      return _search();
-    },
-  );
-
-  @override
-  void dispose() {
-    _query.dispose();
-    super.dispose();
-  }
-
-  Widget _search() {
-    final results = widget.events
-        .where((event) => matchesCameraEvent(event, _query.text))
-        .toList();
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: TextField(
-            controller: _query,
-            decoration: const InputDecoration(
-              labelText: 'Szukaj w ostatnich 100 wykryciach',
-              hintText: 'Np. osoba zdjęcie',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-        ),
-        Expanded(
-          child: results.isEmpty
-              ? const Center(child: Text('Brak pasujących wykryć'))
-              : widget.buildList(results),
-        ),
-      ],
     );
   }
 }

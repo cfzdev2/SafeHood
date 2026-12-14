@@ -144,7 +144,12 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   AI jako cechy planu płatnego. W opisie produktu zapisaliśmy też
   wyszukiwanie wykryć, rozszerzone reguły, dłuższą historię i propozycję
   podsumowań aktywności. Podstawowe wykrycia, alerty, historia i
-  zgłoszenia należą do darmowej wersji. [Główna notatka produktu](SafeHood.md)
+  zgłoszenia należały do darmowej wersji. [Ówczesny opis planów](https://github.com/cfzdev2/SafeHood/blob/e1f19db/docs/SafeHood.md)
+- **14.12.** Maciej zdecydował o domknięciu jednej darmowej wersji i
+  odłożeniu Plus do czasu sprawdzenia zainteresowania aplikacją.
+  Wycofaliśmy prototyp wyszukiwania z historii i skrypt nadawania dostępu
+  testowego. Pierwszy pilotaż skupia się na monitoringu, materiałach,
+  alertach i zgłoszeniach. [Zakres wydania](SafeHood.md) · [Kolejność prób](safehood_roadmap.md)
 
 ## Próby do domknięcia
 

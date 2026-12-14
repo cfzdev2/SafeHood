@@ -7,11 +7,11 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
 
 | Dokument | Kiedy do niego zajrzeć |
 | --- | --- |
-| [SafeHood](SafeHood.md) | Cel aplikacji, sposób działania i zakres planu darmowego oraz Plus. |
+| [SafeHood](SafeHood.md) | Cel aplikacji, sposób działania i zakres pierwszego darmowego wydania. |
 | [Aktualny plan](safehood_roadmap.md) | Bieżące wyniki, blokady, następna próba i odłożony test z sąsiadem. |
 | [Historia SafeHood](safehood_history.md) | Początki projektu, kolejne etapy, decyzje i powiązane zmiany w kodzie. |
 | [Test generalny](safehood_acceptance_test.md) | Scenariusze akceptacji G01–G20, w tym dwie kamery, dwa konta i awarie. |
-| [Pilotaż](safehood_pilot.md) | Lokalne uruchomienie, osobny Firebase, próba przez LTE i konto Plus. |
+| [Pilotaż](safehood_pilot.md) | Lokalne uruchomienie, osobny Firebase i próba przez LTE. |
 
 ## Zasady produktu
 
@@ -40,12 +40,10 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   zgłoszenia, otrzymywać alerty, reagować i korzystać z czatu. Zgłoszenie
   ręczne bez kamery jest celem produktu. Obecne wywołanie `createIncident`
   przyjmuje identyfikator kamery właściciela. [Plan produktu](safehood_roadmap.md)
-- **Darmowa podstawa i opcjonalny Plus.** Podstawa obejmuje ruch, osoby
-  i pojazdy tam, gdzie jest potwierdzone źródło ich rozpoznania, historię,
-  alerty i zgłoszenia. Plus ma zapewnić brak reklam, rozszerzone lokalne
-  AI oraz wygodniejszą i dłuższą historię. Wyszukiwanie po cechach wykrycia
-  jest pierwszą funkcją dostępną do sprawdzenia na koncie testowym.
-  [Zakres obu planów](SafeHood.md) · [Konto testowe Plus](safehood_pilot.md)
+- **Jedno darmowe wydanie.** Obejmuje ruch, osoby i pojazdy tam, gdzie
+  jest potwierdzone źródło ich rozpoznania, historię z mediami, alerty
+  i zgłoszenia. Do decyzji o Plus wrócimy po sprawdzeniu zainteresowania
+  podczas pilotażu. [Zakres wydania](SafeHood.md) · [Historia decyzji](safehood_history.md)
 
 ## Architektura
 

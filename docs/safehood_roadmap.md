@@ -1,4 +1,4 @@
-# SafeHood: darmowa podstawa i dalsze prace
+# Plan darmowego wydania SafeHood
 
 [Założenia i architektura](safehood_knowledge_base.md) · [Historia projektu](safehood_history.md)
 
@@ -6,19 +6,26 @@
 
 Stan na 14 grudnia 2026.
 
+- **Pierwsze wydanie ma jeden darmowy wariant.** Priorytetem są stabilny
+  podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
+  zgłoszenie dla sąsiada. Prace nad Plus odkładamy do czasu sprawdzenia
+  zainteresowania darmową wersją. [Zakres wydania](SafeHood.md)
 - **Najbliższy krok to próba Bridge’a z wyłączonym Xiaomi.** Na kamerze
   MJPEG z symulatora włącz „Historia i alert” i poczekaj na „Monitoring
   przez Bridge”. Wyłącz Xiaomi, wpisz `ruch` w terminalu symulatora i po
   włączeniu telefonu sprawdź czas zdarzenia, zdjęcie oraz film.
-- Xiaomi potwierdził ruch i alert w aplikacji przy otwartym podglądzie MJPEG.
-  Testy automatyczne Bridge’a na ONVIF/RTSP i MJPEG potwierdziły zapis zdjęcia
-  oraz 15-sekundowego filmu bez telefonu. Odbiorcę żądania powiadomienia
-  sprawdzono w emulatorze.
+- Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
+  Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
+  i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
+  bez udziału telefonu. W emulatorze sprawdzono odbiorcę żądania FCM.
+- Test `test:free-flow` na emulatorach Firestore i Storage potwierdził
+  zgłoszenie dla uprawnionego sąsiada, dostęp do udostępnionego filmu i
+  prywatność filmu przy braku zgody. `test:incident-live` potwierdził
+  kontrolę dostępu do LIVE podczas udostępniania. [Test przepływu](#test-przepływu)
 - Na kamerze `robot…` czekają próba Bridge’a i powrót obrazu po przerwie.
   Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
 - Próba LTE wymaga osobnego projektu Firebase i sprawdzenia powiadomienia
-  oraz nagrania na telefonie. Kod pilotażu i wyszukiwanie Plus są w repozytorium.
-  Sposób uruchomienia opisuje [instrukcja pilotażu](safehood_pilot.md).
+  oraz nagrania na telefonie. [Instrukcja pilotażu](safehood_pilot.md)
 - Wrócić do odłożonego testu z sąsiadem na dwóch kontach. Scenariusze G11–G14
   obejmują prywatność zdarzenia, zdjęcie i film w zgłoszeniu, alert oraz zgodę
   na LIVE i cofnięcie dostępu. [Scenariusz na dwa konta](safehood_acceptance_test.md)
@@ -27,18 +34,8 @@ Tu zapisujemy wyniki wykonanych prób, decyzje i następny krok. Notatka jest
 dostępna w Obsidianie w lokalnym folderze `docs`, a w ChatGPT przez GitHuba
 na gałęzi `codex/mjpeg-camera-settings`.
 
-**Kolejność prac po próbie wirtualnej kamery (11.12.2026):**
-
-1. Jeden przycisk „Dodaj kamerę”: ONVIF/RTSP sprawdzony z symulatorem na Xiaomi (zdarzenie, zdjęcie i odtwarzalny klip). Podgląd HTTP/MJPEG z osobnego symulatora również potwierdzony na Xiaomi. Następne rodziny, np. DVRIP/XMEye, HomeKit i dostępne integracje producentów. Maciej potwierdził wspólny panel zapisanej MJPEG i robot… na Xiaomi. Maciej potwierdził ruch z otwartego podglądu MJPEG na Xiaomi, alert i wpis w historii.
-2. Sprzęt: stabilność, wznowienie i monitoring na robot…; osobno Motorola FOCUS72-W. Połączenie Motoroli z Wi-Fi nie potwierdza dostępu do obrazu.
-3. Zgłoszenie: drugie konto dostaje zdjęcie i klip po opublikowaniu zgłoszenia, transmisję na żywo dopiero po zgodzie. Bez dostępu do prywatnej kamery. Powtórzyć test całej ścieżki na wersji do wydania.
-4. Monitoring niezależny od telefonu przez Bridge lub obsługiwaną integrację. Potem próba na LTE z odrębnym backendem testowym.
-5. Darmowa podstawa i opcjonalny Plus jak w tabeli poniżej. Gotowość każdego modelu oceniamy oddzielnie dla parowania, podglądu, zdarzeń i nagrań.
-
 Test MJPEG na komputerze: `node tools/start_virtual_mjpeg.cjs --check` (wymaga FFmpeg w PATH).
 Test telefonu: uruchom `node tools/start_virtual_mjpeg.cjs --lan <IPv4 komputera> --auto-motion`. W ustawieniach zapisanej kamery wybierz „Historia i alert” i wróć do LIVE. Po około 7 sekundach od otwarcia strumienia na obrazie pojawi się biały prostokąt, a w terminalu komunikat „Ruch automatyczny przez 5 sekund”. Sprawdź zdjęcie, odtwarzanie klipu i alert. Możesz też uruchomić symulator bez `--auto-motion` i wpisać `ruch` po 4 sekundach podglądu. Terminal potwierdzi przyjęcie polecenia. W trybie „Tylko historia” kolejne wykrycie (po co najmniej 30 sekundach i po upływie ustawionego odstępu alertów) zapisuje się bez powiadomienia. Dla MJPEG podgląd na Androidzie jest zapasowym odbiornikiem. Sparowany Bridge może automatycznie przejąć wykrywanie, gdy ma dostęp do obsługiwanej ścieżki HTTP bez danych logowania.
-
-**Do powrotu po pracach nad monitoringiem (13.12.2026).** Odkładamy próbę na koncie właściciela i rzeczywistym drugim koncie sąsiada. Wrócić do G11–G14: potwierdzić prywatność przed publikacją, zdjęcie i film po zgłoszeniu, alert, zgodę na LIVE oraz cofnięcie dostępu. Otwarte są również próba wznowienia na robot…, obraz z Motoroli i próba LTE z fizyczną kamerą. Konfiguracja pilotażu i dostęp do pierwszej funkcji Plus są opisane w [instrukcji pilotażu](safehood_pilot.md).
 
 **Wcześniejszy stan na 23.11.2026:** użytkownik nie ma teraz możliwości wykonania testu
 kamery. Próby ostatnich zmian na sprzęcie są **odłożone i niezaliczone**.
@@ -69,12 +66,6 @@ funkcje należy potwierdzać osobno: parowanie, podgląd, wykrywanie
 i nagrania. Jeśli metody dla danego modelu nie obsługujemy, kreator mówi to
 wprost. Lista metod określa cel, nie stan ich wdrożenia.
 
-| Obszar | Darmowy plan | Opcjonalny Plus |
-| --- | --- | --- |
-| Kamery | Podgląd i status, wykrywanie ruchu, osób i pojazdów, alerty dla właściciela, krótka historia ze zdjęciami. | Dłuższa historia nagrań w chmurze. |
-| Okolica | Tworzenie zgłoszeń, odbieranie alertów od sąsiadów i zgłoszenie problemu z poziomu zdarzenia kamery. | Funkcje społeczności pozostają darmowe. |
-| Analiza | Klasyfikacja podstawowych zdarzeń, także gdy wymaga modelu AI. | Szukanie po opisie, podsumowania i bardziej szczegółowe reguły. |
-
 Podstawową funkcję nazywamy **Wykrywanie**. Użytkownik wybiera raz:
 **Wyłączone**, **Tylko historia** albo **Historia i alert**. Nie ma osobnego
 ustawienia „wykrywanie w tle”. Otwieranie LIVE nie jest warunkiem włączenia
@@ -96,30 +87,29 @@ z kilku ani oznaczać pozostałych jako chronionych.
 Dla kamery udostępniającej wyłącznie zdarzenia i obraz w LAN potrzebny jest
 osiągalny odbiornik, np. działający Bridge. Obsługiwana integracja producenta
 lub wysyłka zdarzeń bezpośrednio do backendu może go zastąpić. Plan Blaze
-sam nie daje backendowi dostępu do prywatnego adresu kamery. To warunek
-techniczny, niezależny od płatnego planu. Status „Monitoring aktywny” przy
-połączeniu Bridge wymaga świeżego potwierdzenia połączenia z tą kamerą
-oraz świeżego heartbeat Bridge’a, nie samego przypisania lub udanego LIVE.
+sam nie daje backendowi dostępu do prywatnego adresu kamery. Status
+„Monitoring aktywny” przy połączeniu Bridge wymaga aktualnego potwierdzenia
+połączenia z kamerą oraz aktualnego heartbeat Bridge’a.
 
 Wykrycie i zdjęcie są prywatne. Sąsiedzi mogą zobaczyć zgłoszenie, gdy
 właściciel zdecyduje się je utworzyć. Powiadomienie dostają osoby,
 które mają włączone alerty. Krótka historia, np. siedem dni, jest
 punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
-## Kolejność
+## Kolejność do pilotażu
 
-1. Sprawdzić przepływ: wykrycie osoby → prywatne zdjęcie i jeden alert
-   właściciela → potwierdzone zgłoszenie → jeden alert dla uprawnionego
-   sąsiada. Powtórzenie tej samej akcji nie może wysłać drugiego alertu.
-2. Na chińskiej kamerze `robot…` ustabilizować obraz po Wi-Fi, sprawdzić
-   jakość i automatyczny powrót po przerwie. Na Motoroli FOCUS72-W najpierw
-   potwierdzić dostęp do obrazu bez telefonu jako przekaźnika. Do obu
-   ścieżek obrazu podpiąć to samo podstawowe wykrywanie.
-3. Zweryfikować alerty i nagrania na dwóch kontach i działanie zgłoszeń
-   na koncie bez kamery. Po teście sprzętu przygotować osobne wdrożenie
-   backendu na Firebase Blaze i pilotaż darmowej wersji.
-4. Zacząć Plus od jednej funkcji, np. wyszukiwania po opisie. Pozostałe
-   dodatki dobierać na podstawie użycia i kosztu przechowywania danych.
+1. Potwierdzić na Xiaomi, że Bridge rejestruje ruch z symulatora MJPEG
+   przy wyłączonym telefonie, ze zdjęciem i odtwarzalnym filmem.
+2. Na fizycznej kamerze `robot…` potwierdzić podgląd, wykrycie bez telefonu,
+   zdjęcie, film i automatyczny powrót po przerwie. Dla Motoroli i kolejnych
+   modeli prowadzimy własne próby. Do pilotażu dopuszczamy modele, które
+   przeszły cały przepływ.
+3. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
+   jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
+   otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
+4. Potwierdzić dostarczenie powiadomienia i odtwarzanie nagrania na LTE
+   na osobnym projekcie Firebase. Po przejściu prób dać darmową wersję
+   kilku osobom do używania i zebrać ich opinie.
 
 ## Test przepływu
 

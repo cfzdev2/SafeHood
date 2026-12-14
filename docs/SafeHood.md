@@ -34,44 +34,22 @@ i otworzyć zapisane zdjęcie lub nagranie.
    którą można cofnąć. Docelowo można zgłosić problem również z konta
    bez własnej kamery.
 
-## Plan darmowy i SafeHood Plus
+## Pierwsze wydanie
 
-Oba plany dają dostęp do podstawowego monitoringu i społeczności.
-SafeHood Plus jest dla osób, które chcą mieć aplikację bez reklam, mniej
-zbędnych alertów i wygodniejszy dostęp do dłuższej historii.
+Pierwsze wydanie ma jeden darmowy wariant. Obejmuje dodawanie zgodnych
+kamer, LIVE, wykrycia i alerty, prywatną historię ze zdjęciami i filmami
+oraz zgłoszenia sąsiedzkie. Rozpoznanie osób i pojazdów jest częścią tej
+wersji na kamerach i odbiornikach, które dostarczają takie wykrycia.
 
-| Funkcja | Plan darmowy | SafeHood Plus |
-| --- | --- | --- |
-| Kamery i podgląd | Dodawanie zgodnych kamer, status połączenia, ustawienia wykrywania i podgląd. | Te same funkcje podstawowe. |
-| Wykrycia i alerty | Ruch oraz podstawowe rozpoznanie osób i pojazdów, gdy jest dostępne w kamerze lub odbiorniku. Alerty właściciela według ustawień. | Dodatkowe reguły oparte na lokalnym AI, np. alert o osobie w strefie furtki po 22:00. |
-| Historia i materiały | Podstawowa historia wykryć z dostępnymi zdjęciami i krótkimi nagraniami. | Dłuższy okres przechowywania materiałów i wyszukiwanie po cechach zdarzenia, np. „osoba zdjęcie” albo „rower film”. |
-| Podsumowania | Historia zdarzeń w aplikacji. | Opcjonalne podsumowania aktywności, np. liczba wykryć przy wejściu w danym tygodniu i odnośniki do zdarzeń. |
-| Zgłoszenia sąsiedzkie | Zgłaszanie, alerty od sąsiadów, reakcje, czat i dobrowolne udostępnianie materiałów. | Ten sam dostęp do społeczności i materiałów udostępnionych w zgłoszeniu. |
-| Reklamy | Możliwość reklam w wybranych widokach. Ich miejsca i format są do ustalenia. | **Bez reklam w całej aplikacji.** |
+Pilotaż zaczynamy na Androidzie z kamerami, które przejdą próbę od
+dodania i podglądu po monitoring, alert i nagranie poza domowym Wi-Fi.
+Sprawdzimy też, czy sąsiad może odebrać zgłoszenie i otworzyć udostępnione
+materiały na koncie bez kamery.
 
-Powiadomienie, szczegóły pilnego zgłoszenia i akcje potrzebne do reakcji
-mają być dostępne od razu. Ewentualne reklamy w planie darmowym
-planujemy w widokach używanych poza tymi sytuacjami.
-
-### Rozszerzone lokalne AI w Plus
-
-Model analizuje klatki na zgodnym Bridge’u lub innym odbiorniku w sieci
-domowej. Reguła może łączyć klasę obiektu, nazwaną strefę i godzinę.
-Przykładowo wejście osoby w strefę wejścia wieczorem tworzy alert,
-a ruch poza wybraną strefą zapisuje się zgodnie z preferencją użytkownika.
-
-Do backendu trafiają wynik analizy i materiały przypisane do zdarzenia,
-zgodnie z ustawieniami historii i alertów. Dzięki temu można otworzyć
-je na LTE, podczas gdy analiza strumienia odbywa się w domu. Dostępne
-funkcje AI zależą od źródła obrazu oraz możliwości odbiornika.
-
-### Co ustalimy w pilotażu
-
-- Działająca pierwsza funkcja do sprawdzenia na koncie Plus to wyszukiwanie
-  po zapisanych cechach ostatnich 100 wykryć danej kamery.
-- Reguły lokalnego AI i podsumowania dobierzemy po sprawdzeniu, które
-  alerty uczestnicy uważają za przydatne.
-- Długość historii w obu planach, cenę Plus i ewentualne reklamy w planie
-  darmowym ustalimy po pomiarze zużycia miejsca, transferu i użycia aplikacji.
+Uczestnicy korzystają z pilotażu bez reklam. Zbieramy ich opinie o
+dodawaniu kamer i przydatności alertów oraz sprawdzamy, czy wracają do
+aplikacji. Do decyzji o Plus i reklamach wrócimy po sprawdzeniu
+zainteresowania. Długość historii ustalimy na podstawie użycia miejsca
+i transferu.
 
 [Instrukcja pilotażu](safehood_pilot.md) · [Aktualny plan prac](safehood_roadmap.md) · [Baza wiedzy projektu](safehood_knowledge_base.md) · [Historia decyzji](safehood_history.md)

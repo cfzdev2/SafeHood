@@ -1,6 +1,6 @@
 # safehood
 
-Zacznij od [opisu SafeHood i planów](docs/SafeHood.md). Architektura, historia rozwoju i aktualne prace są w [bazie wiedzy](docs/safehood_knowledge_base.md).
+Zacznij od [opisu SafeHood i zakresu pierwszego wydania](docs/SafeHood.md). Architektura, historia rozwoju i aktualne prace są w [bazie wiedzy](docs/safehood_knowledge_base.md).
 
 A new Flutter project.
 
