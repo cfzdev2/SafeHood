@@ -1,0 +1,151 @@
+# Historia SafeHood
+
+Przebieg prac od pierwszych ustaleń o aplikacji po przygotowanie pilotażu.
+Aktualne próby są w [planie](safehood_roadmap.md), a wymagania i architektura
+w [bazie wiedzy](safehood_knowledge_base.md).
+
+## Sierpień 2026 · konto, społeczność i pierwszy Bridge
+
+- **15–16.08.** Zaczęliśmy od aplikacji Flutter dla Androida i iOS i projektu
+  Firebase. Konfiguracja profilu przeliczała adres na współrzędne i geohash.
+  Maciej przyjął, że adres i telefon należą do prywatnego profilu, a aplikacja
+  pobiera sąsiadów przez backend. W profilu społeczności zapisujemy tylko
+  dane potrzebne do wyświetlenia imienia i obsługi alertów. Źródłem tego
+  etapu są ustalenia sprzed pierwszego commita.
+- **25.08.** W ówczesnej wersji sprawdzono prywatną historię wykryć, akcje
+  „To nic groźnego” i „Zgłoś problem”, archiwizację po godzinie oraz dostęp
+  do zdjęcia, klipu i LIVE w ówczesnym środowisku testowym.
+- **29–30.08.** Na dwóch wirtualnych kamerach ONVIF z MediaMTX i RTSP
+  sprawdzaliśmy odbiór zdarzeń, heartbeat, przypisanie kamer i powiadomienia.
+  Bridge parował się jednorazowym kodem o krótkim czasie ważności i otrzymywał
+  własne poświadczenie. Pierwszy zapis repo zawiera już tę integrację,
+  aplikację i backend. [Pierwszy commit](https://github.com/cfzdev2/SafeHood/commit/84f4fa5)
+
+## Wrzesień 2026 · integracje, konta i decyzja o chmurze
+
+- **01.09.** Dodaliśmy odłączanie Bridge’a i odwoływanie jego dostępu.
+  [Usuwanie Bridge’a](https://github.com/cfzdev2/SafeHood/commit/2ac2f21)
+- **05–06.09.** Dla DEKCO SafeArk przygotowaliśmy dostawcę kamery,
+  ekran powiązania konta, model importu, opcjonalne sterowanie oraz
+  symulację zdjęć, nagrań i zdarzeń. Backend otrzymał rozpoznawanie źródła
+  zdarzenia producenta i deduplikację. Prawdziwy gateway SafeArk nadal
+  wymaga oficjalnego API lub SDK producenta.
+  [Kontrakt dostawcy](https://github.com/cfzdev2/SafeHood/commit/d7145f6) · [Symulacja](https://github.com/cfzdev2/SafeHood/commit/d2eab27) · [Deduplikacja](https://github.com/cfzdev2/SafeHood/commit/4da2f55)
+- **11–17.09.** Doszły ustawienia powiadomień per kamera, poprawki tytułów
+  alertów, edycja danych kamery i wznawianie LIVE po przerwie. Dostępność
+  z telefonu dostała własny stan obok monitoringu. Próba miniaturek na
+  liście została wycofana, a karty uproszczone. Dodaliśmy kontrolowane
+  usuwanie kamery.
+  [Preferencje alertów](https://github.com/cfzdev2/SafeHood/commit/e82bdbf) · [Dwa statusy](https://github.com/cfzdev2/SafeHood/commit/0d42a54) · [Karty](https://github.com/cfzdev2/SafeHood/commit/c1be46c)
+- **18–23.09.** Zaostrzyliśmy reguły Firestore dla kont, urządzeń, kamer,
+  zgłoszeń i Bridge’a. Zgłoszenia zapisuje backend. Dodaliśmy testy reguł,
+  emulator Auth, weryfikację e-maila, reset i zmianę hasła oraz usuwanie
+  konta. Endpointy deweloperskie ograniczyliśmy do emulatora, a Bridge’a
+  przenieśliśmy na nadzorowany proces. Doszły pełnoekranowe LIVE i odtwarzanie
+  nagrań. [Zgłoszenia po stronie serwera](https://github.com/cfzdev2/SafeHood/commit/cd036cb) · [Weryfikacja e-maila](https://github.com/cfzdev2/SafeHood/commit/1848680) · [Supervisor](https://github.com/cfzdev2/SafeHood/commit/a5c8d46)
+- **20.09.** Maciej potwierdził kierunek cloud-first. Produkcyjny SafeHood ma
+  działać przy wyłączonym komputerze deweloperskim. Dla kamery w LAN ma
+  działać dedykowany odbiornik użytkownika, a dla kamery ze wspieraną
+  chmurą alarm może przyjść od producenta. Telefon jest klientem chmury.
+- **23–30.09.** Zbudowaliśmy ścieżkę analizy FFmpeg → YOLOX → śledzenie
+  obiektu → zdarzenie. Wspólny harmonogram rozdzielał wnioskowanie między
+  kamery. Bridge objął ustawienia osoby i pojazdu, a do zdarzeń doszły
+  zdjęcia RTSP i prywatne reguły Firebase Storage.
+  [YOLOX](https://github.com/cfzdev2/SafeHood/commit/cf929d1) · [Bridge AI](https://github.com/cfzdev2/SafeHood/commit/08b772b) · [Prywatne zdjęcia](https://github.com/cfzdev2/SafeHood/commit/3137964)
+
+## Październik 2026 · wiarygodne dowody i mniejsza liczba alertów
+
+- **05–08.10.** Pozwoliliśmy na zdarzenia z działającej analizy AI także
+  bez odbioru alarmów ONVIF. Utrwaliliśmy kolejkę zdarzeń, ponowienia
+  zdjęć i deduplikację po stronie serwera. Dodaliśmy prywatny klip z
+  buforowanym obrazem sprzed wykrycia i po nim.
+  [Trwała kolejka](https://github.com/cfzdev2/SafeHood/commit/64ac124) · [Nagrania](https://github.com/cfzdev2/SafeHood/commit/423111b)
+- **09–13.10.** Zdarzenie dostało metadane klasy, liczności, pewności i
+  czasu obserwacji. Użytkownik mógł ustawić strefy wykrywania i ignorowania.
+  Scaliliśmy bliskie zdarzenia wizualne, zachowując oddzielne zapisy
+  dźwięku i sabotażu. Dodaliśmy reguły oraz odstępy alertów, a Bridge zaczął
+  rozróżniać problemy połączenia, modelu i odczytu klatek.
+  [Metadane](https://github.com/cfzdev2/SafeHood/commit/dd6aca9) · [Strefy](https://github.com/cfzdev2/SafeHood/commit/a803655) · [Agregacja](https://github.com/cfzdev2/SafeHood/commit/7be5a64) · [Diagnostyka](https://github.com/cfzdev2/SafeHood/commit/2d2dc73)
+
+## Listopad 2026 · kreator i monitoring z jednego ustawienia
+
+- **17–18.11.** Rozbudowaliśmy kreator o wykrywanie podczas skanowania,
+  wybór sposobu połączenia, konfigurację Wi-Fi przez DVRIP lub ONVIF i
+  zapis w „Moje kamery” po potwierdzeniu obrazu. VS Code dostał uruchamianie
+  obecnego zestawu lokalnego. Sprawdziliśmy automatycznie przepływ
+  prywatne wykrycie → zgłoszenie → powiadomienie odpowiedniego sąsiada.
+  [Konfigurator](https://github.com/cfzdev2/SafeHood/commit/8225e27) · [Wybór metody](https://github.com/cfzdev2/SafeHood/commit/b767561) · [Przepływ zgłoszeń](https://github.com/cfzdev2/SafeHood/commit/b58ae1b)
+- **19–21.11.** Dodaliśmy automatyczny powrót obrazu i zmianę jakości po
+  powtarzanych zacięciach. Powstała próba obrazu Motoroli FOCUS72-W.
+  Android wykrywał ruch z obrazu w LIVE. Z ustawień ruchu i alertów
+  zrobiliśmy jedną preferencję, aby sytuacja po zamknięciu podglądu nie
+  wymagała od użytkownika osobnego przełącznika.
+  [Wznowienie](https://github.com/cfzdev2/SafeHood/commit/ae46d0a) · [Próba Motoroli](https://github.com/cfzdev2/SafeHood/commit/2babbfd) · [Preferencja ruchu](https://github.com/cfzdev2/SafeHood/commit/36b9b3e)
+- **22–24.11.** Zgłoszenie otrzymało osadzony obraz z kontrolą zgody,
+  a Android odbiornik działający po zminimalizowaniu. Włączenie
+  wykrywania samo wybierało dostępny odbiornik. Bridge uzyskał zapis
+  zdarzeń i mediów bez uruchomionej aplikacji. Zapisaliśmy odłożone próby
+  na sprzęcie i scenariusze G01–G20. Środowisko deweloperskie dostało
+  trwałe dane emulatorów i wybór odpowiedniej Javy.
+  [LIVE w zgłoszeniu](https://github.com/cfzdev2/SafeHood/commit/33e5149) · [Start z ustawienia](https://github.com/cfzdev2/SafeHood/commit/f968cf9) · [Test generalny](safehood_acceptance_test.md) · [Bridge](https://github.com/cfzdev2/SafeHood/commit/1fcf0f4)
+- **25–28.11.** Dodaliśmy lokalny odbiór alarmów DVRIP i przygotowaliśmy
+  opcjonalne wywołania chmury producenta. Android radził sobie z
+  uszkodzonymi klatkami RTSP, korzystał z obrazu potwierdzającego
+  wykrycie i zapisywał materiał także w tle. Zachowaliśmy obsługę nagrań
+  AVC i HEVC.
+  [DVRIP](https://github.com/cfzdev2/SafeHood/commit/d3eff98) · [Bufor detekcji](https://github.com/cfzdev2/SafeHood/commit/f91fce0) · [AVC/HEVC](https://github.com/cfzdev2/SafeHood/commit/50e9d74)
+- **29–30.11.** Właściciel mógł dołączyć prywatny klip do zgłoszenia,
+  a formularz reagował na późniejszy zapis filmu. Powiadomienia otwierały
+  właściwe zgłoszenie również przy pierwszym uruchomieniu aplikacji.
+  Detektor zaczął odrzucać duże zmiany ekspozycji. Powrót do właściwego
+  Wi-Fi wznawiał odbiornik Androida, a odzyskiwanie adresu ONVIF objęło
+  także tryb samej analizy Bridge’a.
+  [Klip w zgłoszeniu](https://github.com/cfzdev2/SafeHood/commit/e7454e0) · [Otwieranie alertów](https://github.com/cfzdev2/SafeHood/commit/29daa6d) · [Powrót Wi-Fi](https://github.com/cfzdev2/SafeHood/commit/a9b6857) · [Zmiana IP](https://github.com/cfzdev2/SafeHood/commit/4dbba80)
+
+## Grudzień 2026 · współdzielony strumień, MJPEG i pilotaż
+
+- **01–05.12.** Początkowo kamery objęte wykrywaniem na telefonie zostały
+  wyłączone z automatycznych sesji Bridge’a. Opracowaliśmy zwalnianie
+  połączenia na potrzeby LIVE i przejęcie obrazu przez jeden proces
+  FFmpeg. Ten sam strumień zasila nagranie, klatki do wykrywania, zdjęcie
+  i obraz w zgłoszeniu. Wysyłka zdjęć i klipów ponawia się przy oczekiwaniu
+  na potwierdzenie zdarzenia. W zgłoszeniu najpierw widać materiały, LIVE
+  ma osobne udostępnienie.
+  [Przejściowa preferencja telefonu](https://github.com/cfzdev2/SafeHood/commit/6260d65) · [Zwalnianie sesji](https://github.com/cfzdev2/SafeHood/commit/5541c9c) · [Wspólny obraz Bridge’a](https://github.com/cfzdev2/SafeHood/commit/59b912b) · [Zgoda na LIVE](https://github.com/cfzdev2/SafeHood/commit/b5a504a)
+- **05–07.12.** Lokalna konfiguracja Motoroli urządzeniem Xiaomi
+  zadziałała w sieci testowego hotspotu Windows. Kamerę odnaleziono po
+  zmianie sieci i potwierdzono jej odpowiedź HTTP. Próby bezpośredniego
+  obrazu nie zwróciły klatek. Wcześniejszy wynik z Hubble i ADB pozostaje
+  próbą z zewnętrznym przekaźnikiem. Dla kamer HTTP dodaliśmy odczyt
+  zweryfikowanego strumienia multipart.
+  [Wynik sprzętowy Motoroli](https://github.com/cfzdev2/SafeHood/commit/480d898) · [Ścieżka MJPEG](https://github.com/cfzdev2/SafeHood/commit/1ba87f4)
+- **10–11.12.** Doprecyzowaliśmy jeden przycisk „Dodaj kamerę” dla
+  wszystkich rodzin. Symulator ONVIF/RTSP zaczął wysyłać ruchomy obraz.
+  W testach sprawdziliśmy właściwe klatki RTP i rejestrację zdjęcia oraz
+  odtwarzalnego filmu. Na Xiaomi potwierdzono dodanie, podgląd i wykrycie
+  z symulatora. Powstał osobny symulator MJPEG i jego obsługa w kreatorze.
+  [Jeden kreator](https://github.com/cfzdev2/SafeHood/commit/42771d1) · [Próba wideo](https://github.com/cfzdev2/SafeHood/commit/7e036d3) · [MJPEG w kreatorze](https://github.com/cfzdev2/SafeHood/commit/332d823)
+- **11–12.12.** Maciej poprosił o ten sam układ zapisanych kamer, z
+  wykrywaniem w ustawieniach i funkcjami sterowania zależnymi od
+  modelu. MJPEG przenieśliśmy na wspólny ekran. Potwierdzono na Xiaomi,
+  że po wpisaniu `ruch` przy otwartym podglądzie pojawia się pasek alertu
+  i wpis w historii. Dla `robot…` poprawiliśmy wykrywanie zamarzniętego
+  obrazu również wtedy, gdy upływa czas odtwarzania.
+  [Wspólny ekran](https://github.com/cfzdev2/SafeHood/commit/14c6f45) · [Ustawienia](https://github.com/cfzdev2/SafeHood/commit/77c6e31) · [Alert MJPEG](https://github.com/cfzdev2/SafeHood/commit/93e3e54) · [RTSP po zacięciu](https://github.com/cfzdev2/SafeHood/commit/bfccd96)
+- **13–14.12.** Maciej odłożył próbę z sąsiadem i zlecił dalszą pracę nad
+  Bridge’em, LTE i Plus. Bridge dostał możliwość przejęcia zwykłego
+  ONVIF oraz zgodnego MJPEG po potwierdzeniu, że odbiera kamerę. W obu
+  automatycznych próbach bez telefonu zapisano właściwe zdjęcie i
+  odtwarzalny 15-sekundowy film. Przechwycono żądanie FCM dla właściciela.
+  Dodaliśmy osobną konfigurację Androida i Bridge’a do pilotażu LTE oraz
+  pierwszą wyszukiwarkę w historii Plus.
+  [Pakiet Bridge, LTE i Plus](https://github.com/cfzdev2/SafeHood/commit/dad8016) · [Stan do wznowienia pracy](https://github.com/cfzdev2/SafeHood/commit/94e5f3e)
+
+## Próby do domknięcia
+
+Aktualny punkt wyjścia to Bridge z symulatorem MJPEG i wyłączonym Xiaomi.
+Następnie sprawdzamy fizyczną kamerę `robot…`, wznowienie po przerwie i
+osobny projekt Firebase na LTE. G11–G14 dotyczą odłożonej próby z sąsiadem.
+Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
+zgodności oraz próby z rzeczywistym źródłem.
+[Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

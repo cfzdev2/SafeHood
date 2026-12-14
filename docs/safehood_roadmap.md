@@ -1,5 +1,7 @@
 # SafeHood: darmowa podstawa i dalsze prace
 
+[Założenia i architektura](safehood_knowledge_base.md) · [Historia projektu](safehood_history.md)
+
 ## Stan bieżący
 
 Stan na 14 grudnia 2026.

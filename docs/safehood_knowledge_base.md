@@ -1,0 +1,164 @@
+# Baza wiedzy SafeHood
+
+SafeHood to aplikacja dla sąsiadów z obsługą kamer domowych. Łączy prywatne
+wykrycia i nagrania z możliwością zgłoszenia zdarzenia osobom w okolicy.
+Produkt rozwijamy jako jedną aplikację Flutter dla Androida i iOS. Próby
+kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
+
+| Dokument | Kiedy do niego zajrzeć |
+| --- | --- |
+| [Aktualny plan](safehood_roadmap.md) | Bieżące wyniki, blokady, następna próba i odłożony test z sąsiadem. |
+| [Historia SafeHood](safehood_history.md) | Początki projektu, kolejne etapy, decyzje i powiązane zmiany w kodzie. |
+| [Test generalny](safehood_acceptance_test.md) | Scenariusze akceptacji G01–G20, w tym dwie kamery, dwa konta i awarie. |
+| [Pilotaż](safehood_pilot.md) | Lokalne uruchomienie, osobny Firebase, próba przez LTE i konto Plus. |
+
+## Zasady produktu
+
+- **Jeden przycisk „Dodaj kamerę”.** SafeHood rozpoznaje dostępne połączenie,
+  potwierdza pierwszą klatkę i zapisuje kamerę w „Moje kamery”. Użytkownik może
+  podać dane wymagane przez urządzenie lub konto producenta. ONVIF/RTSP,
+  HTTP/MJPEG, DVRIP/XMEye, HomeKit i integracje producentów mają prowadzić
+  przez ten sam kreator, w miarę potwierdzania obsługi kolejnych modeli.
+  [Dodawanie kamer](local_camera_onboarding.md)
+- **Wspólny ekran kamery.** Zapisane MJPEG i ONVIF korzystają z tych samych
+  paneli i nawigacji. Wykrywanie ustawiamy w **Ustawieniach kamery**.
+  Sterowanie PTZ, syrena i reflektor zależą od funkcji danej kamery i
+  możliwości integracji. [Zmiana wspólnego ekranu](https://github.com/cfzdev2/SafeHood/commit/77c6e318c0968c204839188dad98da318683f980)
+- **Jedna preferencja wykrywania.** Dostępne tryby to **Wyłączone**,
+  **Tylko historia** i **Historia i alert**. Aplikacja sama uruchamia
+  dostępny odbiornik. Docelowy monitoring zaczyna się także przy zamkniętym
+  LIVE. Podgląd na telefonie, dostępność kamery i aktywność odbiornika to
+  odrębne informacje widoczne w aplikacji. [Testy monitoringu](safehood_acceptance_test.md)
+- **Najpierw prywatne wykrycie, potem decyzja o zgłoszeniu.** Właściciel
+  widzi wykrycie, zdjęcie i film. Może oznaczyć zdarzenie jako niegroźne
+  albo opublikować zgłoszenie. Uprawnieni sąsiedzi dostają jedno
+  powiadomienie, widzą udostępniony materiał i mogą reagować lub pisać na
+  czacie. LIVE wymaga osobnej zgody właściciela, którą można cofnąć.
+  [Próba zgłoszenia G11–G14](safehood_acceptance_test.md)
+- **Społeczność działa również dla osoby bez kamery.** Może ona przeglądać
+  zgłoszenia, otrzymywać alerty, reagować i korzystać z czatu. Zgłoszenie
+  ręczne bez kamery jest celem produktu. Obecne wywołanie `createIncident`
+  przyjmuje identyfikator kamery właściciela. [Plan produktu](safehood_roadmap.md)
+- **Darmowa podstawa i opcjonalny Plus.** Podstawa obejmuje ruch, osoby
+  i pojazdy tam, gdzie jest potwierdzone źródło ich rozpoznania, historię,
+  alerty i zgłoszenia. Wyszukiwanie po zapisanych cechach ostatnich 100
+  wykryć kamery to pierwsza funkcja Plus, uruchamiana uprawnieniem konta.
+  Podsumowania, bardziej szczegółowe reguły i dłuższa historia zależą od
+  pilotażu i pomiaru kosztów. [Zakres Plus w pilotażu](safehood_pilot.md)
+
+## Architektura
+
+| Element | Odpowiedzialność |
+| --- | --- |
+| Flutter i kod natywny Androida | Konto, społeczność, zgłoszenia, kreator, LIVE, historia i podgląd mediów. Android może też odbierać alarm kamery lub rozpoznawać ruch z jej obrazu jako odbiornik zapasowy. Kod jest w `lib/` i `android/app/src/main/`. |
+| Firebase Auth, Firestore, Storage i FCM | Logowanie i weryfikacja e-maila, dokumenty i reguły dostępu, prywatne pliki oraz powiadomienia na urządzenia użytkownika. |
+| Cloud Functions | Wybór sąsiadów, publikowanie zgłoszeń i reakcji, kontrolowany odczyt materiałów zgłoszenia, przyjęcie zdarzeń i nadanie uprawnień Bridge’owi. Główne funkcje są w `functions/index.js`. |
+| SafeHood Bridge | Proces Node.js w sieci kamery, sparowany z kontem. Używa ONVIF i FFmpeg do odbioru alarmów oraz obrazu. YOLOX z ONNX rozpoznaje osoby i pojazdy przy aktywnej analizie. Bridge dostarcza backendowi wykrycia, media i stan odbiornika. Kod jest w `bridge/`. |
+| Integracje producentów | Producent może dostarczać alarmy do backendu bez lokalnego odbiornika. Taką ścieżkę zaliczamy dla modelu po otrzymaniu rzeczywistego zdarzenia i sprawdzeniu dostępu na właściwym koncie. [DVRIP i FunSDK](xm_camera_integration.md) |
+
+Przyjęte we wrześniu podejście **cloud-first** oznacza, że produkcyjny
+SafeHood ma działać przy wyłączonym komputerze deweloperskim. Komputer służy
+do kodowania, emulatorów i kamer testowych. Kamera dostępna wyłącznie w LAN
+potrzebuje działającego odbiornika w tej sieci, np. dedykowanego Bridge’a.
+Obsługiwana integracja producenta może dostarczyć zdarzenie bez Bridge’a.
+Telefon odbiera zapisane materiały i powiadomienia przez internet, także
+po przełączeniu na LTE. [Założenia pilotażu](safehood_pilot.md)
+
+### Zdarzenia, media i dostęp
+
+1. **Odbiór.** Zdarzenie pochodzi z alarmu kamery, integracji producenta
+   albo analizy klatek. Różnica klatek daje zdarzenie ruchu. Etykieta
+   osoby lub pojazdu wymaga alarmu odpowiedniego typu bądź wyniku modelu.
+   Bridge i Android utrzymują własny stan połączenia. Zapasowa usługa
+   Androida monitoruje w tle jedną kamerę ONVIF/RTSP. Wariant zapasowy
+   MJPEG analizuje obraz podczas otwartego podglądu.
+2. **Zapis.** Backend sprawdza właściciela i przypisanie odbiornika.
+   Powtórzenie tego samego identyfikatora zdarzenia nie zwiększa liczników.
+   Bliskie wykrycia ruchu, osób i pojazdów mogą utworzyć jeden wpis historii.
+   Dźwięk i sabotaż mają własne reguły. Zdjęcie i klip wiążą się z tym
+   samym zdarzeniem. Kolejki Bridge’a ponawiają dostarczenie po awarii.
+   [Agregacja](camera_event_aggregation.md) · [Klipy i bufor](ai_event_recordings.md)
+3. **Dowód.** Materiały powstają z rzeczywistego strumienia danej kamery.
+   Duży bufor Bridge’a może zachować do 5 s obrazu sprzed wykrycia i do
+   10 s po nim. Brak gotowego filmu jest widoczny jako oczekiwanie albo
+   brak materiału. [Klipy](ai_event_recordings.md) · [Metadane wykrycia](ai_event_metadata.md)
+4. **Dostęp.** Prywatne dane profilu są w `users`. W `communityProfiles`
+   są imię, preferencja powiadomień i znacznik aktualizacji. Backend wyznacza
+   sąsiadów na podstawie geohasha i odległości do 1 km. W regułach Firestore
+   prywatne wykrycia należą do właściciela, a zgłoszenie, reakcje i czat
+   do uprawnionych uczestników. Dostęp do kontaktu i materiałów w zgłoszeniu
+   obsługują osobne funkcje backendu. Zdjęcia i klipy właściciela są w
+   chronionym Storage.
+5. **Powiadomienie i LIVE.** FCM korzysta z zarejestrowanych urządzeń oraz
+   ustawień właściciela i sąsiadów. Po zgodzie autora przekaźnik LIVE w
+   zgłoszeniu wysyła pojedyncze klatki JPEG bez dźwięku, najwyżej przez
+   10 minut lub do końca zgłoszenia. Obraz może dostarczać Bridge albo
+   otwarty podgląd telefonu. [Reguły powiadomień](camera_alert_rules.md) · [Pilotaż](safehood_pilot.md)
+
+Bridge paruje się jednorazowym kodem, dostaje osobny sekret i może zostać
+odłączony od konta. Przesyła heartbeat oraz stan poszczególnych kamer.
+Na zielony status składa się świeże potwierdzenie odbiornika i działające
+połączenie z konkretną kamerą. Dane logowania do lokalnej kamery i pełny
+ręczny adres strumienia pozostają w bezpiecznym magazynie telefonu.
+Hasło Wi-Fi jest używane w kroku konfiguracji kamery. [Połączenia lokalne](local_camera_compatibility.md) · [Diagnostyka Bridge’a](bridge_ai_diagnostics.md)
+
+## Kamery i potwierdzony zakres
+
+| Źródło | Wyniki i zakres | Co sprawdzić dalej |
+| --- | --- | --- |
+| Symulator ONVIF/RTSP | Na Xiaomi dodanie, podgląd i wykrycie z materiałem. Automatyczny test Bridge’a zapisał zdarzenie, JPEG i klip bez telefonu. | Powtórzyć na fizycznej kamerze z osiągalnym Bridge’em. |
+| Symulator HTTP/MJPEG | Na Xiaomi działa wspólny panel, podgląd, wykrycie przy otwartym LIVE, pasek alertu i historia. Bridge zapisał zdjęcie i klip w automatycznej próbie bez telefonu. Bridge obsługuje zgodne ścieżki HTTP w LAN dostępne bez logowania. | Na domowym zestawie wyłączyć Xiaomi i sprawdzić zapis zdarzenia, zdjęcia oraz filmu. |
+| Chińska kamera `robot…` / NVT | Potwierdzony lokalny podgląd i wykrycie ruchu podczas LIVE. Wcześniejsza próba połączenia komputera z kamerą zakończyła się przekroczeniem czasu oczekiwania. | Ponowić połączenie Bridge’a oraz sprawdzić powrót obrazu i wykrywania po przerwie. |
+| Motorola FOCUS72-W | SafeHood skonfigurował Wi-Fi z Xiaomi, a kamera odpowiedziała w sieci testowego hotspotu Windows. Podgląd przez Hubble i ADB był próbą pomocniczą. | Znaleźć i potwierdzić bezpośredni obraz, a następnie wykrywanie, media i powrót po przerwie. |
+| Reolink E1 Pro / E330 | Kreator ma przygotowaną ścieżkę BLE ograniczoną do zgodnego profilu, z weryfikacją UID. | Próba fizycznego modelu od konfiguracji Wi-Fi po LIVE. |
+| DEKCO SafeArk | Przygotowano ekran konta, import i symulację deweloperską. | Integracja rzeczywistego konta i obrazu czeka na oficjalne API lub SDK producenta. |
+| DVRIP/XMeYe | Jest lokalny odbiór alarmów Androida i opcjonalny callback producenta. Włączenie ścieżki chmurowej zależy od konfiguracji FunSDK, konta i zdarzenia z konkretnego modelu. | Sprawdzić alarm fizycznej kamery i materiały przy wyłączonym telefonie. |
+| HomeKit | Kandydat do rozszerzenia wspólnego kreatora. | Wybrać i potwierdzić integrację. |
+
+Na zgodność składają się osobne wyniki parowania, dostępności, obrazu,
+wykrywania, zapisu zdjęcia i filmu, alertu oraz odzyskania połączenia.
+Sprawdzamy też, czy telefon lub Bridge są konieczne do działania danego
+modelu. [Kamery lokalne](local_camera_onboarding.md) · [Próby Wi-Fi i Motoroli](camera_hotspot_pairing.md) · [DVRIP/XMeYe](xm_camera_integration.md)
+
+## Regresje, które kształtują rozwiązanie
+
+- Zawieszony obraz może wystąpić przy nadal rosnącym zegarze odtwarzacza.
+  Próba na `robot…` ma sprawdzić powrót klatek po przerwie. Dla kamery,
+  która udostępnia kilka profili, jakość może się obniżyć po powtarzanych
+  zacięciach. Przy odzyskiwaniu adresu ONVIF rozpoznajemy kamerę po jej
+  stabilnym identyfikatorze. [Wznowienie podglądu](safehood_roadmap.md)
+- Dodatkowe połączenie z kamerą może zająć jej jedyny dostępny strumień.
+  Bridge wykorzystuje jeden strumień do bufora, klatek, wykrywania i mediów
+  w obsługiwanej ścieżce. Podgląd telefonu odgrywa rolę przy uzgadnianiu
+  zwolnienia sesji w ograniczonych kamerach. [Test generalny](safehood_acceptance_test.md)
+- Zdarzenie może dotrzeć przed plikiem albo w czasie przerwy sieci.
+  Kolejki czekają na potwierdzenie backendu i ponawiają wysyłkę. Zrzut
+  ruchu dobieramy do klatki wykrycia, żeby zapis pokazał moment zdarzenia.
+  [Klipy i ponowienia](ai_event_recordings.md)
+
+## Uruchamianie i sprawdzanie
+
+- Zwykła próba z Windows i Xiaomi używa tego samego lokalnego projektu
+  emulatorów dla aplikacji i Bridge’a. Zadania VS Code można odtworzyć
+  przez `node tools/setup_vscode_tasks.cjs`. Android startuje przez
+  `node tools/start_dev_android.cjs`. Dev stack importuje ostatni pełny
+  zapis kont i kamer. [Pilotaż](safehood_pilot.md) · [Java dla Firebase](firebase_java.md)
+- `npm --prefix functions run test:virtual-motion` sprawdza odbiór z
+  wirtualnych ONVIF/RTSP i MJPEG przez Bridge przy wyłączonym telefonie.
+  Test odczytuje zapisane zdjęcie i film oraz przechwytuje żądanie FCM.
+  Odbiór powiadomienia na telefonie przez LTE to osobna próba.
+  [Test generalny](safehood_acceptance_test.md)
+- Osobny projekt Firebase i aplikacja Android **SafeHood Pilot** służą
+  do LTE. Dla użytkownika docelowo jest jedna aplikacja na Wi-Fi i LTE.
+  Przed oceną pilotażu potrzeba prawdziwych materiałów i alertów
+  z kamery, działającego połączenia po awarii oraz prób prywatności.
+  [Pilotaż](safehood_pilot.md)
+
+## Aktualizowanie wiedzy
+
+Po potwierdzonej zmianie lub próbie zaktualizuj [bieżący stan](safehood_roadmap.md).
+Decyzję zmieniającą kształt produktu albo większy etap dopisz do
+[historii](safehood_history.md), wraz z datą i linkiem do zmiany lub testu.
+W przypadku urządzenia warto zapisać model, użyte środowisko, czynność
+i zaobserwowany wynik. Następna sesja zaczyna od tej bazy i od aktualnego
+planu na gałęzi `codex/mjpeg-camera-settings`.

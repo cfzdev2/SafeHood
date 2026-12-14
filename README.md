@@ -1,5 +1,7 @@
 # safehood
 
+[Dokumentacja SafeHood](docs/safehood_knowledge_base.md) opisuje założenia, architekturę, historię rozwoju i aktualny plan prac.
+
 A new Flutter project.
 
 ## Getting Started
