@@ -177,11 +177,16 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   włączonym wykrywaniu i zielony status „Monitoring przez Bridge” na liście.
   Zdarzenie z próby bez telefonu miało zdjęcie i odtwarzalny film.
   [Próby G04 i G09](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+- **14.12.** Na `robot…` zaliczono sprawdzenie obu ustawień wykrywania (G06).
+  „Tylko historia” zapisała ruch bez powiadomienia. W trybie „Wyłączone”
+  próba ruchu nie utworzyła nowego wpisu.
+  [Rejestr prób](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 
 ## Próby do domknięcia
 
-Na `robot…` następną próbą są ustawienia wykrywania (G06). Próbę
-automatycznego wznowienia monitoringu po przerwie (G15) użytkownik odłożył.
+Na `robot…` następną próbą jest sprawdzenie powiadomień przy krótkiej serii
+ruchów (G10). Próbę wznowienia monitoringu po przerwie (G15) użytkownik
+odłożył.
 G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
 projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki

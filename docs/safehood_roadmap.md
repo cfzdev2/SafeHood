@@ -46,6 +46,9 @@ Stan na 14 grudnia 2026.
   Po ustawieniu lokalnego RTSP obraz się ładuje, a na liście kamer wraca
   zielony status „Monitoring przez Bridge”.
   [Próba G04](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+- **Na `robot…` potwierdzono tryby „Tylko historia” i „Wyłączone” (G06).**
+  W trybie „Tylko historia” ruch zapisał się bez powiadomienia. Po wyłączeniu
+  wykrywania próba ruchu nie dodała wpisu.
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
@@ -129,8 +132,8 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Na `robot…` sprawdzić tryby „Tylko historia” i „Wyłączone” (G06).
-   Próbę G15 odkładamy. Po powrocie do niej sprawdzimy, czy po przerwie
+1. Na `robot…` sprawdzić powiadomienia przy kilku ruchach w krótkim
+   odstępie (G10). Próbę G15 odkładamy. Po powrocie do niej sprawdzimy, czy po przerwie
    w zasilaniu lub utracie Wi-Fi sam wraca zielony status monitoringu
    i zapisuje się nowe wykrycie. Do sprawdzenia pozostają też płynność
    LIVE przy większym ruchu (G04) i wpis bez dostępnego materiału (G09).
