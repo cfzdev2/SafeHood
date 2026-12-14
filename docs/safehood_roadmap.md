@@ -14,10 +14,16 @@ Stan na 14 grudnia 2026.
   MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
   w historii pojawiło się zdarzenie z godziny wpisania `ruch` w terminalu
   symulatora, wraz ze zdjęciem i filmem.
-- **Najbliższy krok to próba na fizycznej kamerze `robot…`.** Otworzyć
-  zapisaną kamerę i potwierdzić podgląd. Przy ustawieniu „Historia i alert”
-  wyjść z LIVE i sprawdzić, czy pojawi się „Monitoring przez Bridge”.
-  Następnie wywołać ruch przed kamerą przy wyłączonym Xiaomi.
+- **Fizyczna kamera `robot…` traci podgląd po wyjściu z LIVE (G04).**
+  Na Xiaomi obraz pojawił się po włączeniu kamery. Po powrocie do listy
+  oba statusy były czerwone. Po kilku minutach karta pokazała „Dostępna
+  z telefonu”, a Bridge dalej nie potwierdzał odbioru. Przy ponownym
+  otwarciu nie pojawił się obraz.
+- **Najbliższy krok to sprawdzenie ponownego otwarcia LIVE na `robot…`.**
+  Na tej kamerze wyłączyć wykrywanie, poczekać na zwolnienie strumienia
+  i sprawdzić dwa kolejne wejścia do podglądu. Zapisać status i log
+  Bridge’a z chwili wystąpienia błędu. Próba zapisu przy wyłączonym Xiaomi
+  czeka na stabilne połączenie Bridge’a z fizyczną kamerą.
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
