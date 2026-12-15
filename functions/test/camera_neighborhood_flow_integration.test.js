@@ -390,4 +390,70 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
         await assert.rejects(fetchClip(neighborId, id),
             {code: "permission-denied"});
       });
+
+  await t.test("sąsiad bez kamery tworzy zgłoszenie i wysyła jeden alert",
+      async () => {
+        assert.equal((await db.collection(`users/${neighborId}/cameras`)
+            .get()).empty, true);
+        const draft = {
+          title: "Podejrzany pojazd",
+          description: "  Auto stoi przy wjeździe.  ",
+          requestId: randomUUID(),
+        };
+        await assert.rejects(functions.createIncident.run({data: draft}),
+            {code: "unauthenticated"});
+        await assert.rejects(functions.createIncident.run({
+          auth: {uid: neighborId, token: {email_verified: false}},
+          data: draft,
+        }), {code: "permission-denied"});
+
+        const pushStart = pushes.length;
+        const create = (data) =>
+          callAs(functions.createIncident, neighborId, data);
+        const [first, retry] = await Promise.all([
+          create(draft), create(draft),
+        ]);
+        assert.deepEqual(retry, first);
+        assert.equal(first.cameraId, null);
+        assert.equal(first.cameraName, null);
+        assert.equal(first.description, "Auto stoi przy wjeździe.");
+        assert.deepEqual(new Set(first.participantIds),
+            new Set([neighborId, ownerId, mutedId]));
+        assert.deepEqual(pushes.slice(pushStart).map((push) => [
+          push.token, push.data.type, push.data.incidentId,
+        ]), [[tokenFor(ownerId), "incident", first.id]]);
+
+        const reportRef = (user) =>
+          doc(user.firestore(), "incidents", first.id);
+        const report = (await getDoc(reportRef(owner))).data();
+        assert.equal(report.reporterId, neighborId);
+        assert.equal(report.hasRecording, false);
+        assert.equal(report.eventMediaShared, undefined);
+        assert.equal(report.cameraId, null);
+        const mutedReport = await getDoc(reportRef(signedIn(mutedId)));
+        assert.equal(mutedReport.exists(), true);
+        await assertFails(getDoc(reportRef(signedIn(farId))));
+        await assert.rejects(fetchClip(ownerId, first.id),
+            {code: "permission-denied"});
+        await assert.rejects(callAs(functions.updateIncidentLive, neighborId, {
+          action: "start", incidentId: first.id,
+        }), {code: "failed-precondition"});
+        await assert.rejects(create({...draft, title: "Kradzież"}),
+            {code: "already-exists"});
+        assert.equal(pushes.length, pushStart + 1);
+      });
+
+  await t.test("zgłoszenie z kamery nadal wymaga własnego urządzenia",
+      async () => {
+        const draft = {title: "Nietypowa aktywność", cameraId};
+        await assert.rejects(
+            callAs(functions.createIncident, neighborId, draft),
+            {code: "not-found"});
+        await assert.rejects(callAs(functions.createIncident, ownerId, {
+          ...draft, cameraId: "",
+        }), {code: "invalid-argument"});
+        const original = await callAs(functions.createIncident, ownerId, draft);
+        assert.equal(original.cameraId, cameraId);
+        assert.equal(original.cameraName, "Kamera testowa");
+      });
 });

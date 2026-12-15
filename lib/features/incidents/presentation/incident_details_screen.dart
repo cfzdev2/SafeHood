@@ -321,18 +321,14 @@ class _IncidentDetailsScreenState
                     incident.reporterName,
                   ),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(
-                    Icons.videocam_outlined,
+                if (incident.cameraName.isNotEmpty) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.videocam_outlined),
+                    title: const Text('Kamera'),
+                    subtitle: Text(incident.cameraName),
                   ),
-                  title: const Text(
-                    'Kamera',
-                  ),
-                  subtitle: Text(
-                    incident.cameraName,
-                  ),
-                ),
+                ],
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(
@@ -408,15 +404,17 @@ class _IncidentDetailsScreenState
                   subtitle: Text('Pojawi się, gdy kamera zapisze nagranie.'),
                 ),
               ),
-            const SizedBox(height: 16),
-            Text(
-              'Transmisja na żywo',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+            if (incident.cameraId.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Transmisja na żywo',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            IncidentLivePanel(key: ValueKey(incident.id), incident: incident),
+              const SizedBox(height: 8),
+              IncidentLivePanel(key: ValueKey(incident.id), incident: incident),
+            ],
           ] else if (incident.eventMediaShared || incident.eventClipShared)
             const Card(
               child: ListTile(

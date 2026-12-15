@@ -896,172 +896,124 @@ exports.createIncident = onCall(
     },
     async (request) => {
       if (!request.auth) {
-        throw new HttpsError(
-            "unauthenticated",
-            "Musisz być zalogowany.",
-        );
+        throw new HttpsError("unauthenticated", "Musisz być zalogowany.");
       }
 
-      const uid =
-          request.auth.uid;
-
-      const data =
-          request.data || {};
-
-      const cameraId =
-          typeof data.cameraId ===
-          "string" ?
-            data.cameraId.trim() :
-            "";
-
-      const title =
-          typeof data.title ===
-          "string" ?
-            data.title.trim() :
-            "";
-
-      const description =
-          typeof data.description ===
-          "string" ?
-            data.description.trim() :
-            "";
-
-      if (!cameraId) {
-        throw new HttpsError(
-            "invalid-argument",
-            "Brak identyfikatora kamery.",
-        );
+      const {uid, token} = request.auth;
+      const data = request.data || {};
+      const hasCamera = data.cameraId !== undefined;
+      let cameraId = null;
+      if (hasCamera) {
+        try {
+          cameraId = normalizeDocumentId(data.cameraId, "Identyfikator kamery");
+        } catch (error) {
+          throw new HttpsError("invalid-argument", error.message);
+        }
+      } else if (token?.email_verified !== true) {
+        throw new HttpsError("permission-denied",
+            "Potwierdź adres e-mail, aby dodać zgłoszenie.");
       }
 
-      if (!allowedIncidentTypes
-          .has(title)) {
-        throw new HttpsError(
-            "invalid-argument",
-            "Nieprawidłowy rodzaj zgłoszenia.",
-        );
+      const title = typeof data.title === "string" ? data.title.trim() : "";
+      const description = typeof data.description === "string" ?
+        data.description.trim() : "";
+      const requestId = data.requestId ?? null;
+
+      if (!allowedIncidentTypes.has(title)) {
+        throw new HttpsError("invalid-argument",
+            "Nieprawidłowy rodzaj zgłoszenia.");
       }
 
       if (description.length > 500) {
-        throw new HttpsError(
-            "invalid-argument",
+        throw new HttpsError("invalid-argument",
             "Opis może mieć maksymalnie 500 znaków.",
         );
       }
 
-      const cameraSnapshot =
-          await db
-              .collection("users")
-              .doc(uid)
-              .collection("cameras")
-              .doc(cameraId)
-              .get();
-
-      if (!cameraSnapshot.exists) {
-        throw new HttpsError(
-            "not-found",
-            "Nie znaleziono kamery.",
-        );
+      if (requestId !== null && (typeof requestId !== "string" ||
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(requestId))) {
+        throw new HttpsError("invalid-argument",
+            "Nieprawidłowy identyfikator zgłoszenia.");
       }
 
-      const cameraData =
-          cameraSnapshot.data();
+      let cameraName = null;
+      if (cameraId !== null) {
+        const camera = (await db.collection("users").doc(uid)
+            .collection("cameras").doc(cameraId).get()).data();
+        if (!camera) {
+          throw new HttpsError("not-found", "Nie znaleziono kamery.");
+        }
+        cameraName = camera.name || "Kamera";
+      }
 
-      const nearbyContext =
-          await getNearbyContext(
-              uid,
-          );
-
-      const currentUser =
-          nearbyContext.currentUser;
-
-      const nearbyUsers =
-          nearbyContext.nearbyUsers;
-
-      const reporterName =
-          currentUser.firstName ||
-          "Użytkownik";
-
-      const cameraName =
-          cameraData.name ||
-          "Kamera";
-
-      const participantIds = [
-        uid,
-        ...nearbyUsers.map(
-            (user) => user.id,
-        ),
-      ];
-
-      const nowMillis =
-          Date.now();
-
-      const expiresAtMillis =
-          nowMillis +
-          60 * 60 * 1000;
-
-      const document =
-          db.collection("incidents")
-              .doc();
-
-      await document.set({
+      const {currentUser, nearbyUsers} = await getNearbyContext(uid);
+      const reporterName = currentUser.firstName || "Użytkownik";
+      const nowMillis = Date.now();
+      const incidents = db.collection("incidents");
+      const document = requestId === null ? incidents.doc() : incidents.doc(
+          createHash("sha256").update(JSON.stringify([uid, requestId]))
+              .digest("hex"),
+      );
+      const draft = {
         reporterId: uid,
         reporterName,
         cameraId,
         cameraName,
         title,
-        description:
-            description.length > 0 ?
-              description :
-              null,
-        createdAt:
-            Timestamp.fromMillis(
-                nowMillis,
-            ),
-        expiresAt:
-            Timestamp.fromMillis(
-                expiresAtMillis,
-            ),
+        description: description || null,
+        createdAt: Timestamp.fromMillis(nowMillis),
+        expiresAt: Timestamp.fromMillis(nowMillis + 60 * 60 * 1000),
         status: "active",
         hasRecording: false,
-        recordingDurationSeconds:
-            null,
-        participantIds,
+        recordingDurationSeconds: null,
+        participantIds: [uid, ...nearbyUsers.map((user) => user.id)],
+      };
+
+      const {incident, created} = await db.runTransaction(async (tx) => {
+        if (requestId !== null) {
+          const previous = (await tx.get(document)).data();
+          if (previous) {
+            if (previous.reporterId !== uid || previous.cameraId !== cameraId ||
+                previous.title !== title ||
+                previous.description !== draft.description) {
+              throw new HttpsError("already-exists",
+                  "Zgłoszenie zostało już wysłane. Sprawdź listę zgłoszeń.");
+            }
+            return {incident: previous, created: false};
+          }
+        }
+        tx.create(document, draft);
+        return {incident: draft, created: true};
       });
 
-      try {
-        await sendIncidentNotifications({
-          reporterId: uid,
-          reporterName,
-          incidentId:
-              document.id,
-          title,
-          nearbyUsers,
-        });
-      } catch (error) {
-        console.error(
-            "PUSH: nie udało się wysłać " +
-            "powiadomień o zgłoszeniu",
-            error,
-        );
+      if (created) {
+        try {
+          await sendIncidentNotifications({
+            reporterId: uid,
+            reporterName,
+            incidentId: document.id,
+            title,
+            nearbyUsers,
+          });
+        } catch (error) {
+          console.error("PUSH: nie udało się wysłać powiadomień o zgłoszeniu",
+              error);
+        }
       }
 
       return {
         id: document.id,
         reporterId: uid,
-        reporterName,
-        cameraId,
-        cameraName,
-        title,
-        description:
-            description.length > 0 ?
-              description :
-              null,
-        createdAtMillis:
-            nowMillis,
-        expiresAtMillis,
-        participantIds,
-        participantCount:
-            participantIds.length,
+        reporterName: incident.reporterName,
+        cameraId: incident.cameraId,
+        cameraName: incident.cameraName,
+        title: incident.title,
+        description: incident.description,
+        createdAtMillis: incident.createdAt.toMillis(),
+        expiresAtMillis: incident.expiresAt.toMillis(),
+        status: incident.status,
+        participantIds: incident.participantIds,
+        participantCount: incident.participantIds.length,
       };
     },
 );

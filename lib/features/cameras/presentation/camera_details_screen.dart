@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:video_player/video_player.dart';
-import '../../incidents/data/incident_service.dart';
+import '../../incidents/presentation/incident_report_dialog.dart';
 import '../data/camera_provider_factory.dart';
 import '../data/camera_live_session.dart';
 import '../data/live_motion_monitor.dart';
@@ -375,47 +375,16 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
   }
 
   Future<void> _reportProblem(BuildContext context) async {
-    final result = await showDialog<_IncidentFormResult>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return const _ReportIncidentDialog();
-      },
+    final incident = await showIncidentReportDialog(
+      context,
+      cameraId: widget.camera.id,
+      cameraName: widget.camera.name,
     );
 
-    if (result == null || !context.mounted) {
-      return;
-    }
-
-    try {
-      await IncidentService().createIncident(
-        cameraId: widget.camera.id,
-        cameraName: widget.camera.name,
-        title: result.title,
-        description: result.description,
-      );
-
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Zgłoszenie zostało utworzone.')),
-      );
-    } catch (error) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Nie udało się utworzyć '
-            'zgłoszenia. Spróbuj ponownie.',
-          ),
-        ),
-      );
-    }
+    if (incident == null || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Zgłoszenie zostało utworzone.')),
+    );
   }
 
   Future<void> _openLiveFullscreen() async {
@@ -776,151 +745,6 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
           ),
         );
       },
-    );
-  }
-}
-
-class _IncidentFormResult {
-  final String title;
-  final String description;
-
-  const _IncidentFormResult({required this.title, required this.description});
-}
-
-class _ReportIncidentDialog extends StatefulWidget {
-  const _ReportIncidentDialog();
-
-  @override
-  State<_ReportIncidentDialog> createState() => _ReportIncidentDialogState();
-}
-
-class _ReportIncidentDialogState extends State<_ReportIncidentDialog> {
-  static const List<String> incidentTypes = [
-    'Podejrzana osoba',
-    'Próba włamania',
-    'Kradzież',
-    'Podejrzany pojazd',
-    'Nietypowa aktywność',
-    'Inne',
-  ];
-
-  String selectedType = incidentTypes.first;
-
-  String description = '';
-  bool isClosing = false;
-
-  Future<void> _closeDialog({_IncidentFormResult? result}) async {
-    if (isClosing) {
-      return;
-    }
-
-    setState(() {
-      isClosing = true;
-    });
-
-    FocusManager.instance.primaryFocus?.unfocus();
-
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-
-    if (!mounted) {
-      return;
-    }
-
-    Navigator.of(context).pop(result);
-  }
-
-  void _submit() {
-    _closeDialog(
-      result: _IncidentFormResult(
-        title: selectedType,
-        description: description.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Zgłoś problem'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: selectedType,
-              decoration: const InputDecoration(
-                labelText: 'Rodzaj zdarzenia',
-                border: OutlineInputBorder(),
-              ),
-              items: incidentTypes
-                  .map(
-                    (type) => DropdownMenuItem<String>(
-                      value: type,
-                      child: Text(type),
-                    ),
-                  )
-                  .toList(),
-              onChanged: isClosing
-                  ? null
-                  : (value) {
-                      if (value == null) {
-                        return;
-                      }
-
-                      setState(() {
-                        selectedType = value;
-                      });
-                    },
-            ),
-
-            const SizedBox(height: 16),
-
-            TextField(
-              enabled: !isClosing,
-              maxLines: 4,
-              onChanged: (value) {
-                description = value;
-              },
-              decoration: const InputDecoration(
-                labelText: 'Opis (opcjonalnie)',
-                hintText:
-                    'Np. osoba chodzi przy '
-                    'zaparkowanych samochodach...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            const Text(
-              'Zgłoszenie będzie aktywne '
-              'przez maksymalnie 60 minut.',
-              style: TextStyle(fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: isClosing
-              ? null
-              : () {
-                  _closeDialog();
-                },
-          child: const Text('Anuluj'),
-        ),
-        FilledButton.icon(
-          onPressed: isClosing ? null : _submit,
-          icon: isClosing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.warning_amber),
-          label: const Text('Utwórz zgłoszenie'),
-        ),
-      ],
     );
   }
 }

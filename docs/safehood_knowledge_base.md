@@ -37,9 +37,11 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   czacie. LIVE wymaga osobnej zgody właściciela, którą można cofnąć.
   [Próba zgłoszenia G11–G14](safehood_acceptance_test.md)
 - **Społeczność działa również dla osoby bez kamery.** Może ona przeglądać
-  zgłoszenia, otrzymywać alerty, reagować i korzystać z czatu. Zgłoszenie
-  ręczne bez kamery jest celem produktu. Obecne wywołanie `createIncident`
-  przyjmuje identyfikator kamery właściciela. [Plan produktu](safehood_roadmap.md)
+  zgłoszenia, otrzymywać alerty, reagować i korzystać z czatu. Przycisk
+  „Zgłoś problem” w zakładce „Zgłoszenia” otwiera formularz ręcznego
+  zgłoszenia na zweryfikowanym koncie. Backend dobiera sąsiadów na podstawie
+  lokalizacji zapisanej w profilu. Ponowienie tego samego formularza
+  zachowuje jedno zgłoszenie. [Plan produktu](safehood_roadmap.md)
 - **Jedno darmowe wydanie.** Obejmuje ruch, osoby i pojazdy tam, gdzie
   jest potwierdzone źródło ich rozpoznania, historię z mediami, alerty
   i zgłoszenia. Do decyzji o Plus wrócimy po sprawdzeniu zainteresowania

@@ -4,7 +4,7 @@
 
 ## Stan bieżący
 
-Stan na 14 grudnia 2026.
+Stan na 15 grudnia 2026.
 
 - **Pierwsze wydanie ma jeden darmowy wariant.** Priorytetem są stabilny
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
@@ -49,6 +49,11 @@ Stan na 14 grudnia 2026.
 - **Na `robot…` potwierdzono tryby „Tylko historia” i „Wyłączone” (G06).**
   W trybie „Tylko historia” ruch zapisał się bez powiadomienia. Po wyłączeniu
   wykrywania próba ruchu nie dodała wpisu.
+- **Konto bez kamery może utworzyć ręczne zgłoszenie.** W zakładce
+  „Zgłoszenia” przycisk „Zgłoś problem” otwiera formularz kategorii i opisu.
+  Backend dobiera sąsiadów z okolicy zapisanej w profilu i rozpoznaje
+  ponowienie wysyłki tego samego formularza.
+  [Zasady zgłoszeń](safehood_knowledge_base.md#zasady-produktu)
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG
@@ -132,16 +137,15 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność do pilotażu
 
-1. Na `robot…` sprawdzić powiadomienia przy kilku ruchach w krótkim
-   odstępie (G10). Próbę G15 odkładamy. Po powrocie do niej sprawdzimy, czy po przerwie
-   w zasilaniu lub utracie Wi-Fi sam wraca zielony status monitoringu
-   i zapisuje się nowe wykrycie. Do sprawdzenia pozostają też płynność
-   LIVE przy większym ruchu (G04) i wpis bez dostępnego materiału (G09).
-   Dla Motoroli i kolejnych modeli prowadzimy własne próby. Do pilotażu
-   dopuszczamy modele, które przeszły cały przepływ.
+1. Ręczne próby kamer i alertów odkładamy do wspólnej sesji odbioru.
+   Na `robot…` pozostają liczba powiadomień po krótkiej serii ruchu (G10),
+   wznowienie monitoringu i zapis po przerwie zasilania lub Wi-Fi (G15),
+   płynność LIVE przy większym ruchu (G04) i wpis bez dostępnego materiału
+   (G09). Do pilotażu dopuszczamy modele, które przeszły cały przepływ.
 2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
    jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
    otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
+   Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
 3. Potwierdzić dostarczenie powiadomienia i odtwarzanie nagrania na LTE
    na osobnym projekcie Firebase. Po przejściu prób dać darmową wersję
    kilku osobom do używania i zebrać ich opinie.
@@ -152,9 +156,10 @@ punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
 npm --prefix functions run test:free-flow
 ```
 
-Test korzysta z osobnego projektu emulatorów. Wysyła zdarzenie przez
-handler Bridge, zapisuje zdjęcie i ponawia to samo zgłoszenie.
-Sprawdza reguły dostępu i odbiorców, przechwytując wiadomości FCM.
+Test korzysta z osobnego projektu emulatorów. Zapisuje zdarzenie i zdjęcie
+z Bridge’a, a potem sprawdza zgłoszenie ze zdarzenia oraz ręczne zgłoszenie
+z konta bez kamery. Sprawdza reguły dostępu, ponowienie wysyłki i odbiorców,
+przechwytując wiadomości FCM.
 Dostarczenie push na telefon i wykrycie z rzeczywistego obrazu są
 osobnym testem. Do próby na urządzeniach używamy kont testowych.
 

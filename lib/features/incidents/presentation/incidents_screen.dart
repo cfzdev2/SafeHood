@@ -6,6 +6,7 @@ import '../../../core/state/app_state.dart';
 import '../data/incident_service.dart';
 import '../domain/incident.dart';
 import 'incident_details_screen.dart';
+import 'incident_report_dialog.dart';
 
 class IncidentsScreen extends StatefulWidget {
   final AppState appState;
@@ -50,6 +51,17 @@ class _IncidentsScreenState
     super.dispose();
   }
 
+  Future<void> _reportIncident() async {
+    final incident = await showIncidentReportDialog(context);
+    if (incident == null || !mounted) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => IncidentDetailsScreen(incident: incident),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -57,6 +69,12 @@ class _IncidentsScreenState
         title: const Text(
           'Zgłoszenia',
         ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'report-incident',
+        onPressed: _reportIncident,
+        icon: const Icon(Icons.warning_amber),
+        label: const Text('Zgłoś problem'),
       ),
       body: StreamBuilder<List<Incident>>(
         stream:
@@ -124,14 +142,6 @@ class _IncidentsScreenState
                         fontWeight:
                             FontWeight.bold,
                       ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Gdy zgłosisz problem '
-                      'z poziomu kamery, '
-                      'pojawi się tutaj.',
-                      textAlign:
-                          TextAlign.center,
                     ),
                   ],
                 ),
@@ -322,8 +332,9 @@ class _IncidentCard
                     const SizedBox(height: 6),
 
                     Text(
-                      '${incident.reporterName} '
-                      '• ${incident.cameraName}',
+                      incident.cameraName.isEmpty
+                          ? incident.reporterName
+                          : '${incident.reporterName} • ${incident.cameraName}',
                     ),
 
                     const SizedBox(height: 4),

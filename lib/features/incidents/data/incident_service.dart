@@ -179,9 +179,12 @@ class IncidentService {
     );
   }
 
+  String newIncidentRequestId() => _incidents.doc().id;
+
   Future<Incident> createIncident({
-    required String cameraId,
-    required String cameraName,
+    String? cameraId,
+    String? cameraName,
+    String? requestId,
     required String title,
     String? description,
   }) async {
@@ -199,7 +202,8 @@ class IncidentService {
     );
 
     final result = await callable.call({
-      'cameraId': cameraId,
+      'cameraId': ?cameraId,
+      'requestId': ?requestId,
       'title': title,
       'description':
           description?.trim() ?? '',
@@ -255,10 +259,10 @@ class IncidentService {
               'Użytkownik',
       cameraId:
           data['cameraId'] as String? ??
-              cameraId,
+              cameraId ?? '',
       cameraName:
           data['cameraName'] as String? ??
-              cameraName,
+              cameraName ?? '',
       title:
           data['title'] as String? ??
               title,
@@ -272,7 +276,9 @@ class IncidentService {
           DateTime.fromMillisecondsSinceEpoch(
         expiresAtMillis,
       ),
-      status: IncidentStatus.active,
+      status: data['status'] == 'resolved'
+          ? IncidentStatus.resolved
+          : IncidentStatus.active,
       hasRecording: false,
       participantIds: participantIds,
     );

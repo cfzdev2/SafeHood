@@ -181,12 +181,16 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   „Tylko historia” zapisała ruch bez powiadomienia. W trybie „Wyłączone”
   próba ruchu nie utworzyła nowego wpisu.
   [Rejestr prób](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+- **15.12.** Użytkownik odłożył ręczną próbę serii alertów (G10) wraz
+  z podobnymi próbami kamery. W darmowej wersji dodaliśmy ręczne zgłoszenie
+  z zakładki „Zgłoszenia”. Korzysta z lokalizacji zapisanej w profilu,
+  a ponowienie wysłania zachowuje jeden wpis i jeden alert dla odbiorcy.
+  [Plan darmowego wydania](safehood_roadmap.md)
 
 ## Próby do domknięcia
 
-Na `robot…` następną próbą jest sprawdzenie powiadomień przy krótkiej serii
-ruchów (G10). Próbę wznowienia monitoringu po przerwie (G15) użytkownik
-odłożył.
+Na `robot…` odkładamy próbę powiadomień przy krótkiej serii ruchów (G10)
+i automatyczne wznowienie monitoringu po przerwie (G15).
 G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
 projektu Firebase.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki

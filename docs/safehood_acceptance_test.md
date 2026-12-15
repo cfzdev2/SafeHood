@@ -1,6 +1,6 @@
 # SafeHood — dalsze prace i test generalny
 
-Wyniki prób sprzętowych według stanu na **14.12.2026**.
+Wyniki prób sprzętowych według stanu na **15.12.2026**.
 Pakiet zmian z 23.11.2026 jest na gałęzi `codex/unify-camera-wizard`.
 
 ## Wymaganie produktu
@@ -139,6 +139,8 @@ po zmianie konta i wywołaniu osobnego zdarzenia testowego.
 Próba zgłoszenia na dwóch kontach jest odłożona na prośbę Macieja.
 Po powrocie do niej wykonamy razem G11–G14, w tym odczyt zdjęcia i filmu
 u sąsiada oraz przyznanie i odebranie dostępu do obrazu.
+Na koncie sąsiada sprawdzimy też formularz „Zgłoś problem” w zakładce
+„Zgłoszenia” i odczyt ręcznego zgłoszenia na uprawnionym koncie.
 
 ## Rejestr prób na sprzęcie
 
@@ -157,7 +159,7 @@ wcześniejszego sukcesu podglądu na wyniki monitoringu, nagrań czy powiadomie�
 | G07 — P0 | Przy działającym niezależnym odbiorniku zamykamy SafeHood i przełączamy telefon z domowego Wi-Fi na dane komórkowe. Wywołujemy ruch. | Zdarzenie i alert docierają mimo zamkniętej aplikacji i braku lokalnego połączenia telefonu z kamerą. Sam test G05 nie zalicza tej próby. | ODŁOŻONE. Do sprawdzenia na danych komórkowych na osobnym projekcie Firebase. |
 | G08 — P0 | Wyłączamy telefon, wywołujemy ruch i notujemy godzinę; potem włączamy telefon i sprawdzamy historię. | Backend zapisał zdarzenie w czasie, gdy telefon był wyłączony. Nie wymagamy otrzymania push na wyłączonym telefonie. | **ZALICZONE** na symulatorze MJPEG i fizycznej kamerze `robot…` przez Bridge 14.12.2026. Przy `robot…` w historii był film, a po powrocie Xiaomi do Wi-Fi pojawiło się powiadomienie. |
 | G09 | Zdjęcie i film z prawdziwego zdarzenia, następnie zdarzenie bez dostępnego materiału. | Właściwa kamera, moment i pomieszczenie; film daje się odtworzyć. Przy braku pliku jest informacja o braku materiału, a nie demonstracyjne zdjęcie/film. | Na `robot…` potwierdzono zdjęcie i odtworzenie filmu ze zdarzenia z próby G08. Pozostaje próba wpisu bez dostępnego materiału. |
-| G10 | Kilka ruchów w jednym epizodzie i ponowienie wysyłki. | Agregacja i odstęp alertów działają zgodnie z ustawieniami; brak zdublowanych zgłoszeń i powiadomień od ponowienia. | Backend 40/40 w `bridge_camera_event_snapshot.test.js`, w tym grupowanie ruchu, odstęp alertów i ponowienia wysyłki. Następna próba to alerty na Xiaomi przy ruchu przed `robot…`. |
+| G10 | Kilka ruchów w jednym epizodzie i ponowienie wysyłki. | Agregacja i odstęp alertów działają zgodnie z ustawieniami; brak zdublowanych zgłoszeń i powiadomień od ponowienia. | Backend 40/40 w `bridge_camera_event_snapshot.test.js`. **ODŁOŻONE** 15.12.2026 dla ręcznej próby alertów na Xiaomi przy `robot…`. |
 | G11 | Właściciel tworzy zgłoszenie ze zdarzenia; konto B jest uprawnionym sąsiadem. | Prywatne wykrycie nie alarmuje sąsiadów automatycznie. Dopiero zgłoszenie trafia do właściwych osób. | ODŁOŻONE |
 | G12 | Konto B otwiera zgłoszenie, zdjęcie, film i udostępniony obraz. | Obraz jest w zgłoszeniu; B nie otrzymuje dostępu do prywatnej kamery, jej adresu ani danych logowania. | ODŁOŻONE |
 | G13 | Autor zatrzymuje udostępnianie lub zgłoszenie wygasa; osoba spoza uczestników próbuje odczytu. | Obraz wygasa i dostęp zostaje odebrany. Brak stale odtwarzanych starych klatek udających LIVE. | ODŁOŻONE |
@@ -170,6 +172,9 @@ wcześniejszego sukcesu podglądu na wyniki monitoringu, nagrań czy powiadomie�
 | G20 | Po zaliczeniu prób podstawowych: kilka godzin działania bez interakcji i następnie próba przez noc. | Zdarzenia nadal zapisują się we właściwym czasie; brak narastających opóźnień, ciągłych restartów i fałszywego statusu ochrony. | ODŁOŻONE |
 
 ## Jak wykonamy próbę
+
+Próby fizyczne wykonamy w kolejnej sesji odbioru. W czasie prac nad
+darmowym wydaniem aktualizujemy ich status razem z wynikami automatycznymi.
 
 Najpierw wykonujemy G01 oraz G03–G10 na już dodanej chińskiej kamerze.
 G02 robimy jako osobny test kreatora; nie wymaga resetowania kamery przed
