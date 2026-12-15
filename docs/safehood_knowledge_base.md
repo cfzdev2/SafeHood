@@ -99,6 +99,16 @@ po przełączeniu na LTE. [Założenia pilotażu](safehood_pilot.md)
    zgłoszeniu wysyła pojedyncze klatki JPEG bez dźwięku, najwyżej przez
    10 minut lub do końca zgłoszenia. Obraz może dostarczać Bridge albo
    otwarty podgląd telefonu. [Reguły powiadomień](camera_alert_rules.md) · [Pilotaż](safehood_pilot.md)
+6. **Podgląd własnej kamery przez internet.** Przycisk **Podgląd zdalny**
+   korzysta z klatek Bridge’a sparowanego z kontem właściciela. Kamera musi
+   być przypisana do działającego Bridge’a i objęta jego monitoringiem.
+   Obraz w Firestore może odczytać tylko zweryfikowane konto właściciela.
+   Odbiornik wysyła klatki JPEG bez dźwięku z istniejącego strumienia.
+   Dla kamery działa jedna sesja podglądu z limitem 10 minut. Zamknięcie
+   podglądu usuwa bieżącą klatkę i uprawnienie Bridge’a. Po zerwaniu
+   połączenia uprawnienie wygasa najwyżej po 45 sekundach od ostatniego
+   odnowienia, a ostatnia klatka traci ważność po najwyżej 12 sekundach.
+   [Próba LTE](safehood_acceptance_test.md#warunki-publicznego-wydania)
 
 Bridge paruje się jednorazowym kodem, dostaje osobny sekret i może zostać
 odłączony od konta. Przesyła heartbeat oraz stan poszczególnych kamer.

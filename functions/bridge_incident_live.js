@@ -3,8 +3,10 @@
 const {hasBridgeInput} = require("./bridge_mjpeg");
 const {decodeJpegBase64, normalizeDocumentId} =
   require("./camera_event_snapshot");
-const {smallJpeg, maximumFrameBytes, minimumFrameInterval} =
+const {smallJpeg, maximumFrameBytes, minimumFrameInterval, leaseMillis,
+  removeLivePreview, validSessionId} =
   require("./incident_live");
+const {cameraLiveUntil} = require("./camera_live");
 
 /**
  * Restricted receiver API. Clients never receive the camera URI or login.
@@ -13,19 +15,52 @@ const {smallJpeg, maximumFrameBytes, minimumFrameInterval} =
  */
 function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
   now = Date.now}) {
-  const valid = (grant, report, camera, identity, timestamp) =>
-    grant?.ownerId === identity.ownerId &&
-    grant.bridgeId === identity.bridgeId &&
-    grant.expiresAt?.toMillis() > timestamp &&
-    report?.reporterId === identity.ownerId &&
-    report.cameraId === grant.cameraId && report.status === "active" &&
-    report.expiresAt?.toMillis() > timestamp &&
-    Array.isArray(report.participantIds) &&
-    report.participantIds.includes(identity.ownerId) &&
-    camera && !camera.deletionPending &&
-    camera.bridgeId === identity.bridgeId &&
-    hasBridgeInput(camera) &&
-    (!camera.monitoringMode || camera.monitoringMode === "bridge");
+  const until = (grant, report, camera, preview, identity) => {
+    if (grant.ownerId !== identity.ownerId ||
+        grant.bridgeId !== identity.bridgeId ||
+        preview?.sessionId !== grant.sessionId ||
+        preview?.publisher !== "bridge" ||
+        !camera || camera.deletionPending ||
+        camera.bridgeId !== identity.bridgeId || !hasBridgeInput(camera) ||
+        (camera.monitoringMode && camera.monitoringMode !== "bridge")) {
+      return 0;
+    }
+    if (grant.cameraPreview === true) return cameraLiveUntil(grant);
+    if (report?.reporterId !== identity.ownerId ||
+        report.cameraId !== grant.cameraId || report.status !== "active" ||
+        !Array.isArray(report.participantIds) ||
+        !report.participantIds.includes(identity.ownerId)) {
+      return 0;
+    }
+    return Math.min(
+        grant.expiresAt?.toMillis(), report.expiresAt?.toMillis(),
+    );
+  };
+
+  const references = (grant) => {
+    const camera = db.collection("users").doc(grant.ownerId)
+        .collection("cameras").doc(grant.cameraId);
+    const report = grant.cameraPreview === true ? null :
+      db.collection("incidents").doc(grant.incidentId);
+    const preview = (report || camera).collection("live").doc("current");
+    return {camera, report, preview};
+  };
+
+  const removeExpiredCameraPreview = async (entry, previewRef) => {
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(entry.ref);
+      // Renewal may have extended the authorization after the list query.
+      if (!current.exists || !current.updateTime.isEqual(entry.updateTime)) {
+        return;
+      }
+      const preview = (await transaction.get(previewRef)).data();
+      if (preview?.sessionId === entry.id) {
+        removeLivePreview(db, transaction, previewRef, preview);
+      } else {
+        transaction.delete(entry.ref);
+      }
+    });
+  };
 
   const list = async (request, response) => {
     if (request.method !== "POST") {
@@ -44,21 +79,27 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
       for (const entry of snapshot.docs) {
         const grant = entry.data();
         if (grant.ownerId !== identity.ownerId) continue;
-        const reportRef = db.collection("incidents").doc(grant.incidentId);
-        const cameraRef = db.collection("users").doc(identity.ownerId)
-            .collection("cameras").doc(grant.cameraId);
-        const [report, camera, preview] = await db.getAll(
-            reportRef, cameraRef, reportRef.collection("live").doc("current"),
+        const privateCamera = grant.cameraPreview === true;
+        if (privateCamera && request.body?.cameraPreviews !== true) continue;
+        const refs = references(grant);
+        const [camera, preview, report] = await db.getAll(
+            refs.camera, refs.preview, ...(refs.report ? [refs.report] : []),
         );
-        if (!valid(grant, report.data(), camera.data(), identity, now()) ||
-            preview.data()?.sessionId !== grant.sessionId ||
-            preview.data()?.publisher !== "bridge") {
-          await entry.ref.delete();
+        const end = until(grant, report?.data(), camera.data(), preview.data(),
+            identity);
+        if (!(end > now())) {
+          if (privateCamera) {
+            await removeExpiredCameraPreview(entry, refs.preview);
+          } else {
+            await entry.ref.delete();
+          }
           continue;
         }
         if (sessions.length < 25) {
           sessions.push({
-            incidentId: grant.incidentId, cameraId: grant.cameraId,
+            ...(privateCamera ? {cameraPreview: true} :
+              {incidentId: grant.incidentId}),
+            cameraId: grant.cameraId,
             sessionId: grant.sessionId,
             expiresAtMillis: grant.expiresAt.toMillis(),
           });
@@ -82,40 +123,49 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
         return;
       }
       const data = request.body || {};
-      const incidentId = normalizeDocumentId(data.incidentId, "incidentId");
+      const privateCamera = data.incidentId === undefined;
+      const target = normalizeDocumentId(
+          privateCamera ? data.cameraId : data.incidentId,
+          privateCamera ? "cameraId" : "incidentId",
+      );
       const sessionId = data.sessionId;
-      if (!/^[a-f0-9]{32}$/.test(sessionId || "")) throw new TypeError();
+      if (typeof sessionId !== "string" || !validSessionId.test(sessionId)) {
+        throw new TypeError();
+      }
       const jpeg = decodeJpegBase64(data.jpegBase64, {
         maximumBytes: maximumFrameBytes,
       });
       if (!smallJpeg(jpeg) || !Number.isSafeInteger(data.capturedAtMillis) ||
           now() - data.capturedAtMillis > 8000 ||
           data.capturedAtMillis - now() > 5000) throw new TypeError();
-      const reportRef = db.collection("incidents").doc(incidentId);
-      const previewRef = reportRef.collection("live").doc("current");
       const grantRef = db.collection("incidentLiveGrants").doc(sessionId);
       const accepted = await db.runTransaction(async (transaction) => {
-        const report = (await transaction.get(reportRef)).data();
-        const preview = (await transaction.get(previewRef)).data();
         const grant = (await transaction.get(grantRef)).data();
-        if (!grant || grant.incidentId !== incidentId ||
-            preview?.sessionId !== sessionId ||
-            preview.publisher !== "bridge") {
+        if (!grant || grant.sessionId !== sessionId ||
+            grant.ownerId !== identity.ownerId ||
+            grant.bridgeId !== identity.bridgeId ||
+            (grant.cameraPreview === true) !== privateCamera ||
+            (privateCamera ? grant.cameraId : grant.incidentId) !== target) {
           return null;
         }
-        const camera = (await transaction.get(db.collection("users")
-            .doc(identity.ownerId).collection("cameras").doc(grant.cameraId)))
-            .data();
+        const refs = references(grant);
+        const [camera, previewDocument, report] = await transaction.getAll(
+            refs.camera, refs.preview, ...(refs.report ? [refs.report] : []),
+        );
+        const preview = previewDocument.data();
         const timestamp = now();
-        if (!valid(grant, report, camera, identity, timestamp)) return null;
+        const end = until(grant, report?.data(), camera.data(), preview,
+            identity);
+        if (!(end > timestamp)) return null;
         if (preview.lastFrameAt &&
             timestamp - preview.lastFrameAt.toMillis() < minimumFrameInterval) {
           return false;
         }
-        transaction.set(previewRef, {sessionId, publisher: "bridge", jpeg,
+        transaction.set(refs.preview, {sessionId, publisher: "bridge", jpeg,
+          ...(privateCamera ? {bridgeId: identity.bridgeId} : {}),
           lastFrameAt: Timestamp.fromMillis(timestamp),
-          leaseUntil: Timestamp.fromMillis(Math.min(timestamp + 12000,
-              report.expiresAt.toMillis(), grant.expiresAt.toMillis())),
+          leaseUntil: Timestamp.fromMillis(Math.min(timestamp + leaseMillis,
+              end)),
         });
         return true;
       });
@@ -126,7 +176,8 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
       }
     } catch (error) {
       const invalid = error instanceof TypeError ||
-        ["invalid-id", "invalid-base64", "invalid-jpeg"].includes(error.code);
+        ["invalid-id", "invalid-base64", "invalid-jpeg", "too-large"]
+            .includes(error.code);
       response.status(invalid ? 400 : 500).json({
         error: invalid ? "Nieprawidłowa klatka transmisji." :
           "Nie udało się przesłać obrazu.",

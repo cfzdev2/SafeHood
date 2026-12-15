@@ -20,7 +20,7 @@ const validSessionId = /^[a-f0-9]{32}$/;
  * @param {Object} previewRef Current preview reference.
  * @param {Object|undefined} preview Stored preview.
  */
-function removeIncidentLivePreview(db, transaction, previewRef, preview) {
+function removeLivePreview(db, transaction, previewRef, preview) {
   if (!preview) return;
   transaction.delete(previewRef);
   if (preview.publisher === "bridge" &&
@@ -69,6 +69,19 @@ const cameraHasBridgeFrames = (camera, profile) => {
     normalizeCameraAiZoneConfiguration(camera).valid;
   return bridgeMotionEnabled(camera) ||
     (ai && camera.aiRecordingEnabled === true);
+};
+
+const cameraBridgeIsReady = async (transaction, owner, bridgeId, now) => {
+  if (typeof bridgeId !== "string" || !bridgeId || bridgeId.includes("/")) {
+    return false;
+  }
+  const [bridge, credential] = (await transaction.getAll(
+      owner.collection("bridges").doc(bridgeId),
+      owner.firestore.collection("bridgeCredentials").doc(bridgeId),
+  )).map((snapshot) => snapshot.data());
+  const age = now - bridge?.lastSeenAt?.toMillis?.();
+  return bridge?.status === "online" && age >= -5000 && age <= 90000 &&
+    credential?.status === "active" && credential.ownerId === owner.id;
 };
 
 /**
@@ -142,7 +155,7 @@ function createIncidentLiveHandler({
       }
       if (action === "stop") {
         if (preview && preview.sessionId === sessionId) {
-          removeIncidentLivePreview(db, transaction, previewRef, preview);
+          removeLivePreview(db, transaction, previewRef, preview);
         }
         return {ok: true};
       }
@@ -169,32 +182,17 @@ function createIncidentLiveHandler({
               "failed-precondition", "Kamera jest niedostępna.",
           );
         }
-        let bridge = null;
-        let credential = null;
-        if (camera?.bridgeId && typeof camera.bridgeId === "string" &&
-            !camera.bridgeId.includes("/")) {
-          bridge = (await transaction.get(db.collection("users")
-              .doc(auth.uid).collection("bridges").doc(camera.bridgeId)))
-              .data();
-          credential = (await transaction.get(db.collection("bridgeCredentials")
-              .doc(camera.bridgeId))).data();
-        }
-        const recent = (time) => time?.toMillis &&
-          timestamp - time.toMillis() >= -5000 &&
-          timestamp - time.toMillis() <= 90000;
         // Camera status can be offline while the phone releases a local
         // preview. Pick the paired receiver from its own heartbeat instead.
         const independent = cameraHasBridgeFrames(camera, profile) &&
-          bridge?.status === "online" && recent(bridge.lastSeenAt) &&
-          credential?.status === "active" && credential.ownerId === auth.uid;
+          await cameraBridgeIsReady(
+              transaction, userRef, camera.bridgeId, timestamp,
+          );
         const publisher = independent ? "bridge" : "phone";
         const expiresAtMillis = Math.min(
             end.toMillis(), timestamp + 10 * 60 * 1000,
         );
-        if (preview?.publisher === "bridge") {
-          transaction.delete(db.collection("incidentLiveGrants")
-              .doc(preview.sessionId));
-        }
+        removeLivePreview(db, transaction, previewRef, preview);
         if (independent) {
           transaction.set(db.collection("incidentLiveGrants").doc(sessionId), {
             ownerId: auth.uid, cameraId: incident.cameraId,
@@ -235,5 +233,6 @@ function createIncidentLiveHandler({
 
 module.exports = {
   createIncidentLiveHandler, smallJpeg, maximumFrameBytes, minimumFrameInterval,
-  removeIncidentLivePreview,
+  removeLivePreview, cameraHasBridgeFrames, cameraBridgeIsReady,
+  leaseMillis, validSessionId,
 };

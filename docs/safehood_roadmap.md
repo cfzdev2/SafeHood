@@ -72,6 +72,11 @@ Stan na 15 grudnia 2026.
   zapisanego lokalnie strumienia. Po potwierdzeniu klatek Bridge zapisuje
   wykrycia, zdjęcia i filmy również przy zamkniętej aplikacji.
   [Ustawienie adresu RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
+- **Podgląd zdalny właściciela.** Panel kamery ma osobny podgląd klatek
+  przez sparowany Bridge. Testy z emulatorem potwierdziły dostęp
+  właściciela, cofnięcie uprawnień i odbiór klatek z czterech
+  konfiguracji wirtualnych kamer.
+  [Scenariusz odbioru](safehood_acceptance_test.md#warunki-publicznego-wydania)
 - Próba LTE wymaga produkcyjnej lub testowej konfiguracji chmurowej.
   Właściciel ma odebrać alert, zobaczyć nagranie i uruchomić zdalny LIVE.
   Do sprawdzeń technicznych można użyć
@@ -152,10 +157,9 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
    Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
    Kolejne rodziny, w tym DVRIP/XMeYe, HomeKit i chmury producentów,
    potrzebują własnych integracji. [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
-2. Przygotować backend produkcyjny. Sprawdzić na LTE alert i odtworzenie
-   nagrania, a także zdalny LIVE właściciela z autoryzowanym źródłem wideo.
-   Testy automatyczne i potwierdzony lokalny podgląd pokrywają inne etapy
-   tego przepływu.
+2. Przygotować backend produkcyjny. Sprawdzić na LTE prywatny podgląd
+   klatek z Bridge’a, alert i odtworzenie nagrania. Zmierzyć opóźnienie,
+   płynność i transfer podglądu, żeby ocenić zakres potrzebny przy wydaniu.
 3. Ręczne próby kamer i alertów wykonać w sesji odbioru. Na `robot…`
    pozostają liczba powiadomień po krótkiej serii ruchu (G10), wznowienie
    monitoringu po przerwie zasilania lub Wi-Fi (G15), płynność LIVE przy

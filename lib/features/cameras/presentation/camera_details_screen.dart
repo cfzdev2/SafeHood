@@ -21,6 +21,7 @@ import 'widgets/camera_live_refresh_button.dart';
 import 'widgets/live_motion_status_tile.dart';
 import 'camera_recordings_screen.dart';
 import 'camera_snapshot_preview_screen.dart';
+import 'camera_live_preview_screen.dart';
 import '../data/camera_service.dart';
 import '../../camera_events/presentation/camera_event_live_screen.dart';
 
@@ -524,6 +525,14 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
     );
   }
 
+  Future<void> _openRemotePreview() async {
+    await _pushWithoutBackgroundLive<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CameraLivePreviewScreen(camera: widget.camera),
+      ),
+    );
+  }
+
   Widget _buildScrollableBody(
     BuildContext context, {
     required List<Widget> children,
@@ -618,6 +627,15 @@ class _CameraDetailsScreenState extends State<CameraDetailsScreen>
                 ),
               ),
 
+              if (widget.camera.hasLocalPreview &&
+                  widget.camera.bridgeId != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _openRemotePreview,
+                  icon: const Icon(Icons.public),
+                  label: const Text('Podgląd zdalny'),
+                ),
+              ],
               const SizedBox(height: 20),
 
               Text(

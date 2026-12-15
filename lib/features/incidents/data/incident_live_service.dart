@@ -4,12 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
-class IncidentLiveFrame {
-  const IncidentLiveFrame(this.jpeg, this.validUntil);
-
-  final Uint8List jpeg;
-  final DateTime validUntil;
-}
+import '../../../core/services/live_preview_frame.dart';
 
 class IncidentLiveShare {
   const IncidentLiveShare(this.id, this.independent, this.expiresAt);
@@ -36,26 +31,17 @@ class IncidentLiveShare {
 }
 
 class IncidentLiveService {
-  static const maximumFrameBytes = 128 * 1024;
+  static const maximumFrameBytes = LivePreviewFrame.maximumBytes;
   final _db = FirebaseFirestore.instance;
   final _functions = FirebaseFunctions.instanceFor(region: 'europe-central2');
 
-  Stream<IncidentLiveFrame?> watch(String incidentId) => _db
+  Stream<LivePreviewFrame?> watch(String incidentId) => _db
       .collection('incidents')
       .doc(incidentId)
       .collection('live')
       .doc('current')
       .snapshots(includeMetadataChanges: true)
-      .map((document) {
-        if (document.metadata.isFromCache) return null;
-        final data = document.data();
-        final jpeg = data?['jpeg'];
-        final lease = data?['leaseUntil'];
-        if (jpeg is! Blob || lease is! Timestamp) return null;
-        final bytes = jpeg.bytes;
-        if (bytes.length > maximumFrameBytes || bytes.length < 4) return null;
-        return IncidentLiveFrame(bytes, lease.toDate());
-      });
+      .map(LivePreviewFrame.read);
 
   Future<IncidentLiveShare?> status(String incidentId) async =>
       IncidentLiveShare.parse(await _call(incidentId, 'status'));

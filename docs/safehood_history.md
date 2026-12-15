@@ -201,6 +201,15 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   kamer dodanych samym RTSP. W emulatorze zapisał ruch, zdjęcie i
   15-sekundowy film z ich strumienia oraz wskazał brak lokalnego adresu
   przed jego skonfigurowaniem. [Plan publicznego wydania](safehood_roadmap.md#kolejność-przed-publicznym-wydaniem)
+- **15.12.** W panelu kamery dodaliśmy **Podgląd zdalny** właściciela.
+  Bridge wysyła klatki z istniejącego strumienia. Backend ogranicza dostęp
+  do sparowanego odbiornika i zweryfikowanego konta właściciela oraz
+  odwołuje uprawnienie po zamknięciu lub wygaśnięciu sesji.
+  Test z rzeczywistym procesem Bridge’a i emulatorami Firebase pokazał
+  klatki z wirtualnego ONVIF/RTSP, MJPEG, ONVIF z lokalnym adresem RTSP
+  oraz samodzielnego RTSP. W każdej konfiguracji zapis wykrycia nadal
+  dostarczył zdjęcie i 15-sekundowy film.
+  [Zakres i próba LTE](safehood_acceptance_test.md#warunki-publicznego-wydania)
 
 ## Próby do domknięcia
 

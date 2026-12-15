@@ -71,8 +71,9 @@ const {prepareGrant, checkSource, createIncidentClipHandler} =
 const {createIncidentSnapshotHandler, eventMediaFields,
   updateLinkedIncidentMedia} = require("./incident_event_media");
 const phoneClipWaitMillis = 2 * 60 * 1000;
-const {createIncidentLiveHandler, removeIncidentLivePreview} =
+const {createIncidentLiveHandler, removeLivePreview} =
   require("./incident_live");
+const {createCameraLiveHandler} = require("./camera_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
 const {createXmCameraApi} = require("./xm_camera");
 const {createCameraEndpointRecoveryHandler} =
@@ -850,6 +851,11 @@ exports.updateIncidentLive = onCall(
     createIncidentLiveHandler({db, Timestamp, HttpsError}),
 );
 
+exports.updateCameraLive = onCall(
+    {region: "europe-central2", timeoutSeconds: 10, maxInstances: 4},
+    createCameraLiveHandler({db, Timestamp, HttpsError}),
+);
+
 exports.resolveIncident = onCall(
     {region: "europe-central2"},
     async (request) => {
@@ -881,7 +887,7 @@ exports.resolveIncident = onCall(
 
         const previewRef = reference.collection("live").doc("current");
         const preview = (await transaction.get(previewRef)).data();
-        removeIncidentLivePreview(db, transaction, previewRef, preview);
+        removeLivePreview(db, transaction, previewRef, preview);
         transaction.update(reference, {
           status: "resolved",
           resolvedAt: FieldValue.serverTimestamp(),
@@ -3231,6 +3237,9 @@ exports.deleteCamera = onCall(
                       cameraData.name.trim() :
                       "Usunięta kamera";
 
+                const previewRef = cameraRef.collection("live").doc("current");
+                const preview = (await transaction.get(previewRef)).data();
+                removeLivePreview(db, transaction, previewRef, preview);
                 transaction.update(
                     cameraRef,
                     {

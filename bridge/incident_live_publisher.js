@@ -1,5 +1,8 @@
 'use strict';
 
+const isDocumentId = (id) => typeof id === 'string' &&
+  id.length > 0 && id.length <= 256 && !/[/\0]/.test(id);
+
 class IncidentLivePublisher {
   constructor({frameCache, publish, now = Date.now, maximumSessions = 25}) {
     Object.assign(this, {frameCache, publish, now, maximumSessions});
@@ -13,8 +16,8 @@ class IncidentLivePublisher {
     const desired = new Set();
     for (const value of instructions.slice(0, this.maximumSessions)) {
       if (!value || !/^[a-f0-9]{32}$/.test(value.sessionId) ||
-          typeof value.incidentId !== 'string' || !value.incidentId || value.incidentId.length > 256 || /[/\0]/.test(value.incidentId) ||
-          typeof value.cameraId !== 'string' || !value.cameraId || value.cameraId.length > 256 || /[/\0]/.test(value.cameraId) ||
+          !isDocumentId(value.cameraId) ||
+          (value.cameraPreview !== true && !isDocumentId(value.incidentId)) ||
           !Number.isFinite(value.expiresAtMillis) || value.expiresAtMillis <= this.now()) continue;
       desired.add(value.sessionId);
       if (!this.sessions.has(value.sessionId)) {
@@ -38,7 +41,9 @@ class IncidentLivePublisher {
     if (frame && frame.capturedAtMillis !== session.lastFrameAt && this.active < 4) {
       this.active++;
       try {
-        await this.publish({incidentId: session.incidentId, sessionId: session.sessionId,
+        const target = session.cameraPreview === true
+          ? {cameraId: session.cameraId} : {incidentId: session.incidentId};
+        await this.publish({...target, sessionId: session.sessionId,
           capturedAtMillis: frame.capturedAtMillis, jpegBase64: frame.jpeg.toString('base64')},
         session.controller.signal);
         session.lastFrameAt = frame.capturedAtMillis;

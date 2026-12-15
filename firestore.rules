@@ -405,6 +405,24 @@ service cloud.firestore {
   // bezpieczną funkcję Cloud Functions.
   allow delete:
     if false;
+
+  match /live/current {
+    function cameraMatchesBridge() {
+      let camera = get(
+        /databases/$(database)/documents/users/$(userId)/cameras/$(cameraId)
+      ).data;
+      return camera.get('deletionPending', false) == false
+          && camera.get('bridgeId', null) == resource.data.bridgeId;
+    }
+
+    allow get: if isCameraOwner()
+      && (resource == null || (
+        resource.data.leaseUntil is timestamp
+        && request.time < resource.data.leaseUntil
+        && cameraMatchesBridge()
+      ));
+    allow list, create, update, delete: if false;
+  }
 }
 
       match /bridges/{bridgeId} {

@@ -13,6 +13,7 @@ import '../../cameras/data/live_motion_monitor.dart';
 import '../../cameras/presentation/widgets/camera_live_placeholder.dart';
 import '../../cameras/presentation/widgets/camera_live_refresh_button.dart';
 import '../data/incident_live_service.dart';
+import '../../../core/services/live_preview_frame.dart';
 import '../domain/incident.dart';
 
 class IncidentLivePanel extends StatefulWidget {
@@ -32,7 +33,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
   final _auth = FirebaseAuth.instance;
   final _captureDelay = const Duration(milliseconds: 650);
   StreamSubscription<User?>? _authChanges;
-  StreamSubscription<IncidentLiveFrame?>? _frames;
+  StreamSubscription<LivePreviewFrame?>? _frames;
   Timer? _incidentExpiry;
   Timer? _frameExpiry;
   Timer? _retry;
@@ -40,7 +41,7 @@ class _IncidentLivePanelState extends State<IncidentLivePanel>
   Timer? _shareExpiry;
   CameraLiveSession? _session;
   LiveMotionMonitor? _motion;
-  IncidentLiveFrame? _frame;
+  LivePreviewFrame? _frame;
   String? _uid;
   IncidentLiveShare? _share;
   String? get _shareId => _share?.id;

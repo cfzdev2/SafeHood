@@ -202,3 +202,10 @@ połączenia. Wyniki zapisujemy dla modelu i wersji oprogramowania kamery.
 Ograniczenia transmisji i obsługi danego modelu pozostają jawne.
 Przed publikacją ponawiamy na backendzie chmurowym próbę odbioru alertu
 i odtworzenia nagrania na LTE oraz sprawdzamy zdalny LIVE właściciela.
+
+Do próby zdalnego podglądu pozostaw kamerę i sparowany Bridge w jej
+sieci lokalnej. Na telefonie wyłącz Wi-Fi i uruchom **Podgląd zdalny**
+w panelu monitorowanej kamery. Sprawdź zmianę obrazu podczas ruchu w kadrze,
+opóźnienie, czas do pierwszej klatki oraz zachowanie po wyjściu z ekranu
+i po chwilowej przerwie w LTE. Oczekiwany obraz to aktualizowane klatki
+JPEG bez dźwięku. Po wyjściu z podglądu sesja przestaje odbierać obraz.

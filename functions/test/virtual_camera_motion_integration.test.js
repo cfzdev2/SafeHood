@@ -76,6 +76,7 @@ const stopChild = async (result) => {
 
 const serveBridgeHandlers = async (functions) => {
   const names = new Set(["getBridgeConfiguration", "getBridgeIncidentLive",
+    "publishBridgeIncidentLive",
     "reportBridgeState", "ingestBridgeCameraEvent",
     "uploadBridgeCameraEventSnapshot", "uploadBridgeCameraEventClip"]);
   const server = http.createServer(async (req, res) => {
@@ -129,7 +130,7 @@ const imageHasSubject = (bytes) => {
   return bytes[18 * width + 32] > bytes[2 * width + 2] + 50;
 };
 
-test("Bridge saves motion while the phone is off", async (suite) => {
+test("Bridge saves motion and relays a private LIVE", async (suite) => {
   for (const key of ["FIRESTORE_EMULATOR_HOST",
     "FIREBASE_STORAGE_EMULATOR_HOST"]) {
     assert.match(process.env[key] || "", /^(127\.0\.0\.1|localhost):\d+$/,
@@ -311,8 +312,23 @@ test("Bridge saves motion while the phone is off", async (suite) => {
           return ["frames", "events_and_frames"]
               .includes(state.bridgeMonitoringSource);
         }, {ms: 40000, label: "odbiór klatek Bridge", check: checkChildren});
+        const controlLive = (data) => functions.updateCameraLive.run({
+          auth: {uid, token: {email_verified: true}}, data: {cameraId, ...data},
+        });
+        const {sessionId} = await controlLive({action: "start"});
+        const preview = owner.collection("cameras").doc(cameraId)
+            .collection("live").doc("current");
         // Accumulate pre-event footage before moving the subject into view.
         await delay(7000);
+        const firstFrame = await until(async () => {
+          const current = (await preview.get()).data();
+          return current?.sessionId === sessionId ? current.jpeg : null;
+        }, {ms: 20000, label: "prywatny obraz z Bridge’a",
+          check: checkChildren});
+        assert.ok(Buffer.isBuffer(firstFrame));
+        assert.ok(firstFrame.length > 4);
+        await controlLive({action: "stop", sessionId});
+        assert.equal((await preview.get()).exists, false);
         camera.child.send("motion");
         const saved = await until(async () => {
           const events = await db.collection("cameraEvents")

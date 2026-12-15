@@ -12,6 +12,8 @@ const {initializeApp, deleteApp} = require("firebase-admin/app");
 const {getFirestore, Timestamp} = require("firebase-admin/firestore");
 const {HttpsError} = require("firebase-functions/v2/https");
 const {createIncidentLiveHandler} = require("../incident_live");
+const {createCameraLiveHandler} = require("../camera_live");
+const {createBridgeIncidentLiveApi} = require("../bridge_incident_live");
 
 const projectId = "demo-safehood-incident-live";
 const preview = "incidents/report/live/current";
@@ -22,6 +24,21 @@ const jpeg = readFileSync(
 const bridgeJpeg = readFileSync(
     path.join(__dirname, "fixtures/incident_bridge_frame.jpg.b64"), "utf8",
 ).replace(/\s+/g, "");
+
+const bridgeRequest = async (handler, body, identity) => {
+  const reply = {};
+  const response = {
+    status: (status) => {
+      reply.status = status;
+      return response;
+    },
+    json: (body) => {
+      reply.body = body;
+    },
+  };
+  await handler({method: "POST", body, identity}, response);
+  return reply;
+};
 
 test("incident frames are visible only to participants during the share",
     async (t) => {
@@ -106,7 +123,6 @@ test("the receiver shares only an authorized report after the owner leaves",
             path.join(__dirname, "../../firestore.rules"), "utf8",
         )}});
       t.after(() => env.cleanup());
-      const {createBridgeIncidentLiveApi} = require("../bridge_incident_live");
       let now = Date.now();
       const report = db.doc("incidents/bridge-report");
       const camera = db.doc("users/bridge-owner/cameras/live-camera");
@@ -133,16 +149,8 @@ test("the receiver shares only an authorized report after the owner leaves",
       const api = createBridgeIncidentLiveApi({db, Timestamp, now: () => now,
         authenticate: async (request) => request.identity});
       const identity = {ownerId: "bridge-owner", bridgeId: "receiver"};
-      const send = async (handler, body = {}, who = identity) => {
-        const reply = {};
-        const response = {status: (status) => {
-          reply.status = status; return response;
-        }, json: (body) => {
-          reply.body = body;
-        }};
-        await handler({method: "POST", body, identity: who}, response);
-        return reply;
-      };
+      const send = (handler, body = {}, who = identity) =>
+        bridgeRequest(handler, body, who);
       const session = await control({action: "start"});
       assert.equal(session.publisher, "bridge");
       assert.equal(session.expiresAtMillis, now + 10 * 60 * 1000);
@@ -190,6 +198,106 @@ test("the receiver shares only an authorized report after the owner leaves",
         leaseUntil: Timestamp.fromMillis(Date.now() - 1000),
       });
       await assertFails(getDoc(liveRef));
+    });
+
+test("private camera previews expire unless the owner is watching",
+    async (t) => {
+      const app = initializeApp({projectId}, "owner-preview");
+      const db = getFirestore(app);
+      t.after(() => deleteApp(app));
+      const env = await initializeTestEnvironment({projectId,
+        firestore: {rules: readFileSync(
+            path.join(__dirname, "../../firestore.rules"), "utf8",
+        )}});
+      t.after(() => env.cleanup());
+      let now = Date.now();
+      const uid = "preview-owner";
+      const cameraId = "camera";
+      const bridgeId = "preview-receiver";
+      const identity = {ownerId: uid, bridgeId};
+      const camera = db.doc(`users/${uid}/cameras/${cameraId}`);
+      const current = camera.collection("live").doc("current");
+      await Promise.all([
+        camera.set({connectionType: "rtsp", ipAddress: "192.168.1.7",
+          monitoringMode: "bridge", bridgeId, liveMotionEnabled: true}),
+        db.doc(`users/${uid}/bridges/${bridgeId}`).set({status: "online",
+          lastSeenAt: Timestamp.fromMillis(now)}),
+        db.doc(`bridgeCredentials/${bridgeId}`).set({ownerId: uid,
+          status: "active"}),
+      ]);
+      const control = createCameraLiveHandler({
+        db, Timestamp, HttpsError, now: () => now,
+      });
+      const call = (action, data = {}, user = uid, verified = true) => control({
+        auth: {uid: user, token: {email_verified: verified}},
+        data: {action, cameraId, ...data},
+      });
+      const api = createBridgeIncidentLiveApi({db, Timestamp, now: () => now,
+        authenticate: async (request) => request.identity});
+      const bridge = (handler, body = {}, receiver = identity) =>
+        bridgeRequest(handler, body, receiver);
+      const ref = (user, verified = true) => doc(env.authenticatedContext(
+          user, {email_verified: verified},
+      ).firestore(), current.path);
+
+      await assert.rejects(call("start", {ownerId: uid}, "neighbor"),
+          {code: "not-found"});
+      await assert.rejects(call("start", {}, uid, false),
+          {code: "permission-denied"});
+      const {sessionId} = await call("start");
+      const grant = db.doc(`incidentLiveGrants/${sessionId}`);
+      const list = (receiver) => bridge(api.list, {cameraPreviews: true},
+          receiver);
+      assert.deepEqual((await bridge(api.list)).body.sessions, []);
+      assert.deepEqual((await list({...identity, bridgeId: "other"}))
+          .body.sessions, []);
+      assert.deepEqual((await list()).body.sessions, [{
+        cameraPreview: true, sessionId, cameraId,
+        expiresAtMillis: now + 600000,
+      }]);
+
+      const frame = (overrides = {}) => bridge(api.publish, {
+        cameraId, sessionId, jpegBase64: bridgeJpeg,
+        capturedAtMillis: now, ...overrides,
+      });
+      assert.equal((await frame({cameraId: "other"})).status, 403);
+      assert.equal((await frame({incidentId: "report"})).status, 403);
+      assert.equal((await bridge(api.publish, {
+        cameraId, sessionId, jpegBase64: bridgeJpeg, capturedAtMillis: now,
+      }, {...identity, bridgeId: "other"})).status, 403);
+      assert.equal((await frame()).body.accepted, true);
+      assert.equal((await frame()).body.accepted, false);
+      assert.equal((await assertSucceeds(getDoc(ref(uid))))
+          .data().jpeg.toBase64(), bridgeJpeg);
+      await assertFails(getDoc(ref("neighbor")));
+      await assertFails(getDoc(ref(uid, false)));
+      await assertFails(setDoc(ref(uid), {jpeg: bridgeJpeg}));
+      await camera.update({bridgeId: "other"});
+      await assertFails(getDoc(ref(uid)));
+      assert.equal((await frame()).status, 403);
+      await camera.update({bridgeId});
+      await current.update({leaseUntil: Timestamp.fromMillis(Date.now() - 10)});
+      await assertFails(getDoc(ref(uid)));
+
+      now += 30000;
+      await call("renew", {sessionId});
+      now += 20000;
+      assert.equal((await frame()).body.accepted, true);
+      now += 26000;
+      assert.equal((await frame()).status, 403);
+      await assert.rejects(call("renew", {sessionId}),
+          {code: "failed-precondition"});
+      assert.deepEqual((await list()).body.sessions, []);
+      assert.equal((await current.get()).exists, false);
+      assert.equal((await grant.get()).exists, false);
+
+      const next = await call("start");
+      await call("stop", {sessionId});
+      assert.equal((await frame({sessionId: next.sessionId}))
+          .body.accepted, true);
+      await call("stop", next);
+      assert.equal((await current.get()).exists, false);
+      assert.equal((await frame({sessionId: next.sessionId})).status, 403);
     });
 
 test("only the assigned receiver can change the address of the same device",

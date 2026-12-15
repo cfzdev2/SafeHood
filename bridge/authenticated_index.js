@@ -1206,7 +1206,7 @@ async function fetchConfiguration() {
       {releasedPreviewIds: result.pendingPreviewIds}, 15000, bridgeLifetime.signal);
   }
   try {
-    const live = await callBridgeEndpoint('getBridgeIncidentLive', {}, 15000, bridgeLifetime.signal);
+    const live = await callBridgeEndpoint('getBridgeIncidentLive', {cameraPreviews: true}, 15000, bridgeLifetime.signal);
     incidentLive.sync(live.sessions);
   } catch (_) {
     // A temporarily unavailable API cannot interrupt camera monitoring.
