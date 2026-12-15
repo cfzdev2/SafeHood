@@ -143,9 +143,12 @@ test("Bridge saves motion while the phone is off", async (suite) => {
   const db = getFirestore();
   const bucket = getStorage().bucket();
 
-  for (const protocol of ["ONVIF/RTSP", "MJPEG", "RTSP skonfigurowane lokalnie"]) {
+  for (const protocol of [
+    "ONVIF/RTSP", "MJPEG", "ONVIF z lokalnym RTSP", "Samodzielny RTSP",
+  ]) {
     const mjpeg = protocol === "MJPEG";
-    const directRtsp = protocol === "RTSP skonfigurowane lokalnie";
+    const rtspOnly = protocol === "Samodzielny RTSP";
+    const directRtsp = rtspOnly || protocol === "ONVIF z lokalnym RTSP";
     await suite.test(protocol, {timeout: 125000}, async (t) => {
       const pushes = [];
       t.mock.method(getMessaging(), "sendEach", async (messages) => {
@@ -200,10 +203,11 @@ test("Bridge saves motion while the phone is off", async (suite) => {
           secretHash: createHash("sha256").update(bridgeSecret).digest("hex"),
         });
         seed.set(owner.collection("cameras").doc(cameraId), {
-          name: "Wirtualna kamera", connectionType: mjpeg ? "mjpeg" : "onvif",
+          name: "Wirtualna kamera",
+          connectionType: mjpeg ? "mjpeg" : rtspOnly ? "rtsp" : "onvif",
           ipAddress: cameraIp, openPorts: [route.port],
-          ...(mjpeg ? {} : {onvifServiceUrl: onvifEndpoint}),
-          motionDetectionEnabled: !mjpeg, aiEnabled: false,
+          ...(mjpeg || rtspOnly ? {} : {onvifServiceUrl: onvifEndpoint}),
+          motionDetectionEnabled: !mjpeg && !rtspOnly, aiEnabled: false,
           liveMotionEnabled: true, notificationSettings: {motionAlert: true},
         });
         await seed.commit();
@@ -233,10 +237,13 @@ test("Bridge saves motion while the phone is off", async (suite) => {
                 path.join(worker, scope, file.name));
           }
         }
-        await fs.writeFile(path.join(worker, "config.json"), JSON.stringify({
+        const configFile = path.join(worker, "config.json");
+        const bridgeConfig = {
           projectId: project, region: "europe-central2", bridgeId, bridgeSecret,
-          ...(directRtsp ? {cameraRtspUrls: {[cameraId]: configuredRtsp}} : {}),
-        }));
+          ...(directRtsp && !rtspOnly ?
+            {cameraRtspUrls: {[cameraId]: configuredRtsp}} : {}),
+        };
+        await fs.writeFile(configFile, JSON.stringify(bridgeConfig));
         let preload;
         if (mjpeg) {
           // Route only the fixture address to loopback. This keeps the camera
@@ -258,7 +265,8 @@ test("Bridge saves motion while the phone is off", async (suite) => {
             "const fetch = globalThis.fetch;",
             "globalThis.fetch = (uri, ...args) => {",
             `  if (new URL(uri).hostname === ${JSON.stringify(cameraIp)}) {`,
-            "    return Promise.reject(new Error('Fixture ONVIF unavailable'));",
+            "    return Promise.reject(",
+            "        new Error('Fixture ONVIF unavailable'));",
             "  }",
             "  return fetch(uri, ...args);",
             "};",
@@ -269,11 +277,33 @@ test("Bridge saves motion while the phone is off", async (suite) => {
             `    ${JSON.stringify(fixtureRtsp)} : arg), ...rest);`,
           ].join("\n"));
         }
-        bridge = startChild(path.join(worker, "authenticated_index.js"), [], {
-          ...process.env, NODE_PATH: path.join(bridgeSource, "node_modules"),
-          SAFEHOOD_FUNCTIONS_BASE_URL: `http://127.0.0.1:${api.address().port}`,
-          SAFEHOOD_FFMPEG_PATH: ffmpeg, FFMPEG_PATH: ffmpeg,
-        }, preload);
+        const startBridge = () => startChild(
+            path.join(worker, "authenticated_index.js"), [], {
+              ...process.env,
+              NODE_PATH: path.join(bridgeSource, "node_modules"),
+              SAFEHOOD_FUNCTIONS_BASE_URL:
+                `http://127.0.0.1:${api.address().port}`,
+              SAFEHOOD_FFMPEG_PATH: ffmpeg,
+              FFMPEG_PATH: ffmpeg,
+            }, preload,
+        );
+        bridge = startBridge();
+
+        if (rtspOnly) {
+          await until(async () => {
+            const state = (await owner.collection("cameras").doc(cameraId)
+                .get()).data();
+            return state.bridgeMonitoringReason === "rtsp_not_configured" &&
+              state.bridgeMonitoringStatus === "reconnecting" &&
+              state.bridgeMonitoringSource === "none";
+          }, {ms: 15000, label: "brak lokalnego adresu RTSP",
+            check: checkChildren});
+          assert.doesNotMatch(bridge.log, /\[BRIDGE ONVIF\]/);
+          await stopChild(bridge);
+          await fs.writeFile(configFile, JSON.stringify({...bridgeConfig,
+            cameraRtspUrls: {[cameraId]: configuredRtsp}}));
+          bridge = startBridge();
+        }
 
         await until(async () => {
           const state = (await owner.collection("cameras").doc(cameraId)

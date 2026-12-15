@@ -26,7 +26,9 @@ ponownego parowania. Starszy wpis zostanie usunięty po zapisie na koncie.
 
 Potwierdzony ONVIF jest rejestrowany z adresem usługi i przypisywany do
 aktywnego Bridge konta. AI, zdarzenia, nagrania i powiadomienia wymagają, żeby
-Bridge mógł sam połączyć się z kamerą w sieci. Ręczny RTSP umożliwia podgląd.
+Bridge mógł sam połączyć się z kamerą w sieci. Po dodaniu kamery samym RTSP
+można używać podglądu lokalnego oraz włączyć monitoring na Bridge’u po
+zapisaniu na nim adresu strumienia. [Konfiguracja RTSP w Bridge’u](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
 
 Lista **Moje kamery** odświeża dostępność lokalnych kamer z telefonu, gdy
 jest widoczna. **Kamera offline** oznacza brak odpowiedzi pod zapisanym

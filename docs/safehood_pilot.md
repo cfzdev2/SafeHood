@@ -1,8 +1,8 @@
-# SafeHood: przygotowanie pilotażu
+# SafeHood: techniczne próby LTE
 
-Lokalne próby korzystają z istniejących kamer, Xiaomi i emulatora Androida.
-Próbę zgłoszenia na koncie sąsiada odłożyliśmy do osobnej sesji.
-Wdrożenie pilotażu wymaga wskazania osobnego projektu Firebase i budżetu.
+Ta instrukcja służy do prób technicznych na Androidzie. Opisuje opcjonalny
+projekt Firebase i testowe APK. Aktualną ścieżkę publikacji określa
+[plan publicznego wydania](safehood_roadmap.md#kolejność-przed-publicznym-wydaniem).
 
 ## Najpierw próba lokalna
 
@@ -26,18 +26,15 @@ Wpis bez stabilnego UUID nie daje podstawy do automatycznej zmiany IP.
 Na takim urządzeniu najpierw ustalamy tożsamość w kreatorze i potwierdzamy
 obraz; nazwa „NVT”, marka czy kolejny adres nie wystarczają.
 
-## Zakres darmowego pilotażu
+## Zakres próby LTE
 
 Ruch, prywatna historia z rzeczywistymi materiałami, alert właściciela,
 zgłoszenia i społeczność pozostają podstawą produktu. Osoby i pojazdy są
 oznaczane tylko na podstawie rzeczywistego wykrycia z kamery lub działającego
 modelu. Różnica klatek rozpoznaje ruch, nie klasę obiektu.
 
-Pilotaż obejmuje jeden darmowy wariant bez reklam. Udostępniamy go na
-Androidzie dla modeli z potwierdzonym monitoringiem oraz sprawdzamy odbiór
-zgłoszeń na koncie sąsiada bez kamery. Z uczestnikami sprawdzamy, czy
-samodzielnie dodają kamerę, czy alerty są przydatne i czy wracają do
-aplikacji po pierwszej konfiguracji.
+Na Androidzie używamy kont testowych. Sprawdzamy powiadomienia i materiały
+z kamery poza lokalną siecią oraz odbiór zgłoszenia na koncie bez kamery.
 
 ## Osobne wdrożenie po akceptacji
 

@@ -977,7 +977,13 @@ const resolveOnvifCameraConnection = createRecoveringCameraResolver({
 async function resolveCameraConnection(camera, options) {
   options?.signal?.throwIfAborted();
   const input = localRtspInput(camera, bridgeConfig.cameraRtspUrls?.[camera.id]);
-  return input === null ? resolveOnvifCameraConnection(camera, options) : {input, endpoint: null};
+  if (input !== null) return {input, endpoint: null};
+  if (camera.connectionType === 'rtsp') {
+    const error = new Error('Zapisz lokalny adres RTSP na Bridge’u.');
+    error.code = 'rtsp_not_configured';
+    throw error;
+  }
+  return resolveOnvifCameraConnection(camera, options);
 }
 
 async function resolveMonitoredCamera(camera, options) {
@@ -1123,7 +1129,7 @@ async function syncCameras(
       );
 
     const directRtsp = localRtspInput(camera, bridgeConfig.cameraRtspUrls?.[cameraId]);
-    const framesOnly = camera.connectionType === 'mjpeg' || directRtsp !== null ||
+    const framesOnly = ['mjpeg', 'rtsp'].includes(camera.connectionType) || directRtsp !== null ||
       useFramesOnly(camera, localAiEnabled);
     if (!existing) {
       startSession(camera, framesOnly);

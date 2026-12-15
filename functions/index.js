@@ -1,4 +1,5 @@
-const {bridgeMotionEnabled, hasBridgeInput, mjpegEndpoint} =
+const {bridgeMotionEnabled, bridgeUsesOnlyFrames, hasBridgeInput,
+  mjpegEndpoint} =
   require("./bridge_mjpeg");
 const {
   createHash,
@@ -3611,7 +3612,7 @@ exports.assignCameraToOnlineBridge = onCall(
         const endpoint = mjpegEndpoint(camera ?? {}, route);
         const mjpeg = camera?.connectionType === "mjpeg";
         if (!camera || camera.deletionPending ||
-            (mjpeg ? !endpoint : camera.connectionType !== "onvif") ||
+            (mjpeg ? !endpoint : !hasBridgeInput(camera)) ||
             !bridgeMotionEnabled(camera)) {
           throw new HttpsError(
               "failed-precondition",
@@ -4491,7 +4492,7 @@ exports.reportBridgeState = onRequest(
           health.set(cameraId, {
             reason: ["receiving_frames", "receiving_events", "connecting",
               "camera_unreachable", "camera_auth_required",
-              "stream_unavailable",
+              "stream_unavailable", "rtsp_not_configured",
               "offline"].includes(receivedStatus.reason) ?
               receivedStatus.reason : null,
             source: ["frames", "events", "events_and_frames", "none"]
@@ -4756,7 +4757,7 @@ exports.ingestBridgeCameraEvent =
             const source =
                 normalizeCameraEventSource(data.source);
 
-            if (camera.connectionType === "mjpeg" &&
+            if (bridgeUsesOnlyFrames(camera) &&
                 (source !== "bridge-motion" || type !== "motion")) {
               response.status(409).json({error: "Nieobsługiwane wykrycie."});
               return;

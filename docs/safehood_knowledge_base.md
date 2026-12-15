@@ -47,8 +47,9 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   zachowuje jedno zgłoszenie. [Plan produktu](safehood_roadmap.md)
 - **Jedno darmowe wydanie.** Obejmuje ruch, osoby i pojazdy tam, gdzie
   jest potwierdzone źródło ich rozpoznania, historię z mediami, alerty
-  i zgłoszenia. Do decyzji o Plus wrócimy po sprawdzeniu zainteresowania
-  podczas pilotażu. [Zakres wydania](SafeHood.md) · [Historia decyzji](safehood_history.md)
+  i zgłoszenia. Celem jest publiczna aplikacja działająca na Wi-Fi i LTE.
+  Do decyzji o Plus wrócimy po sprawdzeniu wykorzystania darmowej wersji.
+  [Zakres wydania](SafeHood.md) · [Historia decyzji](safehood_history.md)
 
 ## Architektura
 
@@ -111,6 +112,7 @@ Hasło Wi-Fi jest używane w kroku konfiguracji kamery. [Połączenia lokalne](l
 | Źródło | Wyniki i zakres | Co sprawdzić dalej |
 | --- | --- | --- |
 | Symulator ONVIF/RTSP | Na Xiaomi dodanie, podgląd i wykrycie z materiałem. Automatyczny test Bridge’a zapisał zdarzenie, JPEG i klip bez telefonu. | Powtórzyć na fizycznej kamerze z osiągalnym Bridge’em. |
+| Samodzielny RTSP w LAN | Po lokalnym skonfigurowaniu strumienia Bridge w próbie automatycznej zapisał ruch, zdjęcie i 15-sekundowy klip. Przy braku adresu zgłasza potrzebę konfiguracji. | Potwierdzić z fizyczną kamerą dodaną samym RTSP oraz odbiór materiałów przez LTE. |
 | Symulator HTTP/MJPEG | Na Xiaomi działa wspólny panel, podgląd, wykrycie przy otwartym LIVE, pasek alertu i historia. Bridge w systemie Windows zarejestrował ruch przy wyłączonym Xiaomi. Po włączeniu telefonu historia pokazała zdarzenie z czasu próby, zdjęcie i film. Bridge obsługuje zgodne ścieżki HTTP w LAN dostępne bez logowania. | Powtórzyć próbę z wyłączonym telefonem na fizycznej kamerze. |
 | Chińska kamera `robot…` / NVT | Ponowne otwarcie LIVE działało przy włączonym wykrywaniu i lokalnym RTSP w Bridge’u. W historii zdarzenia zarejestrowanego przy wyłączonym Xiaomi jest zdjęcie i odtwarzalny film. Powiadomienie pojawiło się po powrocie telefonu do Wi-Fi. | Automatyczne wznowienie podglądu i monitoringu po przerwie. [Połączenia lokalne](local_camera_compatibility.md) |
 | Motorola FOCUS72-W | SafeHood skonfigurował Wi-Fi z Xiaomi, a kamera odpowiedziała w sieci testowego hotspotu Windows. Podgląd przez Hubble i ADB był próbą pomocniczą. | Znaleźć i potwierdzić bezpośredni obraz, a następnie wykrywanie, media i powrót po przerwie. |
@@ -148,17 +150,18 @@ modelu. [Kamery lokalne](local_camera_onboarding.md) · [Próby Wi-Fi i Motoroli
   `node tools/start_dev_android.cjs`. Dev stack importuje ostatni pełny
   zapis kont i kamer. [Pilotaż](safehood_pilot.md) · [Java dla Firebase](firebase_java.md)
 - `npm --prefix functions run test:virtual-motion` sprawdza odbiór z
-  wirtualnych ONVIF/RTSP i MJPEG przez Bridge przy wyłączonym telefonie.
+  wirtualnych ONVIF/RTSP, samodzielnych RTSP i MJPEG przez Bridge bez telefonu.
   Test odczytuje zapisane zdjęcie i film oraz przechwytuje żądanie FCM.
   Odbiór powiadomienia na telefonie przez LTE to osobna próba.
   [Test generalny](safehood_acceptance_test.md)
-- Osobny projekt Firebase i aplikacja Android **SafeHood Pilot** służą
-  do LTE. Dla użytkownika docelowo jest jedna aplikacja na Wi-Fi i LTE.
+- Publiczne wydanie ma jedną aplikację na Wi-Fi i LTE korzystającą
+  z produkcyjnego backendu. Opcjonalne środowisko **SafeHood Pilot** służy
+  do technicznych prób LTE.
   Polecenie `node tools/pilot_bridge.cjs PROJECT_ID apk` weryfikuje
   konfigurację projektu i buduje testowy APK do ręcznej instalacji.
-  Przed oceną pilotażu potrzeba prawdziwych materiałów i alertów
-  z kamery, działającego połączenia po awarii oraz prób prywatności.
-  [Pilotaż](safehood_pilot.md)
+  Przed wydaniem sprawdzamy materiały, alerty, zdalny LIVE, wznowienie
+  połączenia i prywatność na rzeczywistych urządzeniach.
+  [Techniczne próby LTE](safehood_pilot.md)
 
 ## Aktualizowanie wiedzy
 

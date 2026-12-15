@@ -126,6 +126,43 @@ void main() {
   );
 
   test(
+    'RTSP-only camera is assigned and remains unconfirmed until frames arrive',
+    () async {
+      final h = Harness();
+      addTearDown(h.controller.dispose);
+      final rtsp = enabled.copyWith(
+        id: 'plain-rtsp',
+        connectionType: CameraConnectionType.rtsp,
+        motionDetectionEnabled: false,
+      );
+      await h.controller.updateBridges([h.bridge]);
+      await h.controller.updateCameras([rtsp]);
+      expect(h.assigned, [rtsp.id]);
+      expect(h.controller.independentlyMonitored(rtsp.id), isFalse);
+
+      final assigned = rtsp.copyWith(bridgeId: h.bridge.id);
+      await h.controller.updateCameras([
+        assigned.copyWith(
+          bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.reconnecting,
+          bridgeMonitoringReason: 'rtsp_not_configured',
+          bridgeMonitoringSource: 'none',
+          bridgeMonitoringUpdatedAt: h.now,
+        ),
+      ]);
+      expect(h.controller.independentlyMonitored(rtsp.id), isFalse);
+
+      await h.controller.updateCameras([
+        assigned.copyWith(
+          bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+          bridgeMonitoringSource: 'frames',
+          bridgeMonitoringUpdatedAt: h.now,
+        ),
+      ]);
+      expect(h.controller.independentlyMonitored(rtsp.id), isTrue);
+    },
+  );
+
+  test(
     'confirmed Bridge takes over; stale heartbeats restore the phone',
     () async {
       final h = Harness();

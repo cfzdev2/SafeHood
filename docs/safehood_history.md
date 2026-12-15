@@ -195,13 +195,19 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   Pilot. Sprawdza projekt Firebase i identyfikator Androida przed
   uruchomieniem Fluttera. Pakiet można przygotować przed sparowaniem
   Bridge’a. [APK do instalacji](safehood_pilot.md#apk-do-instalacji)
+- **15.12.** Użytkownik potwierdził cel publicznego wydania jednej aplikacji
+  z szeroką zgodnością kamer oraz działaniem na Wi-Fi i LTE. Osobne APK
+  testowe pozostaje narzędziem technicznym. Bridge otrzymał monitoring
+  kamer dodanych samym RTSP. W emulatorze zapisał ruch, zdjęcie i
+  15-sekundowy film z ich strumienia oraz wskazał brak lokalnego adresu
+  przed jego skonfigurowaniem. [Plan publicznego wydania](safehood_roadmap.md#kolejność-przed-publicznym-wydaniem)
 
 ## Próby do domknięcia
 
 Na `robot…` odkładamy próbę powiadomień przy krótkiej serii ruchów (G10)
 i automatyczne wznowienie monitoringu po przerwie (G15).
-G11–G14 dotyczą odłożonej próby z sąsiadem. Próba LTE wymaga osobnego
-projektu Firebase.
+G11–G14 dotyczą odłożonej próby z sąsiadem. Próba alertów, nagrań i LIVE
+przez LTE wymaga chmurowego backendu.
 Motorola, Reolink i opcjonalne alarmy producenta mają własne wyniki
 zgodności oraz próby z rzeczywistym źródłem.
 [Stan bieżący](safehood_roadmap.md) · [Wszystkie scenariusze](safehood_acceptance_test.md) · [Pełna historia commitów](https://github.com/cfzdev2/SafeHood/commits/codex/mjpeg-camera-settings/)

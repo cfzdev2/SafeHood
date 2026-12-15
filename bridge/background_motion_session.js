@@ -155,7 +155,11 @@ class BackgroundMotionSession {
       } catch (error) {
         if (this.running) {
           const auth = /401|403|auth|credential|password/i.test(String(error.message));
-          reason = auth ? 'camera_auth_required' : 'camera_unreachable';
+          if (error?.code === 'rtsp_not_configured') {
+            reason = error.code;
+          } else {
+            reason = auth ? 'camera_auth_required' : 'camera_unreachable';
+          }
           console.warn(`[BRIDGE MOTION][${this.camera.id}] brak obrazu z kamery.`);
         }
       }

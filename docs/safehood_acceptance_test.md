@@ -156,7 +156,7 @@ wcześniejszego sukcesu podglądu na wyniki monitoringu, nagrań czy powiadomie�
 | G04 | LIVE przy świetle i większym ruchu, pełny ekran, wyjście i powrót. | Bez utrwalonych pasów i czarnego ekranu; zacięcie uruchamia powrót obrazu; zapisujemy faktyczną płynność. | W próbie z ONVIF obraz znikał po powrocie do LIVE. Po ustawieniu lokalnego RTSP potwierdzono ponowne otwarcie LIVE przy włączonym wykrywaniu i zielony status „Monitoring przez Bridge” na liście. Płynność przy większym ruchu i odzyskanie obrazu po zacięciu do sprawdzenia. |
 | G05 | Jedno ustawienie „Historia i alert”, bez otwierania LIVE; następnie Home i wygaszenie ekranu. | Odbiornik uruchamia się automatycznie, prawdziwy ruch tworzy zdarzenie i alert. Brak drugiego przełącznika. | ODŁOŻONE |
 | G06 | „Tylko historia”, następnie „Wyłączone”. Pomiędzy próbami czekamy na upływ ustawionego odstępu alertów. | Najpierw jest zapis bez alertu, potem brak nowych wykryć z tej kamery. Inne kamery nadal działają zgodnie ze swoimi ustawieniami. | **ZALICZONE** na `robot…` dla obu trybów 14.12.2026. Potwierdzono zapis bez alertu i brak nowego wpisu po wyłączeniu wykrywania. Dwie kamery sprawdzamy w G17. |
-| G07 — P0 | Przy działającym niezależnym odbiorniku zamykamy SafeHood i przełączamy telefon z domowego Wi-Fi na dane komórkowe. Wywołujemy ruch. | Zdarzenie i alert docierają mimo zamkniętej aplikacji i braku lokalnego połączenia telefonu z kamerą. Sam test G05 nie zalicza tej próby. | ODŁOŻONE. Do sprawdzenia na danych komórkowych na osobnym projekcie Firebase. |
+| G07 — P0 | Przy działającym niezależnym odbiorniku zamykamy SafeHood i przełączamy telefon z domowego Wi-Fi na dane komórkowe. Wywołujemy ruch. | Zdarzenie i alert docierają mimo zamkniętej aplikacji i braku lokalnego połączenia telefonu z kamerą. Sam test G05 nie zalicza tej próby. | ODŁOŻONE. Do sprawdzenia na danych komórkowych z backendem chmurowym. |
 | G08 — P0 | Wyłączamy telefon, wywołujemy ruch i notujemy godzinę; potem włączamy telefon i sprawdzamy historię. | Backend zapisał zdarzenie w czasie, gdy telefon był wyłączony. Nie wymagamy otrzymania push na wyłączonym telefonie. | **ZALICZONE** na symulatorze MJPEG i fizycznej kamerze `robot…` przez Bridge 14.12.2026. Przy `robot…` w historii był film, a po powrocie Xiaomi do Wi-Fi pojawiło się powiadomienie. |
 | G09 | Zdjęcie i film z prawdziwego zdarzenia, następnie zdarzenie bez dostępnego materiału. | Właściwa kamera, moment i pomieszczenie; film daje się odtworzyć. Przy braku pliku jest informacja o braku materiału, a nie demonstracyjne zdjęcie/film. | Na `robot…` potwierdzono zdjęcie i odtworzenie filmu ze zdarzenia z próby G08. Pozostaje próba wpisu bez dostępnego materiału. |
 | G10 | Kilka ruchów w jednym epizodzie i ponowienie wysyłki. | Agregacja i odstęp alertów działają zgodnie z ustawieniami; brak zdublowanych zgłoszeń i powiadomień od ponowienia. | Backend 40/40 w `bridge_camera_event_snapshot.test.js`. **ODŁOŻONE** 15.12.2026 dla ręcznej próby alertów na Xiaomi przy `robot…`. |
@@ -193,12 +193,12 @@ logów. Zapisujemy czas od ruchu do zdarzenia i do powiadomienia, zamiast
 zakładać, że dotarły natychmiast. Nie kopiujemy haseł, tokenów ani pełnych
 adresów strumieni z danymi logowania.
 
-## Warunek przejścia do pilotażu i Blaze
+## Warunki publicznego wydania
 
 Najpierw muszą przejść krytyczne scenariusze dla modelu, który ma być
-ogłoszony jako obsługiwany: prawdziwy ruch bez otwartego telefonu, właściwy
-alert, rzeczywiste materiały, prywatność i powrót po utracie połączenia.
+ogłoszony jako obsługiwany. Sprawdzamy prawdziwy ruch bez otwartego telefonu,
+właściwy alert, rzeczywiste materiały, prywatność i powrót po utracie
+połączenia. Wyniki zapisujemy dla modelu i wersji oprogramowania kamery.
 Ograniczenia transmisji i obsługi danego modelu pozostają jawne.
-Po tym przygotowujemy osobne wdrożenie backendu na Blaze i ponawiamy
-przepływ na środowisku pilotażowym. Ten dokument nie uruchamia płatnego
-planu, wdrożenia ani resetu kamer.
+Przed publikacją ponawiamy na backendzie chmurowym próbę odbioru alertu
+i odtworzenia nagrania na LTE oraz sprawdzamy zdalny LIVE właściciela.

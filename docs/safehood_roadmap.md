@@ -8,8 +8,8 @@ Stan na 15 grudnia 2026.
 
 - **Pierwsze wydanie ma jeden darmowy wariant.** Priorytetem są stabilny
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
-  zgłoszenie dla sąsiada. Prace nad Plus odkładamy do czasu sprawdzenia
-  zainteresowania darmową wersją. [Zakres wydania](SafeHood.md)
+  zgłoszenie dla sąsiada. Celem jest publiczna dystrybucja z działaniem
+  na Wi-Fi i LTE oraz szeroką obsługą kamer. [Zakres wydania](SafeHood.md)
 - **Zaliczona próba G08 z symulatorem MJPEG.** Bridge i symulator
   MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
   w historii pojawiło się zdarzenie z godziny wpisania `ruch` w terminalu
@@ -68,12 +68,14 @@ Stan na 15 grudnia 2026.
   prywatność filmu przy braku zgody. `test:incident-live` potwierdził
   kontrolę dostępu do LIVE podczas udostępniania. [Test przepływu](#test-przepływu)
 - Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
-- Próba LTE wymaga osobnego projektu Firebase i sprawdzenia powiadomienia
-  oraz nagrania na telefonie. [Instrukcja pilotażu](safehood_pilot.md)
-- **APK pilotażu ma komendę budowania.** `pilot_bridge.cjs PROJECT_ID apk`
-  weryfikuje konfigurację Firebase i identyfikator aplikacji, a po kompilacji
-  wypisuje ścieżkę pakietu do ręcznej instalacji.
-  [APK do instalacji](safehood_pilot.md#apk-do-instalacji)
+- **Monitoring Bridge dla kamer z samym RTSP.** Wykrywanie korzysta z
+  zapisanego lokalnie strumienia. Po potwierdzeniu klatek Bridge zapisuje
+  wykrycia, zdjęcia i filmy również przy zamkniętej aplikacji.
+  [Ustawienie adresu RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
+- Próba LTE wymaga produkcyjnej lub testowej konfiguracji chmurowej.
+  Właściciel ma odebrać alert, zobaczyć nagranie i uruchomić zdalny LIVE.
+  Do sprawdzeń technicznych można użyć
+  [testowego APK](safehood_pilot.md#apk-do-instalacji).
 - Wrócić do odłożonego testu z sąsiadem na dwóch kontach. Scenariusze G11–G14
   obejmują prywatność zdarzenia, zdjęcie i film w zgłoszeniu, alert oraz zgodę
   na LIVE i cofnięcie dostępu. [Scenariusz na dwa konta](safehood_acceptance_test.md)
@@ -142,22 +144,28 @@ połączenia z kamerą oraz aktualnego heartbeat Bridge’a.
 Wykrycie i zdjęcie są prywatne. Sąsiedzi mogą zobaczyć zgłoszenie, gdy
 właściciel zdecyduje się je utworzyć. Powiadomienie dostają osoby,
 które mają włączone alerty. Krótka historia, np. siedem dni, jest
-punktem wyjścia do pilotażu. Limity ustalimy po pomiarze użycia.
+punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
 
-## Kolejność do pilotażu
+## Kolejność przed publicznym wydaniem
 
-1. Ręczne próby kamer i alertów odkładamy do wspólnej sesji odbioru.
-   Na `robot…` pozostają liczba powiadomień po krótkiej serii ruchu (G10),
-   wznowienie monitoringu i zapis po przerwie zasilania lub Wi-Fi (G15),
-   płynność LIVE przy większym ruchu (G04) i wpis bez dostępnego materiału
-   (G09). Do pilotażu dopuszczamy modele, które przeszły cały przepływ.
-2. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
+1. Domknąć zgodność kreatora i monitoringu dla ONVIF/RTSP oraz HTTP/MJPEG.
+   Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
+   Kolejne rodziny, w tym DVRIP/XMeYe, HomeKit i chmury producentów,
+   potrzebują własnych integracji. [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
+2. Przygotować backend produkcyjny. Sprawdzić na LTE alert i odtworzenie
+   nagrania, a także zdalny LIVE właściciela z autoryzowanym źródłem wideo.
+   Testy automatyczne i potwierdzony lokalny podgląd pokrywają inne etapy
+   tego przepływu.
+3. Ręczne próby kamer i alertów wykonać w sesji odbioru. Na `robot…`
+   pozostają liczba powiadomień po krótkiej serii ruchu (G10), wznowienie
+   monitoringu po przerwie zasilania lub Wi-Fi (G15), płynność LIVE przy
+   większym ruchu (G04) i wpis bez dostępnego materiału (G09).
+4. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
    jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
    otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
    Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
-3. Potwierdzić dostarczenie powiadomienia i odtwarzanie nagrania na LTE
-   na osobnym projekcie Firebase. Po przejściu prób dać darmową wersję
-   kilku osobom do używania i zebrać ich opinie.
+5. Przygotować podpisaną kompilację i publiczną dystrybucję razem z listą
+   potwierdzonych kamer oraz instrukcją instalacji Bridge’a.
 
 ## Test przepływu
 
@@ -219,8 +227,8 @@ a właściciel ma odebrać alert przez internet. Utrata odbiornika ma być widoc
 jako brak stałego monitoringu, bez utraty zapisanego ustawienia ruchu.
 
 Wynik G08 na `robot…` jest w [rejestrze prób](safehood_acceptance_test.md).
-Powiadomienie na danych komórkowych sprawdzamy w G07 na osobnym projekcie
-Firebase. Motorola nadal wymaga potwierdzenia źródła obrazu dostępnego
+Powiadomienie na danych komórkowych sprawdzamy w G07 na backendzie
+chmurowym. Motorola nadal wymaga potwierdzenia źródła obrazu dostępnego
 bezpośrednio w SafeHood.
 
 Testy automatyzacji:

@@ -10,6 +10,7 @@ enum BridgeCameraMonitoring {
   cameraUnreachable,
   videoUnavailable,
   cameraLoginRequired,
+  rtspConfigurationRequired,
   active;
 
   bool get isConnecting => this == connecting || this == reconnecting;
@@ -23,6 +24,7 @@ enum BridgeCameraMonitoring {
     cameraUnreachable => 'Bridge nie widzi kamery',
     videoUnavailable => 'Bridge nie dostaje obrazu',
     cameraLoginRequired => 'Kamera wymaga logowania',
+    rtspConfigurationRequired => 'Skonfiguruj RTSP na Bridge’u',
     active => 'Monitoring przez Bridge',
   };
 
@@ -37,6 +39,8 @@ enum BridgeCameraMonitoring {
       'Bridge jest online, ale nie może połączyć się z kamerą w sieci lokalnej.',
     videoUnavailable => 'Bridge ponawia połączenie ze strumieniem kamery.',
     cameraLoginRequired => 'Sprawdź dane logowania do kamery.',
+    rtspConfigurationRequired =>
+      'Zapisz pełny adres RTSP na komputerze z Bridge’em.',
   };
 }
 
@@ -77,6 +81,7 @@ BridgeCameraMonitoring bridgeCameraMonitoring(
     'camera_auth_required' => BridgeCameraMonitoring.cameraLoginRequired,
     'camera_unreachable' => BridgeCameraMonitoring.cameraUnreachable,
     'stream_unavailable' => BridgeCameraMonitoring.videoUnavailable,
+    'rtsp_not_configured' => BridgeCameraMonitoring.rtspConfigurationRequired,
     _ => switch (status) {
       CameraMonitoringRuntimeStatus.reconnecting =>
         BridgeCameraMonitoring.reconnecting,

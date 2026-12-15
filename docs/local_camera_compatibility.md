@@ -19,7 +19,8 @@
 Ustawienia połączenia wpisane ręcznie, w tym login i pełny adres RTSP,
 pozostają w bezpiecznym magazynie urządzenia i są oddzielone według konta
 SafeHood. Nie trafiają do Firestore. Bridge nie dostaje z tego telefonu
-haseł ani ręcznych adresów. Samodzielny adres RTSP służy tu do podglądu.
+haseł ani ręcznych adresów. Przy kamerze dodanej samym adresem RTSP
+Bridge dostaje swój adres strumienia z lokalnej konfiguracji.
 Bridge dla skonfigurowanych kamer ONVIF potrafi teraz spróbować kolejnego
 profilu, trybu transportu i usługi Media2; nadal potrzebuje dostępu do
 kamery w LAN. Dla Bridge z kamerą wymagającą logowania potrzebna jest
@@ -27,9 +28,11 @@ odrębna konfiguracja.
 
 ## Lokalny RTSP w Bridge’u
 
-Jeśli komputer odczytuje strumień RTSP, a usługa ONVIF kamery jest
-niedostępna, skonfiguruj lokalny adres dla istniejącej kamery przypisanej
-do Bridge’a. Identyfikator kamery odczytasz z komunikatu `[BRIDGE] dodaję kamerę`.
+Przy kamerze z samym RTSP wybierz **Historia i alert** lub **Tylko historia**
+przy uruchomionym, sparowanym Bridge’u. Status „Skonfiguruj RTSP na
+Bridge’u” oznacza, że odbiornik potrzebuje zgodnego lokalnego adresu.
+Tej samej konfiguracji można użyć jako obejścia awarii ONVIF.
+Identyfikator kamery odczytasz z komunikatu `[BRIDGE] dodaję kamerę`.
 W Git Bash na Windows podstaw ten identyfikator w miejscu `ID_KAMERY`.
 
 ```bash
@@ -42,9 +45,9 @@ W Git Bash na Windows podstaw ten identyfikator w miejscu `ID_KAMERY`.
 
 Polecenie zapisuje adres w lokalnym `bridge/config.json`. Bridge użyje go,
 gdy prywatny IPv4 adresu RTSP zgadza się z adresem przypisanej kamery.
-Po ponownym uruchomieniu Bridge’a wybierz dla tej kamery **Historia i alert**.
-Bridge wykrywa wtedy ruch z klatek RTSP i zapisuje zdarzenia z materiałami
-w tej samej historii. Standardowy odczyt ONVIF można przywrócić, usuwając
+Po ponownym uruchomieniu Bridge’a poczekaj na potwierdzenie odbioru klatek.
+Bridge wykrywa ruch z tego strumienia i zapisuje zdarzenia, zdjęcia oraz
+klipy w tej samej historii. Standardowy odczyt ONVIF można przywrócić, usuwając
 wpis tej kamery z `cameraRtspUrls` w konfiguracji Bridge’a.
 
 ## Powrót monitoringu po utracie Wi-Fi

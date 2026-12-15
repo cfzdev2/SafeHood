@@ -7,9 +7,10 @@ zgłoszenia, odpowiadać na nie i korzystać ze społeczności także wtedy,
 gdy sam nie ma kamery.
 
 Docelowo jedna aplikacja na Androidzie i iOS obsługuje konto, kamery,
-historię, zgłoszenia i powiadomienia. W domu telefon może otworzyć
-lokalny podgląd, a poza domem przez internet, w tym LTE, odebrać alert
-i otworzyć zapisane zdjęcie lub nagranie.
+podgląd, historię, zgłoszenia i powiadomienia. W domu podgląd może korzystać
+z połączenia lokalnego. Poza domem aplikacja korzysta z internetu, w tym LTE,
+do alertów, historii, mediów i zdalnego LIVE. Zdalny LIVE korzysta z Bridge’a
+w sieci kamery lub z kompatybilnej integracji producenta.
 
 ## Jak SafeHood ma działać
 
@@ -36,22 +37,23 @@ i otworzyć zapisane zdjęcie lub nagranie.
    kamery może wysłać ręczne zgłoszenie z zakładki **Zgłoszenia**. Odbiorców
    wyznacza okolica zapisana w profilu.
 
-## Pierwsze wydanie
+## Pierwsze publiczne wydanie
 
-Pierwsze wydanie ma jeden darmowy wariant. Obejmuje dodawanie zgodnych
+SafeHood ma trafić do publicznej dystrybucji jako jedna darmowa aplikacja.
+Wydanie obejmuje dodawanie zgodnych
 kamer, LIVE, wykrycia i alerty, prywatną historię ze zdjęciami i filmami
 oraz zgłoszenia sąsiedzkie. Rozpoznanie osób i pojazdów jest częścią tej
 wersji na kamerach i odbiornikach, które dostarczają takie wykrycia.
 
-Pilotaż zaczynamy na Androidzie z kamerami, które przejdą próbę od
-dodania i podglądu po monitoring, alert i nagranie poza domowym Wi-Fi.
-Sprawdzimy też, czy sąsiad może odebrać zgłoszenie i otworzyć udostępnione
-materiały na koncie bez kamery.
+Cel zgodności obejmuje możliwie szeroki wybór kamer przez ONVIF/RTSP,
+HTTP/MJPEG oraz integracje producentów. Kamery korzystające z własnych
+protokołów lub chmur wymagają odpowiedniej integracji. Dla każdej
+potwierdzonej wersji sprzętu i oprogramowania zapisujemy, które funkcje
+działają na Wi-Fi oraz poza domem.
 
-Uczestnicy korzystają z pilotażu bez reklam. Zbieramy ich opinie o
-dodawaniu kamer i przydatności alertów oraz sprawdzamy, czy wracają do
-aplikacji. Do decyzji o Plus i reklamach wrócimy po sprawdzeniu
-zainteresowania. Długość historii ustalimy na podstawie użycia miejsca
-i transferu.
+Przed publikacją potrzebne jest potwierdzenie podglądu, monitoringu, alertu
+i nagrania na Wi-Fi i LTE z produkcyjnym backendem. Sprawdzamy także
+zgłoszenia i udostępnione materiały na koncie sąsiada bez kamery.
+Długość historii ustalimy na podstawie użycia miejsca i transferu.
 
-[Instrukcja pilotażu](safehood_pilot.md) · [Aktualny plan prac](safehood_roadmap.md) · [Baza wiedzy projektu](safehood_knowledge_base.md) · [Historia decyzji](safehood_history.md)
+[Aktualny plan prac](safehood_roadmap.md) · [Zgodność kamer](local_camera_compatibility.md) · [Baza wiedzy projektu](safehood_knowledge_base.md) · [Historia decyzji](safehood_history.md)

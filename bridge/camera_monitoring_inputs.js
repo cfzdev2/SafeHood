@@ -16,7 +16,7 @@ function framesOnly(camera, localAiEnabled) {
 }
 
 function localRtspInput(camera, value) {
-  if (camera.connectionType !== 'onvif' || typeof value !== 'string') return null;
+  if (!['onvif', 'rtsp'].includes(camera.connectionType) || typeof value !== 'string') return null;
   try {
     const url = new URL(value);
     const local = privateEndpoint(`http://${url.hostname}/`);

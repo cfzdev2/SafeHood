@@ -336,9 +336,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     if (_foreground && _bridges.any((bridge) => bridge.isOnlineAt(now))) {
       for (final camera in desired) {
         if (!current()) return;
-        if ((camera.connectionType != CameraConnectionType.onvif &&
-                camera.connectionType != CameraConnectionType.mjpeg) ||
-            hasIndependentCameraMonitoring(camera, _bridges, now) ||
+        if (hasIndependentCameraMonitoring(camera, _bridges, now) ||
             (camera.connectionType == CameraConnectionType.onvif &&
                 !camera.motionDetectionEnabled) ||
             (camera.bridgeId != null &&
