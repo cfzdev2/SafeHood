@@ -31,8 +31,10 @@ i otworzyć zapisane zdjęcie lub nagranie.
    zgłoszenie ze zdarzenia i udostępnić jego materiały. Uprawnieni sąsiedzi
    mogą dostać alert, zobaczyć zdjęcie i nagranie, zareagować oraz pisać
    w czacie. Podgląd LIVE w zgłoszeniu wymaga osobnej zgody właściciela,
-   którą można cofnąć. Konto bez kamery może wysłać ręczne zgłoszenie
-   z zakładki **Zgłoszenia**. Odbiorców wyznacza okolica zapisana w profilu.
+   którą można cofnąć. Autor może zakończyć zgłoszenie i przenieść je do
+   historii, co odbiera dostęp do udostępnionych materiałów. Konto bez
+   kamery może wysłać ręczne zgłoszenie z zakładki **Zgłoszenia**. Odbiorców
+   wyznacza okolica zapisana w profilu.
 
 ## Pierwsze wydanie
 

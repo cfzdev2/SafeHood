@@ -35,6 +35,9 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   albo opublikować zgłoszenie. Uprawnieni sąsiedzi dostają jedno
   powiadomienie, widzą udostępniony materiał i mogą reagować lub pisać na
   czacie. LIVE wymaga osobnej zgody właściciela, którą można cofnąć.
+  Autor może zakończyć zgłoszenie i przenieść je do historii. Zakończenie
+  odbiera dostęp do udostępnionych materiałów, wyłącza podgląd i zamyka
+  możliwość dodania reakcji lub wiadomości.
   [Próba zgłoszenia G11–G14](safehood_acceptance_test.md)
 - **Społeczność działa również dla osoby bez kamery.** Może ona przeglądać
   zgłoszenia, otrzymywać alerty, reagować i korzystać z czatu. Przycisk

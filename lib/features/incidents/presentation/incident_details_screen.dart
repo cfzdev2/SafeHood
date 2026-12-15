@@ -35,6 +35,8 @@ class _IncidentDetailsScreenState
 
   bool _loadingContact = false;
   bool _savingResponse = false;
+  bool _resolvingIncident = false;
+  bool _resolvedLocally = false;
 
   late Incident _incident = widget.incident;
   late final String? _initialUid = _currentUid;
@@ -52,7 +54,8 @@ class _IncidentDetailsScreenState
       _currentUid == incident.reporterId;
 
   bool get _isActive {
-    if (incident.status !=
+    if (_resolvedLocally ||
+        incident.status !=
         IncidentStatus.active) {
       return false;
     }
@@ -114,6 +117,49 @@ class _IncidentDetailsScreenState
     unawaited(_updates?.cancel());
     unawaited(_authChanges?.cancel());
     super.dispose();
+  }
+
+  Future<void> _resolveIncident() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Zakończyć zgłoszenie?'),
+        content: const Text(
+          'Zgłoszenie trafi do historii. Dostęp do udostępnionych '
+          'materiałów wygasa po zakończeniu zgłoszenia.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Zakończ zgłoszenie'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _resolvingIncident ||
+        !_isReporter || !_isActive) {
+      return;
+    }
+
+    setState(() => _resolvingIncident = true);
+    try {
+      await _incidentService.resolveIncident(incident.id);
+      if (!mounted) return;
+      setState(() => _resolvedLocally = true);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(
+          'Nie udało się zakończyć zgłoszenia. Spróbuj ponownie.',
+        )),
+      );
+    } finally {
+      if (mounted) setState(() => _resolvingIncident = false);
+    }
   }
 
   Future<void> _loadReporterContact() async {
@@ -305,6 +351,16 @@ class _IncidentDetailsScreenState
             ],
           ),
 
+          if (isActive && _isReporter) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _resolvingIncident ? null : _resolveIncident,
+              icon: const Icon(Icons.task_alt),
+              label: Text(
+                _resolvingIncident ? 'Zamykanie…' : 'Zakończ zgłoszenie',
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
 
           Card(

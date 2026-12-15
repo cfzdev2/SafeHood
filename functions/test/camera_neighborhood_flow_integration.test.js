@@ -6,7 +6,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {createHash, randomUUID} = require("node:crypto");
 const {deleteApp, getApp} = require("firebase-admin/app");
-const {getFirestore, GeoPoint} = require("firebase-admin/firestore");
+const {getFirestore, GeoPoint, Timestamp} = require("firebase-admin/firestore");
 const {getMessaging} = require("firebase-admin/messaging");
 const {initializeTestEnvironment, assertFails} =
   require("@firebase/rules-unit-testing");
@@ -385,7 +385,48 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
             photo.snapshotPath)));
         await assert.rejects(getPhoto(farId), {code: "permission-denied"});
         await assert.rejects(fetchClip(farId, id), {code: "permission-denied"});
-        await db.doc(`incidents/${id}`).update({status: "resolved"});
+        await db.doc(`users/${ownerId}/bridges/${bridgeId}`).set({
+          status: "online", lastSeenAt: Timestamp.now(),
+        });
+        const live = await callAs(functions.updateIncidentLive, ownerId, {
+          incidentId: id, action: "start",
+        });
+        assert.equal(live.publisher, "bridge");
+        const grantRef = db.doc(`incidentLiveGrants/${live.sessionId}`);
+        assert.equal((await grantRef.get()).exists, true);
+        const previewRef = doc(neighbor.firestore(), "incidents", id,
+            "live", "current");
+        assert.equal((await getDoc(previewRef)).exists(), true);
+
+        const close = (uid) =>
+          callAs(functions.resolveIncident, uid, {incidentId: id});
+        await assert.rejects(close(neighborId), {code: "permission-denied"});
+        await assert.rejects(functions.resolveIncident.run({
+          auth: {uid: ownerId, token: {email_verified: false}},
+          data: {incidentId: id},
+        }), {code: "permission-denied"});
+        const message = await callAs(functions.sendIncidentMessage, neighborId,
+            {incidentId: id, text: "Już sprawdzam."});
+        assert.deepEqual(await close(ownerId), {ok: true});
+        const closed = (await getDoc(reportRef)).data();
+        assert.equal(closed.status, "resolved");
+        assert.ok(closed.resolvedAt.toMillis() > 0);
+        assert.deepEqual(await close(ownerId), {ok: true});
+        const retried = (await getDoc(reportRef)).data();
+        assert.equal(retried.resolvedAt.toMillis(),
+            closed.resolvedAt.toMillis());
+        assert.equal((await grantRef.get()).exists, false);
+        const adminPreview = db.doc(`incidents/${id}/live/current`);
+        assert.equal((await adminPreview.get()).exists, false);
+        await assertFails(getDoc(previewRef));
+        const oldMessage = doc(neighbor.firestore(), "incidents", id,
+            "messages", message.id);
+        assert.equal((await getDoc(oldMessage)).data().text, "Już sprawdzam.");
+        await assert.rejects(callAs(functions.sendIncidentMessage, neighborId,
+            {incidentId: id, text: "Nowa wiadomość."}),
+        {code: "failed-precondition"});
+        await assert.rejects(callAs(functions.setIncidentResponse, neighborId,
+            {incidentId: id, status: "going"}), {code: "failed-precondition"});
         await assert.rejects(getPhoto(neighborId), {code: "permission-denied"});
         await assert.rejects(fetchClip(neighborId, id),
             {code: "permission-denied"});
@@ -441,6 +482,11 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
         await assert.rejects(create({...draft, title: "Kradzież"}),
             {code: "already-exists"});
         assert.equal(pushes.length, pushStart + 1);
+        await callAs(functions.resolveIncident, neighborId, {
+          incidentId: first.id,
+        });
+        const archived = await getDoc(reportRef(owner));
+        assert.equal(archived.data().status, "resolved");
       });
 
   await t.test("zgłoszenie z kamery nadal wymaga własnego urządzenia",

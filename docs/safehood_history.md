@@ -186,6 +186,11 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   z zakładki „Zgłoszenia”. Korzysta z lokalizacji zapisanej w profilu,
   a ponowienie wysłania zachowuje jeden wpis i jeden alert dla odbiorcy.
   [Plan darmowego wydania](safehood_roadmap.md)
+- **15.12.** Użytkownik wysłał ręczne zgłoszenie w lokalnie uruchomionej
+  aplikacji i zobaczył wpis bez zdjęcia i filmu. Dodaliśmy autorowi akcję
+  „Zakończ zgłoszenie”. Backend zapisuje zakończenie, usuwa bieżący podgląd
+  i cofa uprawnienie Bridge’a do wysyłania klatek.
+  [Próba G13](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 
 ## Próby do domknięcia
 

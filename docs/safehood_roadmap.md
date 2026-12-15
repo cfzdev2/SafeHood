@@ -52,8 +52,13 @@ Stan na 15 grudnia 2026.
 - **Konto bez kamery może utworzyć ręczne zgłoszenie.** W zakładce
   „Zgłoszenia” przycisk „Zgłoś problem” otwiera formularz kategorii i opisu.
   Backend dobiera sąsiadów z okolicy zapisanej w profilu i rozpoznaje
-  ponowienie wysyłki tego samego formularza.
+  ponowienie wysyłki tego samego formularza. Użytkownik potwierdził wysłanie
+  ręcznego zgłoszenia w lokalnej aplikacji i widok wpisu bez zdjęcia i filmu.
   [Zasady zgłoszeń](safehood_knowledge_base.md#zasady-produktu)
+- **Autor może zakończyć zgłoszenie przed automatycznym wygaśnięciem.**
+  Po potwierdzeniu zgłoszenie trafia do historii, a udostępniony podgląd
+  i materiały przestają być dostępne przez zgłoszenie.
+  [Próba G13](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 - Na Xiaomi potwierdzono ruch i alert przy otwartym podglądzie MJPEG.
   Ponowna próba `test:virtual-motion` na Linuksie potwierdziła zapis zdjęcia
   i 15-sekundowego filmu przez Bridge z wirtualnych kamer ONVIF/RTSP i MJPEG

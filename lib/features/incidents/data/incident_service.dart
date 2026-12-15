@@ -179,6 +179,12 @@ class IncidentService {
     );
   }
 
+  Future<void> resolveIncident(String incidentId) async {
+    await _functions.httpsCallable('resolveIncident').call({
+      'incidentId': incidentId,
+    });
+  }
+
   String newIncidentRequestId() => _incidents.doc().id;
 
   Future<Incident> createIncident({

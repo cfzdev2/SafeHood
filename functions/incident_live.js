@@ -14,6 +14,24 @@ const maximumFrameEdge = 640;
 const validSessionId = /^[a-f0-9]{32}$/;
 
 /**
+ * Removes the current frame and its Bridge grant, if present.
+ * @param {Object} db Firestore.
+ * @param {Object} transaction Active transaction.
+ * @param {Object} previewRef Current preview reference.
+ * @param {Object|undefined} preview Stored preview.
+ */
+function removeIncidentLivePreview(db, transaction, previewRef, preview) {
+  if (!preview) return;
+  transaction.delete(previewRef);
+  if (preview.publisher === "bridge" &&
+      typeof preview.sessionId === "string" &&
+      validSessionId.test(preview.sessionId)) {
+    transaction.delete(db.collection("incidentLiveGrants")
+        .doc(preview.sessionId));
+  }
+}
+
+/**
  * Validate the dimensions of the first frame header without decoding pixels.
  * @param {Buffer} bytes The bounded JPEG.
  * @return {boolean} Whether a small baseline or progressive frame is present.
@@ -124,12 +142,7 @@ function createIncidentLiveHandler({
       }
       if (action === "stop") {
         if (preview && preview.sessionId === sessionId) {
-          transaction.delete(previewRef);
-          if (preview.publisher === "bridge") {
-            transaction.delete(db.collection("incidentLiveGrants").doc(
-                sessionId,
-            ));
-          }
+          removeIncidentLivePreview(db, transaction, previewRef, preview);
         }
         return {ok: true};
       }
@@ -222,4 +235,5 @@ function createIncidentLiveHandler({
 
 module.exports = {
   createIncidentLiveHandler, smallJpeg, maximumFrameBytes, minimumFrameInterval,
+  removeIncidentLivePreview,
 };

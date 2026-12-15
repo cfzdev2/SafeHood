@@ -70,7 +70,8 @@ const {prepareGrant, checkSource, createIncidentClipHandler} =
 const {createIncidentSnapshotHandler, eventMediaFields,
   updateLinkedIncidentMedia} = require("./incident_event_media");
 const phoneClipWaitMillis = 2 * 60 * 1000;
-const {createIncidentLiveHandler} = require("./incident_live");
+const {createIncidentLiveHandler, removeIncidentLivePreview} =
+  require("./incident_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
 const {createXmCameraApi} = require("./xm_camera");
 const {createCameraEndpointRecoveryHandler} =
@@ -784,19 +785,21 @@ function isIncidentActive(incident) {
  *
  * @param {string} incidentId ID zgłoszenia.
  * @param {string} uid UID użytkownika.
+ * @param {Object=} transaction Transakcja dla operacji zapisu.
  * @return {Promise<Object>} Referencja
  * i dane zgłoszenia.
  */
 async function getIncidentForParticipant(
     incidentId,
     uid,
+    transaction,
 ) {
   const reference =
       db.collection("incidents")
           .doc(incidentId);
 
-  const snapshot =
-      await reference.get();
+  const snapshot = transaction ?
+    await transaction.get(reference) : await reference.get();
 
   if (!snapshot.exists) {
     throw new HttpsError(
@@ -844,6 +847,47 @@ exports.getIncidentSnapshot = onCall(
 exports.updateIncidentLive = onCall(
     {region: "europe-central2", timeoutSeconds: 10, maxInstances: 4},
     createIncidentLiveHandler({db, Timestamp, HttpsError}),
+);
+
+exports.resolveIncident = onCall(
+    {region: "europe-central2"},
+    async (request) => {
+      const auth = request.auth;
+      if (!auth) {
+        throw new HttpsError("unauthenticated", "Musisz być zalogowany.");
+      }
+      if (auth.token?.email_verified !== true) {
+        throw new HttpsError("permission-denied", "Zweryfikuj adres e-mail.");
+      }
+
+      let incidentId;
+      try {
+        incidentId = normalizeDocumentId(request.data?.incidentId,
+            "Identyfikator zgłoszenia");
+      } catch (error) {
+        throw new HttpsError("invalid-argument", error.message);
+      }
+
+      return db.runTransaction(async (transaction) => {
+        const {reference, incident} = await getIncidentForParticipant(
+            incidentId, auth.uid, transaction,
+        );
+        if (incident.reporterId !== auth.uid) {
+          throw new HttpsError("permission-denied",
+              "Zgłoszenie może zakończyć tylko jego autor.");
+        }
+        if (incident.status === "resolved") return {ok: true};
+
+        const previewRef = reference.collection("live").doc("current");
+        const preview = (await transaction.get(previewRef)).data();
+        removeIncidentLivePreview(db, transaction, previewRef, preview);
+        transaction.update(reference, {
+          status: "resolved",
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+        return {ok: true};
+      });
+    },
 );
 
 const bridgeIncidentLive = createBridgeIncidentLiveApi({
@@ -1452,69 +1496,31 @@ exports.sendIncidentMessage = onCall(
         );
       }
 
-      const result =
-          await getIncidentForParticipant(
-              incidentId,
-              uid,
-          );
+      const {messageId, firstName, recipients, createdAt} =
+          await db.runTransaction(async (transaction) => {
+            const {reference, incident, participantIds} =
+                await getIncidentForParticipant(incidentId, uid, transaction);
+            if (!isIncidentActive(incident)) {
+              throw new HttpsError("failed-precondition",
+                  "Zgłoszenie nie jest już aktywne.");
+            }
 
-      const incident =
-          result.incident;
+            const profileRef = db.collection("communityProfiles").doc(uid);
+            const profile = (await transaction.get(profileRef)).data();
+            if (!profile) {
+              throw new HttpsError("not-found",
+                  "Nie znaleziono profilu użytkownika.");
+            }
 
-      if (!isIncidentActive(
-          incident,
-      )) {
-        throw new HttpsError(
-            "failed-precondition",
-            "Zgłoszenie nie jest już aktywne.",
-        );
-      }
-
-      const profileSnapshot =
-          await db
-              .collection(
-                  "communityProfiles",
-              )
-              .doc(uid)
-              .get();
-
-      if (!profileSnapshot.exists) {
-        throw new HttpsError(
-            "not-found",
-            "Nie znaleziono profilu użytkownika.",
-        );
-      }
-
-      const profile =
-          profileSnapshot.data();
-
-      const firstName =
-          typeof profile.firstName ===
-                  "string" &&
-              profile.firstName.trim() ?
-            profile.firstName.trim() :
-            "Użytkownik";
-
-      const messageReference =
-          result.reference
-              .collection("messages")
-              .doc();
-
-      const now =
-          Timestamp.now();
-
-      await messageReference.set({
-        userId: uid,
-        firstName,
-        text,
-        createdAt: now,
-      });
-
-      const recipients =
-          result.participantIds.filter(
-              (participantId) =>
-                participantId !== uid,
-          );
+            const firstName = typeof profile.firstName === "string" ?
+              profile.firstName.trim() || "Użytkownik" : "Użytkownik";
+            const message = reference.collection("messages").doc();
+            const createdAt = Timestamp.now();
+            transaction.create(message, {userId: uid, firstName, text,
+              createdAt});
+            return {messageId: message.id, firstName, createdAt,
+              recipients: participantIds.filter((id) => id !== uid)};
+          });
 
       const pushBody =
           text.length > 120 ?
@@ -1531,8 +1537,7 @@ exports.sendIncidentMessage = onCall(
             type:
                 "incident_chat",
             incidentId,
-            messageId:
-                messageReference.id,
+            messageId,
             senderId: uid,
           },
         });
@@ -1545,10 +1550,8 @@ exports.sendIncidentMessage = onCall(
       }
 
       return {
-        id:
-            messageReference.id,
-        createdAtMillis:
-            now.toMillis(),
+        id: messageId,
+        createdAtMillis: createdAt.toMillis(),
       };
     },
 );
@@ -1598,78 +1601,35 @@ exports.setIncidentResponse = onCall(
         );
       }
 
-      const result =
-          await getIncidentForParticipant(
-              incidentId,
-              uid,
-          );
+      const {firstName, previousStatus, reporterId} =
+          await db.runTransaction(async (transaction) => {
+            const {reference, incident} =
+                await getIncidentForParticipant(incidentId, uid, transaction);
+            if (incident.reporterId === uid) {
+              throw new HttpsError("failed-precondition",
+                  "Zgłaszający nie ustawia reakcji na własne zgłoszenie.");
+            }
+            if (!isIncidentActive(incident)) {
+              throw new HttpsError("failed-precondition",
+                  "Zgłoszenie nie jest już aktywne.");
+            }
 
-      const incident =
-          result.incident;
+            const profileRef = db.collection("communityProfiles").doc(uid);
+            const profile = (await transaction.get(profileRef)).data();
+            if (!profile) {
+              throw new HttpsError("not-found",
+                  "Nie znaleziono profilu użytkownika.");
+            }
 
-      if (incident.reporterId === uid) {
-        throw new HttpsError(
-            "failed-precondition",
-            "Zgłaszający nie ustawia reakcji na własne zgłoszenie.",
-        );
-      }
-
-      if (!isIncidentActive(
-          incident,
-      )) {
-        throw new HttpsError(
-            "failed-precondition",
-            "Zgłoszenie nie jest już aktywne.",
-        );
-      }
-
-      const profileSnapshot =
-          await db
-              .collection(
-                  "communityProfiles",
-              )
-              .doc(uid)
-              .get();
-
-      if (!profileSnapshot.exists) {
-        throw new HttpsError(
-            "not-found",
-            "Nie znaleziono profilu użytkownika.",
-        );
-      }
-
-      const profile =
-          profileSnapshot.data();
-
-      const firstName =
-          typeof profile.firstName ===
-                  "string" &&
-              profile.firstName.trim() ?
-            profile.firstName.trim() :
-            "Użytkownik";
-
-      const responseReference =
-          result.reference
-              .collection("responses")
-              .doc(uid);
-
-      const previousSnapshot =
-          await responseReference.get();
-
-      const previousStatus =
-          previousSnapshot.exists ?
-            previousSnapshot
-                .data()
-                .status :
-            null;
-
-      await responseReference.set({
-        userId: uid,
-        firstName,
-        status,
-        updatedAt:
-            Timestamp.now(),
-      });
+            const response = reference.collection("responses").doc(uid);
+            const previous = (await transaction.get(response)).data();
+            const firstName = typeof profile.firstName === "string" ?
+              profile.firstName.trim() || "Użytkownik" : "Użytkownik";
+            transaction.set(response, {userId: uid, firstName, status,
+              updatedAt: Timestamp.now()});
+            return {firstName, previousStatus: previous?.status,
+              reporterId: incident.reporterId};
+          });
 
       const statusLabels = {
         watching:
@@ -1680,13 +1640,11 @@ exports.setIncidentResponse = onCall(
             "Jest na miejscu",
       };
 
-      if (previousStatus !== status &&
-          incident.reporterId &&
-          incident.reporterId !== uid) {
+      if (previousStatus !== status && reporterId) {
         try {
           await sendNotificationToUsers({
             userIds: [
-              incident.reporterId,
+              reporterId,
             ],
             title:
                 `${firstName} reaguje na Twoje zgłoszenie`,

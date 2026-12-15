@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../data/incident_chat_service.dart';
+import '../data/incident_service.dart';
 import '../domain/incident.dart';
 import '../domain/incident_message.dart';
 
@@ -34,6 +35,8 @@ class _IncidentChatScreenState
       ScrollController();
 
   Timer? _timer;
+  StreamSubscription<Incident?>? _incidentSubscription;
+  late Incident? _incident = widget.incident;
 
   bool _sending = false;
 
@@ -41,13 +44,12 @@ class _IncidentChatScreenState
       FirebaseAuth.instance.currentUser?.uid;
 
   bool get _isActive {
-    if (widget.incident.status !=
-        IncidentStatus.active) {
+    final incident = _incident;
+    if (incident == null || incident.status != IncidentStatus.active) {
       return false;
     }
 
-    final expiresAt =
-        widget.incident.expiresAt;
+    final expiresAt = incident.expiresAt;
 
     if (expiresAt == null) {
       return true;
@@ -62,6 +64,12 @@ class _IncidentChatScreenState
   void initState() {
     super.initState();
 
+    _incidentSubscription = IncidentService().watchIncident(widget.incident.id)
+        .listen((incident) {
+          if (mounted) setState(() => _incident = incident);
+        }, onError: (Object _) {
+          if (mounted) setState(() => _incident = null);
+        });
     _timer = Timer.periodic(
       const Duration(seconds: 30),
       (_) {
@@ -75,6 +83,7 @@ class _IncidentChatScreenState
   @override
   void dispose() {
     _timer?.cancel();
+    unawaited(_incidentSubscription?.cancel());
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -102,6 +111,7 @@ class _IncidentChatScreenState
         text: text,
       );
 
+      if (!mounted) return;
       _messageController.clear();
 
       _scrollToBottom();
@@ -252,14 +262,6 @@ class _IncidentChatScreenState
                               fontWeight:
                                   FontWeight.bold,
                             ),
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'Napisz pierwszą '
-                            'wiadomość dotyczącą '
-                            'tego zdarzenia.',
-                            textAlign:
-                                TextAlign.center,
                           ),
                         ],
                       ),
