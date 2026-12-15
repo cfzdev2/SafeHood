@@ -70,6 +70,10 @@ Stan na 15 grudnia 2026.
 - Dla Motoroli FOCUS72-W trzeba potwierdzić źródło obrazu.
 - Próba LTE wymaga osobnego projektu Firebase i sprawdzenia powiadomienia
   oraz nagrania na telefonie. [Instrukcja pilotażu](safehood_pilot.md)
+- **APK pilotażu ma komendę budowania.** `pilot_bridge.cjs PROJECT_ID apk`
+  weryfikuje konfigurację Firebase i identyfikator aplikacji, a po kompilacji
+  wypisuje ścieżkę pakietu do ręcznej instalacji.
+  [APK do instalacji](safehood_pilot.md#apk-do-instalacji)
 - Wrócić do odłożonego testu z sąsiadem na dwóch kontach. Scenariusze G11–G14
   obejmują prywatność zdarzenia, zdjęcie i film w zgłoszeniu, alert oraz zgodę
   na LIVE i cofnięcie dostępu. [Scenariusz na dwa konta](safehood_acceptance_test.md)

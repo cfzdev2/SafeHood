@@ -154,6 +154,8 @@ modelu. [Kamery lokalne](local_camera_onboarding.md) · [Próby Wi-Fi i Motoroli
   [Test generalny](safehood_acceptance_test.md)
 - Osobny projekt Firebase i aplikacja Android **SafeHood Pilot** służą
   do LTE. Dla użytkownika docelowo jest jedna aplikacja na Wi-Fi i LTE.
+  Polecenie `node tools/pilot_bridge.cjs PROJECT_ID apk` weryfikuje
+  konfigurację projektu i buduje testowy APK do ręcznej instalacji.
   Przed oceną pilotażu potrzeba prawdziwych materiałów i alertów
   z kamery, działającego połączenia po awarii oraz prób prywatności.
   [Pilotaż](safehood_pilot.md)

@@ -93,6 +93,23 @@ firebase deploy --project "$PILOT" --only functions,firestore:rules,storage &&
 flutter run --debug --dart-define="SAFEHOOD_PILOT_PROJECT=$PILOT"
 ```
 
+### APK do instalacji
+
+W osobnym katalogu pilotażu, po umieszczeniu jego `google-services.json`
+i ustawieniu `PILOT`, zbuduj testowy pakiet Android.
+
+```bash
+node tools/pilot_bridge.cjs "$PILOT" apk
+```
+
+Komenda sprawdza zgodność projektu Firebase i identyfikatora aplikacji
+`com.safehood.securityapp.pilot`. Po udanej kompilacji wypisuje ścieżkę do
+`build/app/outputs/flutter-apk/app-debug.apk`. Testowy APK można przekazać
+do ręcznej instalacji na telefonie. Do logowania, powiadomień i zgłoszeń
+aplikacja używa usług projektu pilotażu.
+
+### Parowanie Bridge'a
+
 W aplikacji pilotażowej zaloguj się na zweryfikowane konto testowe i wygeneruj
 kod parowania Bridge’a. W osobnym terminalu, w katalogu pilotażu, wpisz ten kod.
 

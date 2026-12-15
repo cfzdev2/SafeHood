@@ -191,6 +191,10 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   „Zakończ zgłoszenie”. Backend zapisuje zakończenie, usuwa bieżący podgląd
   i cofa uprawnienie Bridge’a do wysyłania klatek.
   [Próba G13](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+- **15.12.** Dodaliśmy komendę budowania testowego APK aplikacji SafeHood
+  Pilot. Sprawdza projekt Firebase i identyfikator Androida przed
+  uruchomieniem Fluttera. Pakiet można przygotować przed sparowaniem
+  Bridge’a. [APK do instalacji](safehood_pilot.md#apk-do-instalacji)
 
 ## Próby do domknięcia
 
