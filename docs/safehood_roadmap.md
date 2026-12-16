@@ -27,6 +27,90 @@
 Obie zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
 priorytet jednego stabilnego darmowego wydania i próby Wi-Fi/LTE przed premierą.
 
+## Przegląd istniejących integracji – 16.12.2026
+
+Wyniki researchu do weryfikacji, nie lista wdrożonych modeli. Osobno
+potwierdzać: dodawanie/autoryzację, LIVE w LAN i LTE, natywne zdarzenie po
+wyłączeniu telefonu i komputera, zdjęcie/nagranie oraz zgodę na publikację
+materiałów. Bez przekierowywania publicznych portów kamer i bez obchodzenia
+autoryzacji lub warunków API producentów.
+
+### Gotowe projekty i standardy
+- [go2rtc (MIT)](https://github.com/AlexxIT/go2rtc) – kandydat do uproszczenia
+  istniejącej ścieżki mediów, NIE uniwersalny odbiornik alarmów. Obsługuje
+  RTSP, RTMP, HTTP/MJPEG, WebRTC, HomeKit, DVRIP/Bubble/ESeeCloud i wybrane
+  protokoły Tuya, Xiaomi, Tapo, Kasa, Ring, Wyze itd. Sprawdzić wymagane
+  komponenty, dostęp do sieci i licencje zależności, używać jednej sesji
+  strumienia, porównać z obecną ścieżką zamiast dodawać kolejną usługę.
+- [Scrypted: integracje kamer](https://github.com/koush/docs.scrypted.app/blob/main/add-camera.md)
+  oraz [Home Assistant](https://github.com/home-assistant/core) – wzorce
+  wykrywania możliwości urządzeń, natywnych eventów i obsługi wyjątków.
+  Nie instalować całego systemu użytkownikowi; sprawdzić licencje modułów.
+- ONVIF [T](https://www.onvif.org/profiles/profile-t/) (LIVE i ruch),
+  [M](https://www.onvif.org/profiles/profile-m/) (metadane, opcjonalne MQTT),
+  [G](https://www.onvif.org/profiles/profile-g/) (dostęp do nagrań urządzenia).
+  Dla LAN odbiornik nadal potrzebny, chyba że kamera może samodzielnie
+  wysyłać zdarzenia. Sam RTSP nie gwarantuje alarmu.
+- [ONVIF Profile V](https://www.onvif.org/profiles/profile-v/) – release
+  candidate 2.0: kamera inicjuje bezpieczne połączenie do chmury, transmisja
+  WebRTC, zdarzenia i zapis. Obserwować; nie uzależniać MVP od kandydata
+  specyfikacji i nie zakładać obsługi przez dotychczasowe kamery.
+- [Matter 1.5](https://csa-iot.org/newsroom/matter-1-5-introduces-cameras-closures-and-enhanced-energy-management-capabilities/)
+  – standard kamer i WebRTC; obserwować dostępność zgodnego sprzętu.
+
+### Priorytety integracji natywnych
+1. [FunSDK/Xiongmai](https://github.com/jlinklab/jlink-funsdk-android-demo):
+   mamy przygotowany callback; SDK dokumentuje LIVE, alarmy i playback.
+   Potwierdzić dostęp producenta i konkretne modele; osobny test iOS.
+2. [Tuya Smart Camera SDK](https://developer.tuya.com/en/docs/app-development/overview?id=Ka6km92o4do96):
+   obraz, nagrania SD/chmury, alarmy. Sprawdzić oficjalne podłączenie
+   istniejących urządzeń Smart Life/Tuya, [subskrypcję zdarzeń](https://developer.tuya.com/en/docs/iot/device-msg-queue-practice?id=Kbw07rq78zcxd),
+   dostępność konkretnego alarmu IPC, uprawnienia, region i koszty.
+3. [EZVIZ Open Platform](https://open.ys7.com/help/en/2392) – oficjalny
+   system wiadomości alarmowych i SDK LIVE/playback; wymaga kontaktu i
+   uprawnień. Ocenić dostępność w naszym regionie.
+4. [Ring Developer](https://developer.ring.com/) – oficjalny LIVE, webhooki
+   zdarzeń, historia; sprawdzić region, certyfikację, subskrypcje oraz
+   dopuszczalność integracji w niezależnej aplikacji i udostępniania materiałów.
+   [Google Nest](https://developers.google.com/nest/device-access) ma API
+   LIVE/ruch/osoba, ale [przyjmowanie nowych wniosków komercyjnych](https://developers.google.com/nest/device-access/project/apply)
+   jest obecnie wstrzymane; nie obiecywać tej integracji publicznie.
+5. [Reolink/reolink_aio](https://github.com/starkillerOG/reolink_aio) +
+   [HA Reolink](https://www.home-assistant.io/integrations/reolink/) –
+   priorytet lokalny; TCP push, lokalne webhooki oraz ONVIF, odczyt dopiero
+   po alarmie zamiast analizowania wideo 24/7. Sprawdzić model/firmware E1 Pro.
+   [Tapo](https://www.tp-link.com/us/support/faq/4465/) – ONVIF i RTSP dla
+   wielu przewodowo zasilanych modeli, ograniczenia baterii i sesji.
+   [Hikvision ISAPI](https://www.home-assistant.io/integrations/hikvision/),
+   [Dahua/Amcrest](https://github.com/stalniy/dahua-ha),
+   [UniFi Protect](https://www.home-assistant.io/integrations/unifiprotect/)
+   – gotowe wzorce lokalnych alarmów i integracji z NVR.
+6. [Axis VAPIX](https://developer.axis.com/vapix/network-video/) oraz
+   [reguły wydarzeń](https://help.axis.com/en-us/get-started-with-rules-for-events)
+   – przykład kamer wysyłających zdarzenia i klipy bezpośrednio przez HTTPS;
+   LIVE poza LAN wymaga odrębnej kompatybilnej ścieżki.
+7. Eufy ([eufy-security-client](https://github.com/bropat/eufy-security-client)),
+   Wyze ([docker-wyze-bridge](https://github.com/mrlt8/docker-wyze-bridge)),
+   Xiaomi/ESeeCloud (go2rtc) – źródła eksperymentalne; zweryfikować status,
+   autoryzację, stabilność, licencje i zgodę na publiczne użycie; nie przyjmować
+   nieoficjalnego rozwiązania jako gwarancji zgodności.
+8. Motorola FOCUS72-W: społecznościowe adresy HTTP/MJPEG już nie zadziałały
+   z naszym firmware. Hubble wymienia Orbweb jako dostawcę LIVE
+   ([Hubble](https://hubbleconnected.com/pages/dataprocessors),
+   [Orbweb](https://www.orbweb.com/about/)); sprawdzić oficjalny dostęp i
+   wskazówki projektu Hubble dla HA, którego kodu nie udało się potwierdzić.
+   DEKCO SafeArk, V380/Yoosee oraz inne zamknięte ekosystemy: brak potwierdzonej
+   publicznej, kompletnej integracji obu funkcji w tym przeglądzie.
+
+Następny krok: mała próba dla jednej dostępnej kamery i dostawcy (FunSDK
+jeżeli uzyskamy dostęp); równolegle zweryfikować go2rtc na obecnej kamerze
+w LAN, a nie przepisywać Bridge’a przed dowodem, że uprości rozwiązanie.
+Dla kamer z oficjalną chmurą użyć integracji w SafeHood, nie stałego
+przesyłania wideo. Lokalny odbiornik pozostawić dla sprzętu LAN-only;
+jeżeli użytkownik ma już wspierany hub/NVR/HA, rozważyć jego wykorzystanie
+zamiast wymagania dodatkowego urządzenia. Funkcjonalności reklamować tylko
+po testach modelu/firmware.
+
 ## Stan bieżący
 
 Stan na 16 grudnia 2026.
