@@ -71,7 +71,8 @@ const {prepareGrant, checkSource, createIncidentClipHandler} =
 const {createIncidentSnapshotHandler, eventMediaFields,
   updateLinkedIncidentMedia} = require("./incident_event_media");
 const phoneClipWaitMillis = 2 * 60 * 1000;
-const {createIncidentLiveHandler, removeLivePreview} =
+const {createIncidentLiveHandler, removeLivePreview, maximumLiveSessionMillis,
+  leaseMillis} =
   require("./incident_live");
 const {createCameraLiveHandler} = require("./camera_live");
 const {createBridgeIncidentLiveApi} = require("./bridge_incident_live");
@@ -347,6 +348,8 @@ async function authenticateBridgeRequest(
     bridgeId,
     ownerId:
         credentials.ownerId,
+    lastLiveRequestedAtMillis:
+        credentials.lastLiveRequestedAt?.toMillis?.() ?? 0,
   };
 }
 /**
@@ -4203,18 +4206,48 @@ exports.getBridgeConfiguration = onRequest(
                     bridgeIdentity.ownerId,
                 );
 
-        const [
-          userSnapshot,
-          snapshot,
-          holds,
-        ] = await Promise.all([
+        const now = Date.now();
+        const body = request.body || {};
+        const pollControls = body.pollControls === true;
+        const holdCutoff = Timestamp.fromMillis(now - 45000);
+        const holds = await userRef.collection("previewHolds")
+            .where("refreshedAt", ">", holdCutoff)
+            .get();
+        // Renewing an existing phone hold leaves its camera assignment intact.
+        const previewHoldsVersion = pollControls ? hashBridgeValue(
+            JSON.stringify(holds.docs
+                .map((doc) => [doc.id, doc.get("cameraId")])
+                .sort(([first], [second]) => first.localeCompare(second))),
+        ) : null;
+        const readConfiguration = !pollControls ||
+          body.refreshConfiguration !== false ||
+          body.previewHoldsVersion !== previewHoldsVersion ||
+          (Array.isArray(body.releasedPreviewIds) &&
+            body.releasedPreviewIds.length > 0);
+
+        const configurationRead = readConfiguration ? Promise.all([
           userRef.get(),
-          userRef
-              .collection("cameras")
-              .get(),
-          userRef.collection("previewHolds").where("refreshedAt", ">",
-              Timestamp.fromMillis(Date.now() - 45000)).get(),
+          userRef.collection("cameras")
+              .where("bridgeId", "==", bridgeIdentity.bridgeId).get(),
+        ]) : null;
+        const liveRecentlyRequested = bridgeIdentity.lastLiveRequestedAtMillis >
+          now - maximumLiveSessionMillis - leaseMillis;
+        // A full refresh also discovers grants created by older functions.
+        const liveRead = pollControls &&
+          (readConfiguration || liveRecentlyRequested) ?
+          bridgeIncidentLive
+              .listSessions(bridgeIdentity, {cameraPreviews: true})
+              .catch(() => null) : [];
+        const [configuration, liveSessions] = await Promise.all([
+          configurationRead, liveRead,
         ]);
+        const controls = pollControls ?
+          {previewHoldsVersion, liveSessions} : {};
+        if (!configuration) {
+          response.status(200).json({ok: true, ...controls});
+          return;
+        }
+        const [userSnapshot, snapshot] = configuration;
 
         const userData =
             userSnapshot.data() || {};
@@ -4231,7 +4264,7 @@ exports.getBridgeConfiguration = onRequest(
 
         const {held, pending} = await reconcileHolds({
           bridgeId: bridgeIdentity.bridgeId, cameras: snapshot.docs,
-          holds: holds.docs, releasedIds: request.body?.releasedPreviewIds,
+          holds: holds.docs, releasedIds: body.releasedPreviewIds,
         });
         const cameras = [];
 
@@ -4385,6 +4418,7 @@ exports.getBridgeConfiguration = onRequest(
 
         response.status(200).json({
           ok: true,
+          ...controls,
           bridgeId:
               bridgeIdentity.bridgeId,
           localAiEnabled,

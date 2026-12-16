@@ -7,6 +7,7 @@ const path =
   require('path');
 
 const {createHash} = require('node:crypto');
+const {performance} = require('node:perf_hooks');
 const {
   CameraEndpointRecovery, createRecoveringCameraResolver, privateEndpoint,
 } = require('./camera_endpoint_recovery');
@@ -78,6 +79,9 @@ const FUNCTIONS_PORT =
 
 const CONFIG_POLL_INTERVAL_MS =
   10000;
+
+const CONFIG_REFRESH_INTERVAL_MS =
+  60000;
 
 const HEARTBEAT_INTERVAL_MS =
   30000;
@@ -241,6 +245,8 @@ let configurationTimer = null;
 let heartbeatTimer = null;
 
 let configurationQueue = null;
+let nextConfigurationRefreshAt = 0;
+let previewHoldsVersion = null;
 
 let stateQueue =
   Promise.resolve();
@@ -1170,41 +1176,51 @@ async function syncCameras(
     '[BRIDGE] skonfigurowanych kamer = ' +
     `${sessions.size}`,
   );
-
-  await queueStateReport(
-    'online',
-  );
 }
 
 async function fetchConfiguration() {
-  const result =
-    await callBridgeEndpoint(
-      'getBridgeConfiguration',
-      {},
-      15000, bridgeLifetime.signal,
-    );
+  const request = {
+    pollControls: true,
+    refreshConfiguration: performance.now() >= nextConfigurationRefreshAt,
+    previewHoldsVersion,
+  };
+  let result = await callBridgeEndpoint('getBridgeConfiguration', request,
+    15000, bridgeLifetime.signal);
+  if (!Array.isArray(result.cameras) && Array.isArray(result.liveSessions) &&
+      result.liveSessions.some(({cameraId}) =>
+        !sessions.has(cameraId) && !aiSessions.has(cameraId))) {
+    // A viewing request can arrive just after the camera was assigned.
+    request.refreshConfiguration = true;
+    result = await callBridgeEndpoint('getBridgeConfiguration', request,
+      15000, bridgeLifetime.signal);
+  }
 
-  if (!Array.isArray(result.cameras)) {
+  const supportsControlPoll = typeof result.previewHoldsVersion === 'string';
+  if (Array.isArray(result.cameras)) {
+    console.log('[BRIDGE API] pobrano konfigurację: ' +
+      `${result.cameras.length} kamer`);
+    await syncCameras(result.cameras, result.localAiEnabled === true);
+    if (result.pendingPreviewIds?.length) {
+      // All removed motion, recording and AI sessions have now stopped.
+      await callBridgeEndpoint('getBridgeConfiguration',
+        {releasedPreviewIds: result.pendingPreviewIds}, 15000, bridgeLifetime.signal);
+    }
+    previewHoldsVersion = result.previewHoldsVersion ?? null;
+    nextConfigurationRefreshAt = performance.now() + CONFIG_REFRESH_INTERVAL_MS;
+  } else if (!supportsControlPoll || request.refreshConfiguration ||
+      result.previewHoldsVersion !== previewHoldsVersion) {
     throw new Error(
       'Backend zwrócił nieprawidłową ' +
       'konfigurację kamer.',
     );
   }
 
-  console.log(
-    '[BRIDGE API] pobrano konfigurację: ' +
-    `${result.cameras.length} kamer`,
-  );
-
-  await syncCameras(
-    result.cameras,
-    result.localAiEnabled === true,
-  );
-  if (result.pendingPreviewIds?.length) {
-    // All removed motion, recording and AI sessions have now stopped.
-    await callBridgeEndpoint('getBridgeConfiguration',
-      {releasedPreviewIds: result.pendingPreviewIds}, 15000, bridgeLifetime.signal);
+  if (supportsControlPoll) {
+    if (Array.isArray(result.liveSessions)) incidentLive.sync(result.liveSessions);
+    return;
   }
+
+  // An older backend still returns the complete configuration on every poll.
   try {
     const live = await callBridgeEndpoint('getBridgeIncidentLive', {cameraPreviews: true}, 15000, bridgeLifetime.signal);
     incidentLive.sync(live.sessions);

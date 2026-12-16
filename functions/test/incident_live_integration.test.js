@@ -154,6 +154,8 @@ test("the receiver shares only an authorized report after the owner leaves",
       const session = await control({action: "start"});
       assert.equal(session.publisher, "bridge");
       assert.equal(session.expiresAtMillis, now + 10 * 60 * 1000);
+      const credential = await db.doc("bridgeCredentials/receiver").get();
+      assert.equal(credential.data().lastLiveRequestedAt.toMillis(), now);
       const list = await send(api.list);
       assert.equal(list.body.sessions[0].sessionId, session.sessionId);
       assert.equal(JSON.stringify(list.body).includes("rtsp"), false);

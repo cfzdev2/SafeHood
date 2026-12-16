@@ -79,6 +79,7 @@ const serveBridgeHandlers = async (functions) => {
     "publishBridgeIncidentLive",
     "reportBridgeState", "ingestBridgeCameraEvent",
     "uploadBridgeCameraEventSnapshot", "uploadBridgeCameraEventClip"]);
+  const polls = {compact: 0, separateLive: 0};
   const server = http.createServer(async (req, res) => {
     try {
       const endpoint = req.url.slice(1);
@@ -97,11 +98,14 @@ const serveBridgeHandlers = async (functions) => {
         chunks.push(chunk);
       }
       req.body = JSON.parse(Buffer.concat(chunks).toString());
+      if (endpoint === "getBridgeIncidentLive") polls.separateLive++;
       res.status = (code) => {
         res.statusCode = code;
         return res;
       };
       res.json = (value) => {
+        if (endpoint === "getBridgeConfiguration" &&
+            value.previewHoldsVersion && !value.cameras) polls.compact++;
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(value));
       };
@@ -115,7 +119,7 @@ const serveBridgeHandlers = async (functions) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  return server;
+  return {server, polls};
 };
 
 const runFfmpeg = (args, options) => {
@@ -222,7 +226,8 @@ test("Bridge saves motion and relays a private LIVE", async (suite) => {
         }
         const assignment = await assign(mjpeg ? {mjpegRoute: route} : {});
         assert.equal(assignment.bridgeId, bridgeId);
-        api = await serveBridgeHandlers(functions);
+        const {server, polls} = await serveBridgeHandlers(functions);
+        api = server;
 
         // Run the real Bridge with private temporary config and storage. Never
         // try its local developer configuration or the real Functions host.
@@ -368,6 +373,9 @@ test("Bridge saves motion and relays a private LIVE", async (suite) => {
         assert.deepEqual(pushes.map(({token, data}) =>
           [token, data.eventId, data.cameraEventType]),
         [["test-owner-token", saved.id, "motion"]]);
+        assert.ok(polls.compact > 0, "Bridge pobierał pełną konfigurację.");
+        assert.equal(polls.separateLive, 0,
+            "Bridge wysyłał osobne zapytania o podgląd.");
         if (directRtsp) assert.doesNotMatch(bridge.log, /\[BRIDGE ONVIF\]/);
       } catch (error) {
         throw new Error(`${error.message}\nKamera:\n${camera?.log || "-"}\n` +

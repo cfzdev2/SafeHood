@@ -83,6 +83,73 @@ test("the assigned Bridge can create a private motion alert without the app",
       assert.equal(configuration.cameras[0].id, cameraId);
       assert.equal(configuration.cameras[0].frameMotionEnabled, true);
 
+      await t.test("idle polls skip camera and live queries", async (t) => {
+        const api = functions.getBridgeConfiguration;
+        const full = {pollControls: true, refreshConfiguration: true};
+        const initial = (await send(api, full)).body;
+        assert.equal(initial.cameras[0].id, cameraId);
+        assert.deepEqual(initial.liveSessions, []);
+        const poll = {pollControls: true, refreshConfiguration: false,
+          previewHoldsVersion: initial.previewHoldsVersion};
+
+        const reads = [];
+        const rootCollection = db.collection.bind(db);
+        t.mock.method(db, "collection", (name) => {
+          reads.push(name);
+          return rootCollection(name);
+        });
+        const document = Object.getPrototypeOf(owner);
+        const subcollection = document.collection;
+        const tracking = {
+          collection(name) {
+            if (this.path === owner.path) reads.push(name);
+            return subcollection.call(this, name);
+          },
+        };
+        t.mock.method(document, "collection", tracking.collection);
+        const quiet = await send(api, poll);
+        assert.equal(quiet.status, 200);
+        assert.equal(quiet.body.cameras, undefined);
+        assert.deepEqual(quiet.body.liveSessions, []);
+        assert.deepEqual(reads, ["bridgeCredentials", "users", "previewHolds"]);
+        assert.equal((await send(api, poll, "wrong-secret")).status, 401);
+
+        const control = (data) => functions.updateCameraLive.run({
+          auth, data: {cameraId, ...data},
+        });
+        const {sessionId} = await control({action: "start"});
+        const live = (await send(api, poll)).body;
+        assert.equal(live.cameras, undefined);
+        assert.deepEqual(live.liveSessions.map(({sessionId}) => sessionId),
+            [sessionId]);
+        await control({action: "stop", sessionId});
+        assert.deepEqual((await send(api, poll)).body.liveSessions, []);
+
+        await t.test("a phone can still release the camera on the next poll",
+            async () => {
+              const hold = owner.collection("previewHolds").doc("viewer");
+              await hold.set({cameraId, refreshedAt: Timestamp.now()});
+              const held = (await send(api, poll)).body;
+              assert.deepEqual(held.cameras, []);
+              assert.deepEqual(held.pendingPreviewIds, [hold.id]);
+              await send(api, {releasedPreviewIds: [hold.id]});
+              assert.equal((await hold.get()).data().releasedBy, bridgeId);
+
+              const heldPoll = {...poll,
+                previewHoldsVersion: held.previewHoldsVersion};
+              await hold.update({refreshedAt: Timestamp.now()});
+              const same = (await send(api, heldPoll)).body;
+              assert.equal(same.cameras, undefined);
+              await hold.delete();
+              const restored = (await send(api, heldPoll)).body;
+              assert.equal(restored.cameras[0].id, cameraId);
+            });
+
+        await camera.update({name: "Robot w ogrodzie"});
+        const refreshed = (await send(api, full)).body;
+        assert.equal(refreshed.cameras[0].name, "Robot w ogrodzie");
+      });
+
       const event = {cameraId, type: "motion", source: "bridge-motion",
         externalEventId: randomUUID(),
         occurredAt: new Date(Date.now() - 2000).toISOString()};

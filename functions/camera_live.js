@@ -3,9 +3,8 @@
 const {randomBytes} = require("node:crypto");
 const {normalizeDocumentId} = require("./camera_event_snapshot");
 const {cameraBridgeIsReady, cameraHasBridgeFrames, removeLivePreview,
-  validSessionId} = require("./incident_live");
+  maximumLiveSessionMillis, validSessionId} = require("./incident_live");
 
-const sessionMillis = 10 * 60 * 1000;
 const viewerMillis = 45000;
 const cameraLiveUntil = (grant) => Math.min(
     grant.expiresAt.toMillis(), grant.viewerUntil.toMillis(),
@@ -86,12 +85,15 @@ function createCameraLiveHandler({db, Timestamp, HttpsError, now = Date.now}) {
             "Uruchom Bridge przypisany do tej kamery.");
       }
 
-      const expiresAtMillis = timestamp + sessionMillis;
+      const expiresAtMillis = timestamp + maximumLiveSessionMillis;
       const viewerUntil = Timestamp.fromMillis(timestamp + viewerMillis);
       removeLivePreview(db, transaction, previewRef, preview);
       transaction.set(grantRef, {
         cameraPreview: true, ownerId: owner.id, bridgeId, cameraId, sessionId,
         expiresAt: Timestamp.fromMillis(expiresAtMillis), viewerUntil,
+      });
+      transaction.update(db.collection("bridgeCredentials").doc(bridgeId), {
+        lastLiveRequestedAt: Timestamp.fromMillis(timestamp),
       });
       transaction.set(previewRef, {
         sessionId, bridgeId, publisher: "bridge", leaseUntil: viewerUntil,

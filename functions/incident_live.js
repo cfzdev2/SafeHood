@@ -7,6 +7,7 @@ const {decodeJpegBase64, normalizeDocumentId} =
 const {normalizeCameraAiZoneConfiguration} = require("./camera_ai_zones");
 
 const leaseMillis = 12000;
+const maximumLiveSessionMillis = 10 * 60 * 1000;
 const minimumFrameInterval = 500;
 const phoneStartupLeaseMillis = 35000;
 const maximumFrameBytes = 128 * 1024;
@@ -190,7 +191,7 @@ function createIncidentLiveHandler({
           );
         const publisher = independent ? "bridge" : "phone";
         const expiresAtMillis = Math.min(
-            end.toMillis(), timestamp + 10 * 60 * 1000,
+            end.toMillis(), timestamp + maximumLiveSessionMillis,
         );
         removeLivePreview(db, transaction, previewRef, preview);
         if (independent) {
@@ -198,6 +199,10 @@ function createIncidentLiveHandler({
             ownerId: auth.uid, cameraId: incident.cameraId,
             incidentId, sessionId, bridgeId: camera.bridgeId,
             expiresAt: Timestamp.fromMillis(expiresAtMillis),
+          });
+          transaction.update(db.collection("bridgeCredentials")
+              .doc(camera.bridgeId), {
+            lastLiveRequestedAt: Timestamp.fromMillis(timestamp),
           });
         }
         const shareUntil = Timestamp.fromMillis(expiresAtMillis);
@@ -234,5 +239,5 @@ function createIncidentLiveHandler({
 module.exports = {
   createIncidentLiveHandler, smallJpeg, maximumFrameBytes, minimumFrameInterval,
   removeLivePreview, cameraHasBridgeFrames, cameraBridgeIsReady,
-  leaseMillis, validSessionId,
+  leaseMillis, maximumLiveSessionMillis, validSessionId,
 };

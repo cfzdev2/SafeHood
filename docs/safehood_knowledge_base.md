@@ -117,6 +117,15 @@ połączenie z konkretną kamerą. Dane logowania do lokalnej kamery i pełny
 ręczny adres strumienia pozostają w bezpiecznym magazynie telefonu.
 Hasło Wi-Fi jest używane w kroku konfiguracji kamery. [Połączenia lokalne](local_camera_compatibility.md) · [Diagnostyka Bridge’a](bridge_ai_diagnostics.md)
 
+Bridge zgłasza stan co 30 sekund i przy zmianie połączenia z kamerą.
+Co 10 sekund sprawdza blokady lokalnego podglądu i żądania zdalnego LIVE.
+Pełną konfigurację przypisanych kamer pobiera przy starcie, mniej więcej
+co minutę i po zmianie blokady podglądu. Sygnał zapisany przez backend po
+otwarciu sesji LIVE pozwala Bridge’owi pobrać uprawnienia w kolejnym
+krótkim zapytaniu. Backend sprawdza uprawnienie przy przesyłaniu klatki.
+Sporadyczne pełne odczyty obejmują także starsze sesje utworzone przed tą
+zmianą. [Model liczby odczytów](safehood_roadmap.md#stan-bieżący)
+
 ## Kamery i potwierdzony zakres
 
 | Źródło | Wyniki i zakres | Co sprawdzić dalej |

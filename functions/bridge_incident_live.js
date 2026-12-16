@@ -62,6 +62,42 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
     });
   };
 
+  const listSessions = async (identity, {cameraPreviews = false} = {}) => {
+    const snapshot = await db.collection("incidentLiveGrants")
+        .where("bridgeId", "==", identity.bridgeId).limit(100).get();
+    const sessions = [];
+    for (const entry of snapshot.docs) {
+      const grant = entry.data();
+      if (grant.ownerId !== identity.ownerId) continue;
+      const privateCamera = grant.cameraPreview === true;
+      if (privateCamera && !cameraPreviews) continue;
+      const refs = references(grant);
+      const [camera, preview, report] = await db.getAll(
+          refs.camera, refs.preview, ...(refs.report ? [refs.report] : []),
+      );
+      const end = until(grant, report?.data(), camera.data(), preview.data(),
+          identity);
+      if (!(end > now())) {
+        if (privateCamera) {
+          await removeExpiredCameraPreview(entry, refs.preview);
+        } else {
+          await entry.ref.delete();
+        }
+        continue;
+      }
+      if (sessions.length < 25) {
+        sessions.push({
+          ...(privateCamera ? {cameraPreview: true} :
+            {incidentId: grant.incidentId}),
+          cameraId: grant.cameraId,
+          sessionId: grant.sessionId,
+          expiresAtMillis: grant.expiresAt.toMillis(),
+        });
+      }
+    }
+    return sessions;
+  };
+
   const list = async (request, response) => {
     if (request.method !== "POST") {
       response.status(405).json({error: "POST required."});
@@ -73,38 +109,9 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
         response.status(401).json({error: "Brak dostępu."});
         return;
       }
-      const snapshot = await db.collection("incidentLiveGrants")
-          .where("bridgeId", "==", identity.bridgeId).limit(100).get();
-      const sessions = [];
-      for (const entry of snapshot.docs) {
-        const grant = entry.data();
-        if (grant.ownerId !== identity.ownerId) continue;
-        const privateCamera = grant.cameraPreview === true;
-        if (privateCamera && request.body?.cameraPreviews !== true) continue;
-        const refs = references(grant);
-        const [camera, preview, report] = await db.getAll(
-            refs.camera, refs.preview, ...(refs.report ? [refs.report] : []),
-        );
-        const end = until(grant, report?.data(), camera.data(), preview.data(),
-            identity);
-        if (!(end > now())) {
-          if (privateCamera) {
-            await removeExpiredCameraPreview(entry, refs.preview);
-          } else {
-            await entry.ref.delete();
-          }
-          continue;
-        }
-        if (sessions.length < 25) {
-          sessions.push({
-            ...(privateCamera ? {cameraPreview: true} :
-              {incidentId: grant.incidentId}),
-            cameraId: grant.cameraId,
-            sessionId: grant.sessionId,
-            expiresAtMillis: grant.expiresAt.toMillis(),
-          });
-        }
-      }
+      const sessions = await listSessions(identity, {
+        cameraPreviews: request.body?.cameraPreviews === true,
+      });
       response.status(200).json({sessions});
     } catch (_) {
       response.status(500).json({error: "Nie udało się pobrać transmisji."});
@@ -184,7 +191,7 @@ function createBridgeIncidentLiveApi({db, Timestamp, authenticate,
       });
     }
   };
-  return {list, publish};
+  return {list, listSessions, publish};
 }
 
 module.exports = {createBridgeIncidentLiveApi};

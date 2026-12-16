@@ -210,6 +210,15 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   oraz samodzielnego RTSP. W każdej konfiguracji zapis wykrycia nadal
   dostarczył zdjęcie i 15-sekundowy film.
   [Zakres i próba LTE](safehood_acceptance_test.md#warunki-publicznego-wydania)
+- **16.12.** Ograniczyliśmy odczyty Firestore podczas monitoringu przez
+  Bridge. Wspólne sprawdzenie poleceń zachowuje cykl 10 sekund dla
+  podglądu, pełna konfiguracja odświeża się rzadziej, a stan monitoringu
+  idzie z heartbeat i ze zmianami stanu kamery.
+  Test z emulatorami Firebase potwierdził krótki odczyt podczas bezczynności
+  i zwolnienie kamery dla telefonu. Rzeczywisty proces Bridge’a odebrał obraz
+  zdalnego podglądu i zapisał wykrycie, zdjęcie i film w czterech
+  konfiguracjach wirtualnych kamer.
+  [Bieżący zakres i szacunek zużycia](safehood_roadmap.md#stan-bieżący)
 
 ## Próby do domknięcia
 

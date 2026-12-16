@@ -4,7 +4,7 @@
 
 ## Stan bieżący
 
-Stan na 15 grudnia 2026.
+Stan na 16 grudnia 2026.
 
 - **Pierwsze wydanie ma jeden darmowy wariant.** Priorytetem są stabilny
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
@@ -77,6 +77,14 @@ Stan na 15 grudnia 2026.
   właściciela, cofnięcie uprawnień i odbiór klatek z czterech
   konfiguracji wirtualnych kamer.
   [Scenariusz odbioru](safehood_acceptance_test.md#warunki-publicznego-wydania)
+- **Mniej odczytów Firestore podczas pracy Bridge’a w tle.** Pełne dane
+  przypisanych kamer odświeżają się mniej więcej co minutę. Co 10 sekund
+  Bridge sprawdza żądania podglądu we wspólnym zapytaniu. Dla jednej kamery
+  bez wykryć i podglądu szacunek wynosi ok. 27 400 odczytów i 5 800 zapisów
+  na dobę. Wcześniejszy harmonogram dawał ok. 74 900 odczytów i 23 000
+  zapisów. Wynik opiera się na odczytach oraz zapisach w kodzie, a pomiar
+  zużycia po pełnej dobie jest częścią odłożonej próby G20.
+  [Próby na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 - Próba LTE wymaga produkcyjnej lub testowej konfiguracji chmurowej.
   Właściciel ma odebrać alert, zobaczyć nagranie i uruchomić zdalny LIVE.
   Do sprawdzeń technicznych można użyć

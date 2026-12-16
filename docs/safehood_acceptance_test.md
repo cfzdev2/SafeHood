@@ -187,6 +187,10 @@ Jeśli nie ma osiągalnego odbiornika, wpisujemy **BLOKADA** i wracamy do
 połączenia kamery; nie zastępujemy tego otwarciem LIVE na Xiaomi.
 Udane testy emulatorów również nie zaliczają tych scenariuszy.
 
+W próbie G20 na chmurowym Firebase do wyniku dopisz liczbę odczytów
+i zapisów Firestore, liczbę przypisanych kamer oraz łączny czas oglądania
+zdalnego podglądu. Zapisz osobno zużycie w okresie bez wykryć i podglądu.
+
 Dla błędu zapisujemy: ID testu, wersję aplikacji, model kamery, godzinę,
 widoczny komunikat, ID zdarzenia/zgłoszenia i krótki fragment odpowiednich
 logów. Zapisujemy czas od ruchu do zdarzenia i do powiadomienia, zamiast
