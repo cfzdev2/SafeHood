@@ -2,6 +2,31 @@
 
 [Założenia i architektura](safehood_knowledge_base.md) · [Historia projektu](safehood_history.md)
 
+## Plan na 17 grudnia 2026 – ustalenia z 16.12
+
+1. **Kamery bez obowiązkowego Bridge’a.** Priorytetem jest wykorzystanie
+   oryginalnego wykrywania ruchu, osób i pojazdów w kamerach oraz dostępnych
+   oficjalnych API/SDK i chmur producentów. Najpierw zbadać przygotowaną
+   ścieżkę DVRIP/XMeYe/FunSDK: wymagany dostęp, odbiór rzeczywistego alarmu
+   przy wyłączonym telefonie i komputerze, dostępność zdjęcia, filmu i LIVE.
+   Dopuścić bezpośrednią, uwierzytelnioną wysyłkę zdarzeń do backendu tam,
+   gdzie sprzęt to obsługuje. Lokalny Bridge jest nadal potrzebny dla kamer
+   bez dostępnej zdalnej integracji (również jako lekki odbiornik natywnych
+   alarmów); własna analiza obrazu jest rozwiązaniem zapasowym. Nie usuwać
+   działających ścieżek Bridge’a ani nie deklarować zgodności bez testu.
+2. **Regulowany promień zgłoszeń sąsiedzkich.** Zamiast stałego 1 km
+   użytkownik chce suwak w ustawieniach, np. 1–25 km. Proponowane ustawienia:
+   domyślnie 1 km, krok 1 km, zapis preferencji na koncie. Do potwierdzenia
+   semantyka: promień odbioru zgłoszeń względem okolicy zapisanej w profilu
+   użytkownika, a nie automatyczne rozszerzenie publicznego zasięgu jego
+   własnych zgłoszeń. Zmiana wymaga obsługi po stronie backendu i testów
+   doboru odbiorców, prywatności, braku duplikatów, kosztów zapytań i zgodności
+   starszych kont (domyślnie 1 km). Nie ujawniać dokładnych adresów ani
+   prywatnych kamer przez zwiększenie promienia.
+ 
+Obie zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
+priorytet jednego stabilnego darmowego wydania i próby Wi-Fi/LTE przed premierą.
+
 ## Stan bieżący
 
 Stan na 16 grudnia 2026.
