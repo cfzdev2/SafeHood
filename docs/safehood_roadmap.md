@@ -24,7 +24,16 @@
    starszych kont (domyślnie 1 km). Nie ujawniać dokładnych adresów ani
    prywatnych kamer przez zwiększenie promienia.
  
-Obie zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
+3. **Motorola FOCUS72-W – priorytet próby sprzętowej na jutro.** Maciejowi
+   szczególnie zależy na uruchomieniu tej kamery w SafeHood. Zacząć od krótkiej
+   analizy nowych tropów Hubble/Orbweb, istniejącego kodu i wyników wcześniejszych
+   prób, bez ponawiania bez powodu nieudanych metod. Pierwszy cel: rzeczywisty
+   bezpośredni LIVE w SafeHood z uprawnionej kamery, bez przechwytywania ekranu
+   Hubble. Następne cele: natywne alarmy, zdjęcia/film i zdalne działanie.
+   Nie obiecywać sukcesu bez próby; jeśli brak dostępnego, stabilnego
+   interfejsu producenta, odnotować blokadę i kontynuować inne integracje.
+
+Wszystkie powyższe zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
 priorytet jednego stabilnego darmowego wydania i próby Wi-Fi/LTE przed premierą.
 
 ## Przegląd istniejących integracji – 16.12.2026
