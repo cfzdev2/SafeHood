@@ -50,6 +50,17 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   i zgłoszenia. Celem jest publiczna aplikacja działająca na Wi-Fi i LTE.
   Do decyzji o Plus wrócimy po sprawdzeniu wykorzystania darmowej wersji.
   [Zakres wydania](SafeHood.md) · [Historia decyzji](safehood_history.md)
+- **Docelowy wygląd inspirowany systemowymi aplikacjami Apple.** Widok
+  „Moje kamery” czerpie z aplikacji Dom, a opcje kamery są pogrupowane
+  w sekcje w stylu Ustawień iOS. W LIVE pierwszeństwo ma obraz.
+  Dostęp z telefonu i monitoring przez Bridge mają odrębne, czytelne
+  statusy. Delikatną przezroczystość w stylu Liquid Glass stosujemy
+  głównie w nawigacji.
+  Przy projektowaniu korzystamy z `expo-native-ui` oraz powiązanych
+  skilli `expo-router` i `expo-animation`. Te wzorce przenosimy do Fluttera
+  z wykorzystaniem widgetów `Cupertino`. Po potwierdzeniu działania przez
+  LTE zaczynamy od makiet „Moje kamery” i „Ustawienia kamery”.
+  [Expo Native UI](https://github.com/expo/skills/blob/main/plugins/expo/skills/expo-native-ui/SKILL.md)
 
 ## Architektura
 
