@@ -4,46 +4,40 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
 const {localRtspInput} = require('../bridge/camera_monitoring_inputs');
+const {bridgeConfigPath, writeBridgeConfig} = require('../bridge/bridge_config');
 
 const root = path.join(__dirname, '..');
-const configPath = path.join(root, 'bridge', 'config.json');
+const configPath = bridgeConfigPath(path.join(root, 'bridge'), 'local');
 
-function readConfig() {
+function readConfig(target = configPath) {
   let config;
   try {
-    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    config = JSON.parse(fs.readFileSync(target, 'utf8'));
   } catch {
-    throw new Error('Nie udało się odczytać bridge/config.json.');
+    throw new Error(`Nie udało się odczytać ${path.basename(target)}.`);
   }
   const {projectId, region, bridgeId, bridgeSecret} = config ?? {};
   if (![projectId, region, bridgeId, bridgeSecret]
       .every((value) => typeof value === 'string' && value.trim())) {
-    throw new Error('Plik bridge/config.json nie zawiera kompletnych danych parowania.');
+    throw new Error(`Brakuje pełnych danych parowania w ${path.basename(target)}.`);
   }
   return config;
 }
 
-function saveRtsp(cameraId) {
+function saveRtsp(cameraId, target = configPath) {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cameraId ?? '')) {
+    throw new Error('Podaj identyfikator kamery z logu Bridge’a.');
+  }
   const value = fs.readFileSync(0, 'utf8').trim();
   const url = URL.canParse(value) ? new URL(value) : null;
   const input = url && localRtspInput({connectionType: 'onvif', ipAddress: url.hostname}, value);
   if (!input) throw new Error('Podaj pełny adres RTSP kamery w sieci lokalnej.');
 
-  const temporary = `${configPath}.tmp`;
-  const file = fs.openSync(temporary, 'wx', 0o600);
-  try {
-    try {
-      const current = readConfig();
-      current.cameraRtspUrls = {...current.cameraRtspUrls, [cameraId]: input};
-      fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`);
-    } finally {
-      fs.closeSync(file);
-    }
-    fs.renameSync(temporary, configPath);
-  } catch (error) {
-    fs.rmSync(temporary, {force: true});
-    throw error;
-  }
+  writeBridgeConfig(target, () => {
+    const current = readConfig(target);
+    current.cameraRtspUrls = {...current.cameraRtspUrls, [cameraId]: input};
+    return current;
+  });
   console.log(`[SafeHood] Zapisano lokalny RTSP kamery ${cameraId}. Uruchom ponownie Bridge.`);
 }
 
@@ -55,7 +49,7 @@ async function main() {
 
   const [action, cameraId, ...extra] = process.argv.slice(2);
   if (action !== undefined) {
-    if (action !== '--set-rtsp' || extra.length || !/^[a-zA-Z0-9_-]{1,128}$/.test(cameraId ?? '')) {
+    if (action !== '--set-rtsp' || extra.length || !cameraId) {
       throw new Error('Użycie: node tools/start_dev_bridge.cjs [--set-rtsp ID_KAMERY]. Adres RTSP podaj na stdin.');
     }
     saveRtsp(cameraId);
@@ -92,6 +86,7 @@ async function main() {
       throw new Error('Emulator odrzucił parowanie Bridge. Sprawdź, czy Firebase wczytał Twoje dane. Jeśli dane są poprawne, sparuj Bridge ponownie.');
     }
     if (result?.ok === true && result.bridgeId === bridgeId) {
+      process.env.SAFEHOOD_BRIDGE_MODE = 'local';
       process.env.SAFEHOOD_FUNCTIONS_BASE_URL = baseUrl;
       console.log('[SafeHood] Firebase gotowy. Uruchamiam Bridge.');
       require('../bridge/supervisor.js');
@@ -102,7 +97,11 @@ async function main() {
   throw new Error(`Bridge nie połączył się z lokalnym Firebase. Sprawdź zadanie „SafeHood - Firebase” i projekt ${projectId}.`);
 }
 
-main().catch((error) => {
-  console.error(`[SafeHood] ${error.message}`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(`[SafeHood] ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {readConfig, saveRtsp};

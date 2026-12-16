@@ -1,14 +1,8 @@
 const fs =
   require('fs');
 
-const path =
-  require('path');
-
-const configPath =
-  path.join(
-    __dirname,
-    'config.json',
-  );
+const {bridgeConfigPath, cloudFunctionsBaseUrl} = require('./bridge_config');
+const configPath = bridgeConfigPath();
 
 const {
   requireSecureEndpoint,
@@ -21,7 +15,7 @@ function loadConfig() {
     )
   ) {
     throw new Error(
-      'Brak bridge/config.json. ' +
+      `Brak konfiguracji Bridge w ${configPath}. ` +
       'Najpierw sparuj Bridge.',
     );
   }
@@ -60,7 +54,8 @@ async function main() {
     config.region ||
     'europe-central2';
 
-  const endpoint =
+  const endpoint = process.env.SAFEHOOD_BRIDGE_MODE === 'cloud' ?
+    `${cloudFunctionsBaseUrl}/getBridgeConfiguration` :
     process.env
       .SAFEHOOD_CONFIGURATION_ENDPOINT ||
     (

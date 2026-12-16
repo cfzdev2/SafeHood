@@ -1,34 +1,23 @@
-const fs =
-  require('fs');
-
 const os =
   require('os');
-
-const path =
-  require('path');
 
 const {
   requireSecureEndpoint,
 } = require('./secure_endpoint');
+const {
+  bridgeConfigPath, writeBridgeConfig, cloudProjectId, cloudRegion, cloudFunctionsBaseUrl,
+} = require('./bridge_config');
 
-const PROJECT_ID =
-  process.env
-    .SAFEHOOD_PROJECT_ID ||
-  'safehood-security-app';
+const cloud = process.env.SAFEHOOD_BRIDGE_MODE === 'cloud';
+const PROJECT_ID = cloud ? cloudProjectId :
+  (process.env.SAFEHOOD_PROJECT_ID || cloudProjectId);
 
-const REGION =
-  process.env
-    .SAFEHOOD_REGION ||
-  'europe-central2';
+const REGION = cloud ? cloudRegion :
+  (process.env.SAFEHOOD_REGION || cloudRegion);
 
-const PAIR_ENDPOINT =
-  process.env
-    .SAFEHOOD_PAIR_ENDPOINT ||
-  (
-    'http://127.0.0.1:5001/' +
-    `${PROJECT_ID}/${REGION}/` +
-    'claimBridgePairing'
-  );
+const PAIR_ENDPOINT = cloud ? `${cloudFunctionsBaseUrl}/claimBridgePairing` :
+  (process.env.SAFEHOOD_PAIR_ENDPOINT ||
+    `http://127.0.0.1:5001/${PROJECT_ID}/${REGION}/claimBridgePairing`);
 
 const code =
   process.argv
@@ -123,17 +112,7 @@ async function main() {
     );
   }
 
-  const configPath =
-    path.join(
-      __dirname,
-      'config.json',
-    );
-
-  const temporaryPath =
-    path.join(
-      __dirname,
-      'config.json.tmp',
-    );
+  const configPath = bridgeConfigPath();
 
   const config = {
     projectId:
@@ -153,36 +132,7 @@ async function main() {
         .toISOString(),
   };
 
-  fs.writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(
-      config,
-      null,
-      2,
-    )}\n`,
-    {
-      encoding:
-        'utf8',
-
-      mode:
-        0o600,
-    },
-  );
-
-  fs.renameSync(
-    temporaryPath,
-    configPath,
-  );
-
-  try {
-    fs.chmodSync(
-      configPath,
-      0o600,
-    );
-  } catch (_) {
-    // Windows może nie obsługiwać
-    // uprawnień zgodnych z Unix.
-  }
+  writeBridgeConfig(configPath, () => config);
 
   console.log('');
 

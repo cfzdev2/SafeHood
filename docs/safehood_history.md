@@ -219,6 +219,11 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   zdalnego podglądu i zapisał wykrycie, zdjęcie i film w czterech
   konfiguracjach wirtualnych kamer.
   [Bieżący zakres i szacunek zużycia](safehood_roadmap.md#stan-bieżący)
+- **16.12.** Przygotowaliśmy osobne parowanie, weryfikację, konfigurację RTSP
+  i uruchamianie Bridge’a dla `safehood-security-app`. Próba z symulowaną
+  odpowiedzią backendu potwierdziła zapis konfiguracji chmurowej obok parowania
+  lokalnego. Wdrożenie w Firebase i próba LTE są kolejnym etapem.
+  [Instrukcja uruchomienia](safehood_roadmap.md#uruchomienie-produkcyjnego-firebase)
 
 ## Próby do domknięcia
 

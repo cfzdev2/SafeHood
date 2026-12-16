@@ -181,6 +181,10 @@ modelu. [Kamery lokalne](local_camera_onboarding.md) · [Próby Wi-Fi i Motoroli
   Przed wydaniem sprawdzamy materiały, alerty, zdalny LIVE, wznowienie
   połączenia i prywatność na rzeczywistych urządzeniach.
   [Techniczne próby LTE](safehood_pilot.md)
+- Produkcyjny Bridge dla `safehood-security-app` korzysta z polecenia
+  `node tools/start_cloud_bridge.cjs`. Osobne pliki konfiguracji pozwalają
+  używać lokalnych emulatorów i chmurowego Firebase na tym samym komputerze.
+  [Uruchomienie produkcyjne](safehood_roadmap.md#uruchomienie-produkcyjnego-firebase)
 
 ## Aktualizowanie wiedzy
 

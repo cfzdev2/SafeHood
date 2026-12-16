@@ -20,6 +20,7 @@ function pilotEnvironment(project, androidConfig) {
   }
   const base = `https://${region}-${project}.cloudfunctions.net`;
   return {SAFEHOOD_PROJECT_ID: project, SAFEHOOD_REGION: region,
+    SAFEHOOD_BRIDGE_MODE: 'pilot',
     SAFEHOOD_PAIR_ENDPOINT: base + '/claimBridgePairing',
     SAFEHOOD_CONFIGURATION_ENDPOINT: base + '/getBridgeConfiguration',
     SAFEHOOD_FUNCTIONS_BASE_URL: base};

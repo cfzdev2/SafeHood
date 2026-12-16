@@ -60,12 +60,9 @@ const {motionDeliveryDelayMs, selectReadyCameraAlert} = require('./camera_alert_
 const {CameraFrameCache} = require('./camera_frame_cache');
 const {DurableSnapshotQueue, CameraEvidencePipeline} = require('./camera_evidence_pipeline');
 const {IncidentLivePublisher} = require('./incident_live_publisher');
+const {bridgeConfigPath, cloudFunctionsBaseUrl} = require('./bridge_config');
 
-const CONFIG_PATH =
-  path.join(
-    __dirname,
-    'config.json',
-  );
+const CONFIG_PATH = bridgeConfigPath();
 
 const FUNCTIONS_HOST =
   process.env
@@ -92,7 +89,7 @@ const AI_DIAGNOSTICS_ENABLED =
 function loadBridgeConfig() {
   if (!fs.existsSync(CONFIG_PATH)) {
     throw new Error(
-      'Brak bridge/config.json. ' +
+      `Brak konfiguracji Bridge w ${CONFIG_PATH}. ` +
       'Najpierw sparuj Bridge.',
     );
   }
@@ -116,7 +113,7 @@ function loadBridgeConfig() {
       'string'
   ) {
     throw new Error(
-      'Nieprawidłowy bridge/config.json.',
+      `Nieprawidłowa konfiguracja Bridge w ${CONFIG_PATH}.`,
     );
   }
 
@@ -128,14 +125,9 @@ const bridgeConfig =
 
 const functionsBaseUrl =
   (
-    process.env
-      .SAFEHOOD_FUNCTIONS_BASE_URL ||
-    (
-      `http://${FUNCTIONS_HOST}:` +
-      `${FUNCTIONS_PORT}/` +
-      `${bridgeConfig.projectId}/` +
-      `${bridgeConfig.region}`
-    )
+    process.env.SAFEHOOD_BRIDGE_MODE === 'cloud' ? cloudFunctionsBaseUrl :
+      (process.env.SAFEHOOD_FUNCTIONS_BASE_URL ||
+        `http://${FUNCTIONS_HOST}:${FUNCTIONS_PORT}/${bridgeConfig.projectId}/${bridgeConfig.region}`)
   ).replace(
     /\/+$/,
     '',

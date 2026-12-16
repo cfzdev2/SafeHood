@@ -85,6 +85,9 @@ Stan na 16 grudnia 2026.
   zapisów. Wynik opiera się na odczytach oraz zapisach w kodzie, a pomiar
   zużycia po pełnej dobie jest częścią odłożonej próby G20.
   [Próby na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+- **Uruchamianie Bridge’a w produkcyjnym Firebase.** Polecenia dla
+  `safehood-security-app` zapisują osobne parowanie i lokalne adresy RTSP.
+  [Instrukcja uruchomienia](#uruchomienie-produkcyjnego-firebase)
 - Próba LTE wymaga produkcyjnej lub testowej konfiguracji chmurowej.
   Właściciel ma odebrać alert, zobaczyć nagranie i uruchomić zdalny LIVE.
   Do sprawdzeń technicznych można użyć
@@ -178,6 +181,53 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
    Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
 5. Przygotować podpisaną kompilację i publiczną dystrybucję razem z listą
    potwierdzonych kamer oraz instrukcją instalacji Bridge’a.
+
+## Uruchomienie produkcyjnego Firebase
+
+1. W projekcie `safehood-security-app` są włączone logowanie Email/Password
+   i domyślna baza Firestore. Do wdrożenia Functions i uruchomienia Storage
+   włącz Blaze. Jeśli kreator pokazuje **Get started**, utwórz domyślny
+   bucket z prywatnymi regułami. W zakładce **Files** sprawdź, czy nazwa
+   bucketu to `gs://safehood-security-app.firebasestorage.app`.
+   [Firebase Console](https://console.firebase.google.com/project/safehood-security-app/overview)
+2. W terminalu Git Bash w katalogu SafeHood pobierz aktualną gałąź,
+   przygotuj zależności Functions i sprawdź konto Firebase CLI.
+
+   ```bash
+   git pull --ff-only origin codex/mjpeg-camera-settings
+   npm --prefix functions ci
+   firebase login
+   firebase projects:list
+   node tools/start_cloud_bridge.cjs check
+   ```
+
+3. Gdy na liście jest właściwy projekt i działa jego Storage, wgraj
+   Functions oraz reguły Firestore i Storage z repozytorium.
+
+   ```bash
+   firebase deploy --project safehood-security-app --only "functions,firestore:rules,storage"
+   ```
+
+4. Uruchom aplikację Android poleceniem `flutter run` z wybranym telefonem.
+   W zwykłej kompilacji SafeHood korzysta z chmurowego Firebase.
+   Zaloguj się na konto ze zweryfikowanym e-mailem i wygeneruj kod
+   w **Bridge → Sparuj Bridge**. Na komputerze z FFmpeg wykonaj polecenia,
+   podstawiając kod z aplikacji w miejsce `KOD`. Przy próbie z tą samą
+   kamerą zakończ zadanie lokalnego Bridge’a przed startem chmurowego.
+
+   ```bash
+   npm --prefix bridge ci
+   node tools/start_cloud_bridge.cjs pair KOD
+   node tools/start_cloud_bridge.cjs verify
+   node tools/start_cloud_bridge.cjs start
+   ```
+
+   Dane parowania chmurowego są w `bridge/cloud-config.json`. Jeśli kamera
+   potrzebuje ręcznego adresu RTSP, użyj
+   `node tools/start_cloud_bridge.cjs set-rtsp ID_KAMERY` i podaj adres przez
+   stdin tak jak przy [lokalnym ustawieniu RTSP](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu).
+   Identyfikator odczytaj w logu chmurowego Bridge’a. Po zapisaniu adresu
+   uruchom go ponownie. [Scenariusz odbioru na LTE](safehood_acceptance_test.md#warunki-publicznego-wydania)
 
 ## Test przepływu
 
