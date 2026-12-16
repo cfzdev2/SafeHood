@@ -15,6 +15,18 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
 
 ## Zasady produktu
 
+- **Najprostsze skuteczne rozwiązanie najpierw (ustalenie 16.12.2026).**
+  Przed dodaniem nowej warstwy, procesu lub własnego mechanizmu sprawdzić,
+  czy wymaganie można spełnić istniejącą funkcją kamery, oficjalnym API/SDK,
+  natywnym protokołem albo istniejącym kodem. Porównać koszt utrzymania,
+  konfigurację dla zwykłego użytkownika, niezawodność i prywatność. Preferować
+  natywne wykrycia i obsługiwane integracje zdalne; Bridge pozostaje
+  rozwiązaniem dla sprzętu, który rzeczywiście go wymaga. Nie komplikować
+  MVP spekulacyjnymi funkcjami; przed większymi zmianami wyjaśnić Maciejowi
+  prostsze alternatywy, ograniczenia i uzasadnienie wyboru, a rozwiązanie
+  zweryfikować krótką próbą przed rozbudową. Nie usuwać sprawdzonych funkcji
+  bez potwierdzonego zamiennika.
+
 - **Jeden przycisk „Dodaj kamerę”.** SafeHood rozpoznaje dostępne połączenie,
   potwierdza pierwszą klatkę i zapisuje kamerę w „Moje kamery”. Użytkownik może
   podać dane wymagane przez urządzenie lub konto producenta. ONVIF/RTSP,
