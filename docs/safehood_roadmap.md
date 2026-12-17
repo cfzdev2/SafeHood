@@ -191,15 +191,15 @@ Stan na 17 grudnia 2026.
   wraca do tej metody. Próba FunSDK na fizycznym XMeYe pozostaje otwarta.
   [DVRIP i FunSDK](xm_camera_integration.md)
 - **Na fizycznej kamerze NVT `robot…` potwierdzono obraz i dźwięk przez RTSP.**
-  17 grudnia użytkownik otworzył bezpośredni strumień w VLC na Windows
-  i potwierdził odtwarzanie obrazu oraz dźwięku w sieci lokalnej. Ten wynik
-  stanowi punkt odniesienia do próby z go2rtc. Do pomiaru pozostają
-  czas do pierwszej klatki i powrót podglądu po przerwie.
+  17 grudnia w VLC na Windows użytkownik potwierdził obraz i dźwięk
+  bezpośrednio z kamery w LAN oraz przez lokalne go2rtc 1.11.0. W pierwszej
+  próbie z go2rtc obraz pojawił się od razu według użytkownika. Do
+  porównania pozostają czasy startu, stabilność, liczba połączeń, zużycie
+  zasobów i wznowienie podglądu po przerwie.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
-  LIVE, zdjęcie i film w czterech wariantach wirtualnych kamer. Porównanie
-  obrazu z go2rtc na fizycznej kamerze `robot…` pozostaje otwarte.
+  LIVE, zdjęcie i film w czterech wariantach wirtualnych kamer.
   [Dodawanie kamer](local_camera_onboarding.md)
 - **Zaliczona próba G08 z symulatorem MJPEG.** Bridge i symulator
   MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
