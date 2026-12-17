@@ -73,6 +73,62 @@ class CameraBackgroundMotion {
     }
   }
 
+  CameraLogin _nativeLogin(LocalCameraConnection connection) =>
+      connection.login ??
+      localCameraStoredLogin(connection.playbackUri) ??
+      const CameraLogin('admin', '');
+
+  Future<NativeCameraProfile?> _nativeProfileFor({
+    required Camera camera,
+    required String ownerId,
+    required LocalCameraConnection connection,
+    required CameraLogin login,
+    required String? host,
+  }) async {
+    if (connection.nativeProfile case final profile?) return profile;
+    if (!connection.rtspVerified || host == null || host != camera.ipAddress) {
+      return null;
+    }
+
+    return _nativeInspector.inspect(
+      cameraId: '$ownerId/${camera.id}/$host',
+      host: host,
+      username: login.username,
+      password: login.password,
+    );
+  }
+
+  Future<void> connectManufacturerAlarms(Camera camera) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final service = XmCameraService.instance;
+    if (user == null ||
+        !user.emailVerified ||
+        !supported(camera) ||
+        !await service.isAvailable() ||
+        FirebaseAuth.instance.currentUser?.uid != user.uid) {
+      return;
+    }
+    final connection = (await const LocalCameraConnectionStore().read(
+      camera.id,
+    )).forCamera(camera);
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+    final login = _nativeLogin(connection);
+    final profile = await _nativeProfileFor(
+      camera: camera,
+      ownerId: user.uid,
+      connection: connection,
+      login: login,
+      host: connection.playbackUri?.host,
+    );
+    if (profile != null && FirebaseAuth.instance.currentUser?.uid == user.uid) {
+      await service.ensureCamera(
+        camera: camera,
+        profile: profile,
+        login: login,
+      );
+    }
+  }
+
   Future<bool> start(Camera camera) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || !user.emailVerified) {
@@ -117,29 +173,26 @@ class CameraBackgroundMotion {
     }
     const store = LocalCameraConnectionStore();
     final connection = (await store.read(camera.id)).forCamera(camera);
-    final first = candidates.first;
-    final login =
-        connection.login ??
-        localCameraStoredLogin(connection.playbackUri) ??
-        const CameraLogin('admin', '');
-    var profile = connection.nativeProfile;
-    if (profile == null &&
-        connection.rtspVerified &&
-        first.host == camera.ipAddress) {
-      profile = await _nativeInspector.inspect(
-        cameraId: '${user.uid}/${camera.id}',
-        host: first.host,
-        username: login.username,
-        password: login.password,
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) {
+      throw const CameraConnectionIssue('Zaloguj się ponownie.');
+    }
+    final login = _nativeLogin(connection);
+    final profile = await _nativeProfileFor(
+      camera: camera,
+      ownerId: user.uid,
+      connection: connection,
+      login: login,
+      host: candidates.first.host,
+    );
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) {
+      throw const CameraConnectionIssue('Zaloguj się ponownie.');
+    }
+    if (profile != null && connection.nativeProfile == null) {
+      await store.save(
+        user.uid,
+        camera.id,
+        connection.withNativeProfile(profile),
       );
-      if (profile != null &&
-          FirebaseAuth.instance.currentUser?.uid == user.uid) {
-        await store.save(
-          user.uid,
-          camera.id,
-          connection.withNativeProfile(profile),
-        );
-      }
     }
     if (FirebaseAuth.instance.currentUser?.uid != user.uid) {
       throw const CameraConnectionIssue('Zaloguj się ponownie.');
@@ -152,15 +205,6 @@ class CameraBackgroundMotion {
         'nativeLogin': {'username': login.username, 'password': login.password},
       if (kDebugMode && _emulator) 'emulatorHost': _emulatorHost.trim(),
     });
-    if (profile != null) {
-      unawaited(
-        XmCameraService.instance.ensureCamera(
-          camera: camera,
-          profile: profile,
-          login: login,
-        ),
-      );
-    }
     return notificationsAllowed == true;
   }
 

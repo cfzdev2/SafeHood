@@ -22,6 +22,44 @@ const enabled = Camera(
 
 void main() {
   test(
+    'a working Bridge does not prevent setup of native manufacturer alarms',
+    () async {
+      final attempts = <String>[];
+      final opening = Completer<void>();
+      final h = Harness(
+        connectManufacturerAlarms: (camera) {
+          attempts.add(camera.id);
+          return opening.future;
+        },
+      );
+      addTearDown(h.controller.dispose);
+      addTearDown(() {
+        if (!opening.isCompleted) opening.complete();
+      });
+      await h.controller.updateBridges([h.bridge]);
+      final bridged = enabled.copyWith(
+        bridgeId: h.bridge.id,
+        bridgeMonitoringStatus: CameraMonitoringRuntimeStatus.online,
+        bridgeMonitoringSource: 'events',
+        bridgeMonitoringUpdatedAt: h.now,
+      );
+      await h.controller.updateCameras([bridged]);
+      expect(attempts, [bridged.id]);
+      expect(h.controller.independentlyMonitored(bridged.id), isTrue);
+      expect(h.started, isEmpty);
+
+      await h.controller.updateCameras([bridged.copyWith(name: 'New name')]);
+      expect(attempts, [bridged.id]);
+      opening.complete();
+      h.now = h.now.add(const Duration(minutes: 2));
+      await h.controller.updateCameras([
+        bridged.copyWith(xmMonitoringStatus: 'subscribed'),
+      ]);
+      expect(attempts, [bridged.id]);
+    },
+  );
+
+  test(
     'only a backend-confirmed vendor callback can replace the phone receiver',
     () async {
       final h = Harness();
@@ -402,7 +440,7 @@ class Harness {
   Future<void>? opening;
   late final CameraMonitoringCoordinator controller;
 
-  Harness() {
+  Harness({Future<void> Function(Camera)? connectManufacturerAlarms}) {
     controller = CameraMonitoringCoordinator(
       phoneStatus: state,
       refreshPhone: () async {},
@@ -422,6 +460,7 @@ class Harness {
         assigned.add(camera.id);
       },
       supportsPhone: (_) => true,
+      connectManufacturerAlarms: connectManufacturerAlarms,
       now: () => now,
     )..begin();
   }

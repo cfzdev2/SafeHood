@@ -3631,6 +3631,13 @@ exports.assignCameraToOnlineBridge = onCall(
               "Sprawdź połączenie z kamerą i włącz wykrywanie ruchu.",
           );
         }
+        if (camera.monitoringMode === "cloud" &&
+            camera.xmMonitoringStatus === "confirmed") {
+          throw new HttpsError(
+              "failed-precondition",
+              "Alarmy tej kamery odbiera usługa producenta.",
+          );
+        }
         if (!isOnline(bridge) || !identity || identity.ownerId !== auth.uid ||
             identity.status !== "active") {
           throw new HttpsError(
@@ -3640,11 +3647,15 @@ exports.assignCameraToOnlineBridge = onCall(
         if (camera.bridgeId !== selected.id ||
             camera.monitoringMode !== "bridge" || (mjpeg &&
             (camera.bridgeMjpegRoute?.port !== route.port ||
-            camera.bridgeMjpegRoute?.path !== route.path))) {
+            camera.bridgeMjpegRoute?.path !== route.path ||
+            camera.bridgeMjpegRoute?.src !== route.src))) {
           transaction.update(cameraRef, {
             bridgeId: selected.id, monitoringMode: "bridge",
-            ...(mjpeg ? {bridgeMjpegRoute: {path: route.path,
-              port: route.port}} : {}),
+            ...(mjpeg ? {bridgeMjpegRoute: {
+              path: route.path,
+              port: route.port,
+              ...(route.src === undefined ? {} : {src: route.src}),
+            }} : {}),
             bridgeMonitoringStatus: "connecting",
             bridgeAssignedAt: FieldValue.serverTimestamp(),
             bridgeMonitoringUpdatedAt: FieldValue.serverTimestamp(),

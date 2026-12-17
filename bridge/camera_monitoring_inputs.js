@@ -30,10 +30,28 @@ function localRtspInput(camera, value) {
   }
 }
 
+function localMjpegInput(camera) {
+  try {
+    if (camera.connectionType !== 'mjpeg') return null;
+    const url = new URL(camera.mjpegUrl);
+    const local = privateEndpoint(`${url.origin}${url.pathname}`);
+    if (!local || url.protocol !== 'http:' || url.hostname !== camera.ipAddress ||
+        url.username || url.password || url.port === '0' || url.hash) return null;
+    if (url.search && (url.pathname !== '/api/stream.mjpeg' ||
+        !/^\?src=[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(url.search))) return null;
+    if (url.pathname === '/api/stream.mjpeg' && !url.search) return null;
+    return url.href;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function aiConnection(camera, recorders, resolve, signal) {
   // Motion owns discovery and recovery. No second camera request while it is connecting.
   if (motionOwnsVideo(camera)) return {input: recorders.activeInput(camera.id)};
   return resolve(camera, {signal});
 }
 
-module.exports = {wantsAi, motionOwnsVideo, framesOnly, localRtspInput, aiConnection};
+module.exports = {
+  wantsAi, motionOwnsVideo, framesOnly, localRtspInput, localMjpegInput, aiConnection,
+};

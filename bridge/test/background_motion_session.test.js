@@ -76,6 +76,46 @@ test('Bridge ignores broad exposure and scene changes but detects a large centra
   }
 });
 
+test('native alarms suspend frame analysis until the camera event receiver is lost', async () => {
+  let nativeMotion = false;
+  let source;
+  const detections = [];
+  const session = new BackgroundMotionSession({
+    camera: {id: 'camera-1'},
+    resolve: async () => 'rtsp://192.168.1.9/test',
+    createSource: (options) => {
+      source = options;
+      return {start() {}, stop: async () => {}};
+    },
+    shouldDetectMotion: () => !nativeMotion,
+    onStatusChanged() {},
+    onDetection: (_, data) => detections.push(data),
+  });
+  session.start();
+  try {
+    await setImmediate();
+    const normal = Buffer.alloc(64 * 36, 90);
+    const changed = Buffer.from(normal);
+    changed.fill(180, 53, 420);
+    for (const frame of [normal, changed, changed]) source.onFrame(frame);
+    nativeMotion = true;
+    await setImmediate();
+    assert.equal(detections.length, 0);
+
+    for (const frame of [normal, changed, changed]) source.onFrame(frame);
+    await setImmediate();
+    assert.equal(detections.length, 0);
+
+    nativeMotion = false;
+    for (const frame of [normal, changed, changed]) source.onFrame(frame);
+    await setImmediate();
+    assert.equal(detections.length, 1);
+    assert.equal(detections[0].source, 'bridge-motion');
+  } finally {
+    await session.stop();
+  }
+});
+
 const ffmpeg = process.env.SAFEHOOD_FFMPEG_PATH || 'ffmpeg';
 const ffmpegAvailable = spawnSync(ffmpeg, ['-version'], {stdio: 'ignore'}).status === 0;
 
@@ -132,6 +172,21 @@ test('local RTSP configuration is limited to the assigned camera address', () =>
   assert.equal(localRtspInput({...camera, connectionType: 'mjpeg'}, url), null);
   assert.equal(localRtspInput({...camera, ipAddress: '203.0.113.8'},
     'rtsp://203.0.113.8/live'), null);
+});
+
+test('Bridge accepts named go2rtc streams on the assigned local host', () => {
+  const {localMjpegInput} = require('../camera_monitoring_inputs');
+  const url = 'http://192.168.10.77:1984/api/stream.mjpeg?src=front-door';
+  const camera = {connectionType: 'mjpeg', ipAddress: '192.168.10.77'};
+  assert.equal(localMjpegInput({...camera, mjpegUrl: url}), url);
+  for (const mjpegUrl of [
+    url.replace('192.168.10.77', '192.168.10.78'),
+    url.replace('front-door', 'rtsp%3A%2F%2F192.168.10.78%2Flive'),
+    url + '&src=other',
+    url.replace('api/stream.mjpeg', 'stream'),
+  ]) {
+    assert.equal(localMjpegInput({...camera, mjpegUrl}), null);
+  }
 });
 
 test('idle stream releases its producer before retry; stopping a healthy session does not', {

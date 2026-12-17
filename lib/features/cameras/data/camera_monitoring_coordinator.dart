@@ -73,6 +73,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     required this.stopPhone,
     required this.assignBridge,
     required this.supportsPhone,
+    this.connectManufacturerAlarms,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -87,6 +88,8 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
       await CameraService().assignToOnlineBridge(camera);
     },
     supportsPhone: CameraBackgroundMotion.supported,
+    connectManufacturerAlarms:
+        CameraBackgroundMotion.instance.connectManufacturerAlarms,
   );
 
   final ValueListenable<CameraBackgroundMotionStatus> phoneStatus;
@@ -95,7 +98,9 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
   final Future<void> Function(String) stopPhone;
   final Future<void> Function(Camera) assignBridge;
   final bool Function(Camera) supportsPhone;
+  final Future<void> Function(Camera)? connectManufacturerAlarms;
   final DateTime Function() _now;
+  final _manufacturerAttempts = <String, DateTime>{};
   final _bridgeAttempts = <String, DateTime>{};
   final _phoneAttempts = <String, DateTime>{};
   final _suppressed = <String>{};
@@ -120,6 +125,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     _running = true;
     _cameras = const [];
     _bridges = const [];
+    _manufacturerAttempts.clear();
     _bridgeAttempts.clear();
     _phoneAttempts.clear();
     _suppressed.clear();
@@ -153,6 +159,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
       )) {
         _phoneAttempts.remove(previous.id);
         _bridgeAttempts.remove(previous.id);
+        _manufacturerAttempts.remove(previous.id);
         _suppressed.remove(previous.id);
       }
     }
@@ -322,6 +329,32 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
     await refreshPhone();
   }
 
+  void _connectManufacturerReceivers(List<Camera> desired, DateTime now) {
+    final connect = connectManufacturerAlarms;
+    if (!_foreground || connect == null) return;
+    for (final camera in desired) {
+      if (!camera.usesLocalConnection ||
+          !supportsPhone(camera) ||
+          const {
+            'subscribed',
+            'confirmed',
+            'revoked',
+          }.contains(camera.xmMonitoringStatus)) {
+        continue;
+      }
+      final last = _manufacturerAttempts[camera.id];
+      if (last != null && now.difference(last) < const Duration(minutes: 1)) {
+        continue;
+      }
+      _manufacturerAttempts[camera.id] = now;
+      // SDK registration can take several seconds. Keep the receiver that is
+      // already working while that independent connection is being prepared.
+      unawaited(
+        Future<void>.sync(() => connect(camera)).catchError((Object _) {}),
+      );
+    }
+  }
+
   Future<void> _sync(int generation) async {
     bool current() => _running && generation == _generation;
     final desired = _cameras
@@ -330,6 +363,7 @@ class CameraMonitoringCoordinator extends ChangeNotifier {
         )
         .toList();
     final now = _now();
+    _connectManufacturerReceivers(desired, now);
 
     // Assign only when a real receiver is online; assignment isn't a proof
     // of camera connectivity. Keep the phone until camera heartbeats confirm it.

@@ -383,7 +383,12 @@ function createXmCameraApi({
       await db.runTransaction(async (transaction) => {
         const data = (await transaction.get(camera)).data();
         if (data?.xmAlarmRouteId === routeId) {
-          transaction.update(camera, {xmMonitoringStatus: "revoked"});
+          transaction.update(camera, {
+            xmMonitoringStatus: "revoked",
+            ...(data.monitoringMode === "cloud" ? {
+              monitoringMode: data.bridgeId ? "bridge" : "app",
+            } : {}),
+          });
         }
       });
     }
@@ -476,9 +481,13 @@ function createXmCameraApi({
           latest.xmSerialNumber === alarm.serial &&
           !latest.deletionPending
         ) {
+          // A vendor message can supply an alarm without a picture or clip.
+          // Preserve an existing local receiver and its media in that case.
+          const keepLocalReceiver = latest.bridgeId &&
+            (!latest.monitoringMode || latest.monitoringMode === "bridge");
           transaction.update(reference, {
             xmMonitoringStatus: "confirmed",
-            monitoringMode: "cloud",
+            monitoringMode: keepLocalReceiver ? "bridge" : "cloud",
             xmMonitoringConfirmedAt: Timestamp.fromMillis(now()),
           });
         }

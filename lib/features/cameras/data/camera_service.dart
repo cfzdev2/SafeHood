@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import 'local_camera_connection.dart';
+import 'mjpeg_stream.dart';
 
 import '../domain/camera.dart';
 import '../domain/camera_ai_zone.dart';
@@ -95,6 +96,7 @@ class CameraService {
         camera.id,
       );
       final uri = connection.mjpegUri;
+      final source = uri == null ? null : go2rtcMjpegSource(uri);
       const paths = {
         '/live/video.mjpg',
         '/video.mjpg',
@@ -109,11 +111,14 @@ class CameraService {
           uri.host != camera.ipAddress ||
           connection.login != null ||
           uri.userInfo.isNotEmpty ||
-          uri.hasQuery ||
-          !paths.contains(uri.path)) {
+          (source == null && (uri.hasQuery || !paths.contains(uri.path)))) {
         throw StateError('Brak lokalnego adresu MJPEG dla Bridge’a.');
       }
-      parameters['mjpegRoute'] = {'path': uri.path, 'port': uri.port};
+      parameters['mjpegRoute'] = {
+        'path': uri.path,
+        'port': uri.port,
+        'src': ?source,
+      };
     }
     final result = await _functions
         .httpsCallable(

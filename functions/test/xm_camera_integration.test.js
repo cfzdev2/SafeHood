@@ -211,12 +211,31 @@ test(
           (await cameraRef.get()).data().xmMonitoringStatus,
           "confirmed",
       );
+      assert.equal((await cameraRef.get()).data().monitoringMode, "cloud");
       await call("bindXmCamera", binding);
       assert.equal(
           (await cameraRef.get()).data().xmMonitoringStatus,
           "confirmed",
       );
+      const ownerRef = db.doc(`users/${owner}`);
+      await ownerRef.collection("bridges").doc("media-bridge").set({
+        status: "online", lastSeenAt: new Date(),
+      });
+      await db.doc("bridgeCredentials/media-bridge").set({
+        ownerId: owner, status: "active",
+      });
+      await assert.rejects(call("assignCameraToOnlineBridge", {cameraId}), {
+        code: "failed-precondition",
+        message: "Alarmy tej kamery odbiera usługa producenta.",
+      });
+      await cameraRef.update({
+        bridgeId: "media-bridge", monitoringMode: "bridge",
+      });
       assert.equal((await send()).status, 200);
+      const bridged = (await cameraRef.get()).data();
+      assert.equal(bridged.xmMonitoringStatus, "confirmed");
+      assert.equal(bridged.monitoringMode, "bridge");
+      assert.equal(bridged.bridgeId, "media-bridge");
       assert.equal(
           pushes.length,
           1,

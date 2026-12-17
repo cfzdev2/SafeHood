@@ -52,6 +52,18 @@ class XmCameraService {
     return result.data;
   }
 
+  Future<bool> isAvailable() async {
+    if (!_supported() || _owner() == null) return false;
+    try {
+      final result = await _channel
+          .invokeMapMethod<String, dynamic>('available')
+          .timeout(const Duration(seconds: 5));
+      return result?['available'] == true;
+    } on Exception {
+      return false;
+    }
+  }
+
   Future<bool> ensureCamera({
     required Camera camera,
     required NativeCameraProfile profile,
@@ -68,7 +80,11 @@ class XmCameraService {
     final key = '$owner/${camera.id}';
     return _jobs.putIfAbsent(key, () {
       // FunSDK's account and push managers are process-wide singletons.
-      final job = _tail.then((_) => _connect(owner, camera, profile, login));
+      final job = _tail
+          .then((_) => _connect(owner, camera, profile, login))
+          .whenComplete(() {
+            _jobs.remove(key);
+          });
       _tail = job.then<void>((_) {});
       return job;
     });
@@ -105,11 +121,9 @@ class XmCameraService {
 
     try {
       requireOwner();
-      final available = await _channel.invokeMapMethod<String, dynamic>(
-        'available',
-      );
+      final available = await isAvailable();
       requireOwner();
-      if (available?['available'] != true) return false;
+      if (!available) return false;
       final account = await backend('provisionXmCameraAccount', {});
       await sdk('ensureAccount', {
         'username': account['username'],

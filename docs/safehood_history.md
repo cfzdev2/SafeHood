@@ -235,6 +235,22 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   Plus pozostaje odłożony. To decyzja o planie, nie wdrożenie.
   [Uzgodniony plan](safehood_roadmap.md) · [Zapis decyzji](https://github.com/cfzdev2/SafeHood/commit/b51a040398b53d3a5e1d84953e0173654b77fc49)
 
+### Automatyczny odbiór alarmów kamery
+
+**17.12.2026.** Aplikacja próbuje skonfigurować FunSDK również wtedy, gdy już
+działa Bridge. Emulator Firestore potwierdził zapis callbacku bez telefonu
+i Bridge’a oraz zachowanie konfiguracji wcześniej przypisanego odbiornika.
+Bridge korzysta z alarmów ONVIF od pierwszego odebranego zdarzenia ruchu
+i wraca do porównywania klatek po utracie odbioru.
+[Architektura](safehood_knowledge_base.md#architektura) · [Warunki próby FunSDK](xm_camera_integration.md#warunki-odbioru)
+
+Kreator przyjmuje adres strumienia z działającego go2rtc. W próbie na
+Linuksie Bridge odebrał MJPEG z go2rtc 1.11.0 i wykrył ruch wirtualnej
+kamery. W emulatorach Firebase cztery konfiguracje kamer wirtualnych
+dostarczyły prywatny LIVE, zdjęcie i film. Czekają próby go2rtc na fizycznej
+kamerze w LAN, FunSDK z kontem zatwierdzonym przez producenta oraz LTE.
+[Stan bieżący](safehood_roadmap.md#stan-bieżący) · [Dodawanie kamer](local_camera_onboarding.md)
+
 ## Próby do domknięcia
 
 Na `robot…` odkładamy próbę powiadomień przy krótkiej serii ruchów (G10)

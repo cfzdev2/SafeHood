@@ -95,6 +95,21 @@ void main() {
       expect(registration.camera.motionDetectionEnabled, isFalse);
     },
   );
+  test('go2rtc sources use a single configured name', () {
+    final uri = Uri.parse('http://192.168.10.8:1984/api/stream.mjpeg');
+    expect(
+      go2rtcMjpegSource(uri.replace(query: 'src=front-door')),
+      'front-door',
+    );
+    for (final query in [
+      'src=front-door&src=other',
+      'src=front-door&width=640',
+      'src=rtsp%3A%2F%2F192.168.10.9%2Flive',
+    ]) {
+      expect(go2rtcMjpegSource(uri.replace(query: query)), isNull);
+    }
+  });
+
   test('a still photo or HTML page never qualifies as a stream', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final client = _LocalTransport().createHttpClient(null);

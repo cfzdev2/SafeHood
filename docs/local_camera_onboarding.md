@@ -25,10 +25,21 @@ podgląd również wtedy, gdy ONVIF nie daje się potwierdzić. Nie wymaga
 ponownego parowania. Starszy wpis zostanie usunięty po zapisie na koncie.
 
 Potwierdzony ONVIF jest rejestrowany z adresem usługi i przypisywany do
-aktywnego Bridge konta. AI, zdarzenia, nagrania i powiadomienia wymagają, żeby
-Bridge mógł sam połączyć się z kamerą w sieci. Po dodaniu kamery samym RTSP
+aktywnego Bridge’a konta. Bridge daje pierwszeństwo alarmom ONVIF od
+pierwszego odebranego zdarzenia ruchu. Przy utracie połączenia z usługą
+alarmów może ponownie wykrywać ruch z obrazu. Po dodaniu kamery samym RTSP
 można używać podglądu lokalnego oraz włączyć monitoring na Bridge’u po
-zapisaniu na nim adresu strumienia. [Konfiguracja RTSP w Bridge’u](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu)
+zapisaniu na nim adresu strumienia. Zgodne kamery XMeYe mogą dostarczać
+alarmy do SafeHood również przez usługę producenta.
+[Konfiguracja RTSP w Bridge’u](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu) · [DVRIP i FunSDK](xm_camera_integration.md)
+
+Jeśli w sieci działa już go2rtc, użyj **Opcje zaawansowane → Mam adres
+strumienia** i podaj jego adres RTSP albo HTTP/MJPEG, np.
+`http://192.168.1.20:1984/api/stream.mjpeg?src=ogrod`. Dla HTTP/MJPEG wybierz
+w go2rtc źródło z obrazem MJPEG i użyj jego nazwy w parametrze `src`.
+Bridge obsługuje w tym adresie lokalny IPv4, port i nazwę źródła z liter,
+cyfr, kropek, myślników lub podkreśleń.
+[Dokumentacja MJPEG go2rtc](https://github.com/AlexxIT/go2rtc/blob/master/internal/mjpeg/README.md)
 
 Lista **Moje kamery** odświeża dostępność lokalnych kamer z telefonu, gdy
 jest widoczna. **Kamera offline** oznacza brak odpowiedzi pod zapisanym

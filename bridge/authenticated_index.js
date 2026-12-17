@@ -9,7 +9,7 @@ const path =
 const {createHash} = require('node:crypto');
 const {performance} = require('node:perf_hooks');
 const {
-  CameraEndpointRecovery, createRecoveringCameraResolver, privateEndpoint,
+  CameraEndpointRecovery, createRecoveringCameraResolver,
 } = require('./camera_endpoint_recovery');
 const endpointRecovery = new CameraEndpointRecovery();
 
@@ -53,7 +53,8 @@ const {ClipUploadQueue} = require('./ai/clip_upload_queue');
 const {EventRecordingManager} = require('./ai/event_recording_manager');
 const {buildBridgeDiagnostics} = require('./ai/bridge_diagnostics');
 const {
-  wantsAi, motionOwnsVideo, framesOnly: useFramesOnly, localRtspInput, aiConnection,
+  wantsAi, motionOwnsVideo, framesOnly: useFramesOnly, localRtspInput, localMjpegInput,
+  aiConnection,
 } = require('./camera_monitoring_inputs');
 const {BackgroundMotionSession} = require('./background_motion_session');
 const {motionDeliveryDelayMs, selectReadyCameraAlert} = require('./camera_alert_priority');
@@ -986,11 +987,9 @@ async function resolveCameraConnection(camera, options) {
 
 async function resolveMonitoredCamera(camera, options) {
   if (camera.connectionType === 'mjpeg') {
-    const uri = privateEndpoint(camera.mjpegUrl);
-    if (!uri || uri.protocol !== 'http:' || uri.hostname !== camera.ipAddress) {
-      throw new Error('Nieprawidłowy adres kamery MJPEG.');
-    }
-    return uri.href;
+    const input = localMjpegInput(camera);
+    if (!input) throw new Error('Nieprawidłowy adres kamery MJPEG.');
+    return input;
   }
   return (await resolveCameraConnection(camera, options)).input;
 }
@@ -1010,6 +1009,7 @@ function startSession(camera, framesOnly) {
   let eventStatus = framesOnly ? 'offline' : 'connecting';
   let frameStatus = camera.frameMotionEnabled === true ? 'connecting' : 'offline';
   let frameReason = 'connecting';
+  let nativeMotionConfirmed = false;
   const report = () => {
     if (sessions.get(camera.id)?.session !== session) return;
     const statuses = [eventStatus, frameStatus];
@@ -1029,14 +1029,23 @@ function startSession(camera, framesOnly) {
   };
 
   const events = framesOnly ? null : new OnvifCameraSession({
-    camera, onDetection: ingestDetection,
+    camera,
+    async onDetection(device, detection, signal) {
+      const result = await ingestDetection(device, detection, signal);
+      if (eventStatus === 'online' && detection.type === 'motion') {
+        nativeMotionConfirmed = true;
+      }
+      return result;
+    },
     onStatusChanged: (_, status) => {
       eventStatus = status;
+      if (status !== 'online') nativeMotionConfirmed = false;
       report();
     },
   });
   const motion = camera.frameMotionEnabled === true ? new BackgroundMotionSession({
     camera, onDetection: ingestDetection, resolve: resolveMonitoredCamera,
+    shouldDetectMotion: () => !nativeMotionConfirmed,
     onInputIdle: () => recordingManager.stopCamera(camera.id),
     onReason: (reason) => {
       if (frameReason === reason) return;

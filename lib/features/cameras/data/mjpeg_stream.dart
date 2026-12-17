@@ -21,6 +21,17 @@ Uri? parseLocalMjpeg(String text) {
   return uri;
 }
 
+String? go2rtcMjpegSource(Uri uri) {
+  if (uri.path != '/api/stream.mjpeg' || uri.queryParametersAll.length != 1) {
+    return null;
+  }
+  final source = uri.queryParametersAll['src']?.singleOrNull;
+  return source != null &&
+          RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$').hasMatch(source)
+      ? source
+      : null;
+}
+
 // Only use image links from the selected camera, on the same origin.
 // A login page, thumbnail or icon is not evidence of live video.
 List<Uri> mjpegPageStreams(Uri page, String html) {

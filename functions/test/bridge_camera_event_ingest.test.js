@@ -7,6 +7,24 @@ const path = require("node:path");
 const vm = require("node:vm");
 const bridgeInput = require("../bridge_mjpeg");
 
+test("akceptuje nazwany strumień go2rtc na zapisanym porcie kamery", () => {
+  const camera = {connectionType: "mjpeg", ipAddress: "192.168.10.77",
+    openPorts: [1984]};
+  const route = {path: "/api/stream.mjpeg", port: 1984, src: "front-door"};
+  assert.equal(bridgeInput.mjpegEndpoint(camera, route),
+      "http://192.168.10.77:1984/api/stream.mjpeg?src=front-door");
+  assert.equal(bridgeInput.hasBridgeInput({
+    ...camera, bridgeMjpegRoute: route,
+  }), true);
+  for (const src of [
+    "", "rtsp://192.168.10.78/live", "ffmpeg:cam#video=mjpeg",
+    "front-door&src=other",
+  ]) {
+    assert.equal(bridgeInput.mjpegEndpoint(camera, {...route, src}), null);
+  }
+  assert.equal(bridgeInput.mjpegEndpoint(camera, {...route, port: 1985}), null);
+});
+
 const source = fs.readFileSync(
     path.join(__dirname, "..", "index.js"),
     "utf8",

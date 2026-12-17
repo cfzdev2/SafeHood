@@ -111,6 +111,31 @@ void main() {
   );
 
   test(
+    'a temporary SDK failure can be retried after the current attempt ends',
+    () async {
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'available') attempts++;
+        return {'available': false};
+      });
+      final service = XmCameraService(
+        channel: channel,
+        currentOwner: () => 'owner',
+        supported: () => true,
+        backend: (_, _) async => throw StateError('Unexpected server call'),
+      );
+      Future<bool> connect() => service.ensureCamera(
+        camera: camera,
+        profile: profile,
+        login: const CameraLogin('admin', ''),
+      );
+      expect(await connect(), isFalse);
+      expect(await connect(), isFalse);
+      expect(attempts, 2);
+    },
+  );
+
+  test(
     'sign-out during account provisioning cannot pass old credentials to another owner',
     () async {
       var owner = 'first';

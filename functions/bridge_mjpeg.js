@@ -10,11 +10,18 @@ const isLanAddress = (ip) => isIPv4(ip) && localAddress.test(ip);
 const mjpegEndpoint = (camera, route) => {
   const ip = camera.ipAddress;
   if (!isLanAddress(ip) ||
-      !paths.has(route?.path) || !Number.isInteger(route.port) ||
+      !Number.isInteger(route?.port) ||
       route.port < 1 || route.port > 65535 ||
       !Array.isArray(camera.openPorts) ||
       !camera.openPorts.includes(route.port)) return null;
-  return `http://${ip}:${route.port}${route.path}`;
+  const base = `http://${ip}:${route.port}`;
+  if (route.path === "/api/stream.mjpeg") {
+    if (typeof route.src !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(route.src)) return null;
+    return `${base}${route.path}?src=${encodeURIComponent(route.src)}`;
+  }
+  return paths.has(route.path) && route.src === undefined ?
+    `${base}${route.path}` : null;
 };
 
 const bridgeUsesOnlyFrames = (camera) =>

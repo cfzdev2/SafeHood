@@ -11,15 +11,19 @@ preferencję wykrywania ruchu. Aplikacja dobiera dostępny odbiornik.
 2. Android próbuje odebrać alarmy kamery przez DVRIP. Dopiero pierwszy rzeczywisty
    alarm zastępuje porównywanie klatek na telefonie. Awaria odbiornika przywraca
    dotychczasową metodę. Odbiornik lokalny nadal wymaga działającego telefonu.
-3. W wersji z zatwierdzonym FunSDK aplikacja automatycznie zakłada techniczne
-   konto usługi kamery powiązane z kontem SafeHood. Hasło jest szyfrowane w bazie
-   kluczem serwera; użytkownik nie zakłada drugiego konta w osobnej aplikacji.
+3. Na Androidzie z zatwierdzonym FunSDK aplikacja próbuje włączyć alarmy
+   producenta przy włączonym wykrywaniu i rozpoznanej kamerze w LAN. Próba
+   odbywa się także wtedy, gdy kamerę monitoruje już Bridge. Aplikacja używa
+   technicznego konta usługi powiązanego z kontem SafeHood. Jego hasło jest
+   szyfrowane w bazie kluczem serwera.
 4. SDK przypisuje kamerę bez wymuszania odpięcia jej od innego konta i zgłasza
    adres backendu SafeHood do odbioru alarmów. Backend sprawdza prywatny token,
    właściciela, urządzenie, aktualne ustawienia oraz ponowienia zdarzeń.
-5. Samo potwierdzenie SDK pozostawia stan `subscribed`. Dopiero odebrany callback
-   ustawia potwierdzenie ścieżki chmurowej i pozwala zatrzymać odbiornik telefonu.
-   To potwierdzenie konfiguracji, nie bieżący pomiar dostępności obrazu.
+5. Samo potwierdzenie SDK pozostawia stan `subscribed`. Pierwszy zapisany
+   alarm potwierdza ścieżkę chmurową i pozwala zatrzymać odbiornik telefonu.
+   Gdy kamera ma już aktywną konfigurację monitoringu na Bridge’u, pozostaje
+   dostępna dla Bridge’a, który obsługuje jej obraz i nagrania. Po odwołaniu
+   wyłącznej ścieżki chmurowej SafeHood wraca do dostępnego odbiornika.
 
 Zdjęcie w odbiorniku lokalnym pochodzi z żądania `OPSNAP` przy alarmie.
 Callback tekstowy producenta nie dostarcza automatycznie zdjęcia ani klipu.
@@ -96,6 +100,8 @@ kluczami i test na urządzeniu pozostają warunkiem uruchomienia integracji.
   i kolejność odpowiedzi, alarm podczas odpowiedzi, limit wielkości zdjęcia.
 - Test backendu: prywatna historia i alert właściciela, brak duplikatów,
   blokada fałszywych źródeł, nieprawidłowego urządzenia i odwołanego tokenu.
+  Test z emulatorem Firestore potwierdza zapis alarmu bez działającego
+  odbiornika oraz zachowanie konfiguracji wcześniej przypisanego Bridge’a.
 - Test telefonu: alarm i rzeczywiste zdjęcie po zminimalizowaniu; awaria native
   przywraca odczyt obrazu; wyłączenie wykrywania zatrzymuje odbiornik.
 - Test chmury na fizycznej kamerze: telefon wyłączony, komputer wyłączony,

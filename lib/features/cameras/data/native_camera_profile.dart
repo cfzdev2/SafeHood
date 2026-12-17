@@ -42,16 +42,15 @@ class NativeCameraInspector {
     : _channel = channel ?? const MethodChannel('safehood/background_motion');
 
   final MethodChannel _channel;
-  final _attempted = <String>{};
+  final _attempts = <String, Future<NativeCameraProfile?>>{};
 
   Future<NativeCameraProfile?> inspect({
     required String cameraId,
     required String host,
     required String username,
     required String password,
-  }) async {
-    // One authenticated attempt on the selected peer; no credential guessing loop.
-    if (!_attempted.add(cameraId)) return null;
+  }) => _attempts.putIfAbsent(cameraId, () async {
+    // Both receivers can share the one authenticated probe of this endpoint.
     try {
       return NativeCameraProfile.fromMap(
         await _channel
@@ -63,7 +62,10 @@ class NativeCameraInspector {
             .timeout(const Duration(seconds: 12)),
       );
     } on Exception {
+      // Outside the camera's Wi-Fi the platform call fails before it can
+      // examine the device. Allow a later attempt when the phone returns.
+      _attempts.remove(cameraId);
       return null;
     }
-  }
+  });
 }

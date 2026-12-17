@@ -105,6 +105,7 @@ class MotionDetector {
 
 class BackgroundMotionSession {
   constructor({camera, onDetection, onStatusChanged, onReason = () => {}, onInputIdle = async () => {}, now = Date.now,
+    shouldDetectMotion = () => true,
     resolve = resolveOnvifStreamUri, createSource = (args) => new FfmpegFrameSource(args),
     idleMillis = 12000, retryMillis = [2000, 4000, 8000, 15000, 30000]}) {
     this.camera = camera;
@@ -113,6 +114,7 @@ class BackgroundMotionSession {
     this.now = now;
     this.onReason = onReason;
     this.onInputIdle = onInputIdle;
+    this.shouldDetectMotion = shouldDetectMotion;
     this.resolve = resolve;
     this.createSource = createSource;
     this.idleMillis = idleMillis;
@@ -226,15 +228,19 @@ class BackgroundMotionSession {
   }
 
   _sample(frame, jpeg) {
+    if (!this.shouldDetectMotion()) {
+      this.motion.reset();
+      return;
+    }
     if (!this.motion.add(frame)) return;
     const now = this.now();
     if (this.pendingEvent || (this.lastEvent != null && now - this.lastEvent < 30000)) {
       return;
     }
-    this.lastEvent = now;
     this.pendingEvent = true;
     Promise.resolve().then(() => {
-      if (!this.running) return;
+      if (!this.running || !this.shouldDetectMotion()) return;
+      this.lastEvent = now;
       return this.onDetection(this.camera, {
         type: 'motion', source: 'bridge-motion', motionSample: frame, motionJpeg: jpeg,
         occurredAt: new Date(now).toISOString(),

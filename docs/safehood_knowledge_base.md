@@ -95,6 +95,14 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
 | Cloud Functions | Wybór sąsiadów, publikowanie zgłoszeń i reakcji, kontrolowany odczyt materiałów zgłoszenia, przyjęcie zdarzeń i nadanie uprawnień Bridge’owi. Główne funkcje są w `functions/index.js`. |
 | SafeHood Bridge | Proces Node.js w sieci kamery, sparowany z kontem. Używa ONVIF i FFmpeg do odbioru alarmów oraz obrazu. YOLOX z ONNX rozpoznaje osoby i pojazdy przy aktywnej analizie. Bridge dostarcza backendowi wykrycia, media i stan odbiornika. Kod jest w `bridge/`. |
 | Integracje producentów | Producent może dostarczać alarmy do backendu bez lokalnego odbiornika. Taką ścieżkę zaliczamy dla modelu po otrzymaniu rzeczywistego zdarzenia i sprawdzeniu dostępu na właściwym koncie. [DVRIP i FunSDK](xm_camera_integration.md) |
+| go2rtc | Opcjonalne źródło obrazu RTSP lub HTTP/MJPEG, gdy użytkownik ma już działającą usługę. [Dodawanie kamer](local_camera_onboarding.md) |
+
+Odbiornik przechodzi na natywne wykrywanie po pierwszym alarmie. Bridge
+wznawia porównywanie klatek, gdy połączenie z ONVIF przestaje działać.
+Potwierdzony callback FunSDK pozwala odbierać alarmy bez działającego
+telefonu lub Bridge’a. Dla kamery przypisanej już do Bridge’a konfiguracja
+pozostaje dostępna do obsługi jej obrazu i nagrań.
+[Zmiana i wyniki prób](safehood_history.md#automatyczny-odbiór-alarmów-kamery)
 
 Przyjęte we wrześniu podejście **cloud-first** oznacza, że produkcyjny
 SafeHood ma działać przy wyłączonym komputerze deweloperskim. Komputer służy
@@ -172,7 +180,8 @@ zmianą. [Model liczby odczytów](safehood_roadmap.md#stan-bieżący)
 | Motorola FOCUS72-W | SafeHood skonfigurował Wi-Fi z Xiaomi, a kamera odpowiedziała w sieci testowego hotspotu Windows. Podgląd przez Hubble i ADB był próbą pomocniczą. | Znaleźć i potwierdzić bezpośredni obraz, a następnie wykrywanie, media i powrót po przerwie. |
 | Reolink E1 Pro / E330 | Kreator ma przygotowaną ścieżkę BLE ograniczoną do zgodnego profilu, z weryfikacją UID. | Próba fizycznego modelu od konfiguracji Wi-Fi po LIVE. |
 | DEKCO SafeArk | Przygotowano ekran konta, import i symulację deweloperską. | Integracja rzeczywistego konta i obrazu czeka na oficjalne API lub SDK producenta. |
-| DVRIP/XMeYe | Jest lokalny odbiór alarmów Androida i opcjonalny callback producenta. Włączenie ścieżki chmurowej zależy od konfiguracji FunSDK, konta i zdarzenia z konkretnego modelu. | Sprawdzić alarm fizycznej kamery i materiały przy wyłączonym telefonie. |
+| DVRIP/XMeYe | Jest lokalny odbiór alarmów Androida i opcjonalny callback producenta. Aplikacja automatycznie próbuje włączyć alarmy producenta, gdy FunSDK jest aktywny. Test z emulatorem potwierdził przyjęcie callbacku bez odbiornika lokalnego. | Sprawdzić alarm fizycznej kamery przy wyłączonym telefonie i komputerze z zatwierdzonym SDK oraz publicznym HTTPS. |
+| go2rtc | Bridge odebrał obraz z go2rtc 1.11.0 i wykrył ruch na wirtualnej kamerze MJPEG na Linuksie. | Sprawdzić start i powrót podglądu po przerwie na fizycznej kamerze. |
 | HomeKit | Kandydat do rozszerzenia wspólnego kreatora. | Wybrać i potwierdzić integrację. |
 
 Na zgodność składają się osobne wyniki parowania, dostępności, obrazu,

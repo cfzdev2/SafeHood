@@ -64,8 +64,8 @@ research znajdują się poniżej. [go2rtc](https://github.com/AlexxIT/go2rtc) ·
    Dopuścić bezpośrednią, uwierzytelnioną wysyłkę zdarzeń do backendu tam,
    gdzie sprzęt to obsługuje. Lokalny Bridge jest nadal potrzebny dla kamer
    bez dostępnej zdalnej integracji (również jako lekki odbiornik natywnych
-   alarmów); własna analiza obrazu jest rozwiązaniem zapasowym. Nie usuwać
-   działających ścieżek Bridge’a ani nie deklarować zgodności bez testu.
+   alarmów); własna analiza obrazu jest rozwiązaniem zapasowym. Automatyczny
+   wybór odbiornika i test backendu są opisane w stanie bieżącym.
 2. **Regulowany promień zgłoszeń sąsiedzkich.** Zamiast stałego 1 km
    użytkownik chce suwak w ustawieniach, np. 1–25 km. Proponowane ustawienia:
    domyślnie 1 km, krok 1 km, zapis preferencji na koncie. Do potwierdzenia
@@ -84,8 +84,7 @@ research znajdują się poniżej. [go2rtc](https://github.com/AlexxIT/go2rtc) ·
    Ethernet z routerem i sprawdza dostępność obrazu w stabilnej sieci LAN.
    Po próbie zablokowaną ścieżkę odnotować i kontynuować inne integracje.
 
-Wszystkie powyższe zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
-priorytet jednego stabilnego darmowego wydania i próby Wi-Fi/LTE przed premierą.
+Priorytetem jest jedno stabilne darmowe wydanie i próba Wi-Fi/LTE przed premierą.
 
 ## Przegląd istniejących integracji – 16.12.2026
 
@@ -170,23 +169,33 @@ autoryzacji lub warunków API producentów.
    DEKCO SafeArk, V380/Yoosee oraz inne zamknięte ekosystemy: brak potwierdzonej
    publicznej, kompletnej integracji obu funkcji w tym przeglądzie.
 
-Następny krok: mała próba dla jednej dostępnej kamery i dostawcy (FunSDK
-jeżeli uzyskamy dostęp); równolegle zweryfikować go2rtc na obecnej kamerze
-w LAN, a nie przepisywać Bridge’a przed dowodem, że uprości rozwiązanie.
-Dla kamer z oficjalną chmurą użyć integracji w SafeHood, nie stałego
-przesyłania wideo. Lokalny odbiornik pozostawić dla sprzętu LAN-only;
-jeżeli użytkownik ma już wspierany hub/NVR/HA, rozważyć jego wykorzystanie
-zamiast wymagania dodatkowego urządzenia. Funkcjonalności reklamować tylko
-po testach modelu/firmware.
+Kolejne próby obejmują rzeczywisty alarm producenta po uzyskaniu dostępu do
+FunSDK oraz porównanie obrazu z go2rtc na fizycznej kamerze w LAN. Przy
+następnych integracjach warto wykorzystać oficjalny callback oraz zgodny
+hub, NVR lub Home Assistant, jeśli już działa w sieci użytkownika.
+Zakres podawany użytkownikom opiera się na testach modelu i firmware.
 
 ## Stan bieżący
 
-Stan na 16 grudnia 2026.
+Stan na 17 grudnia 2026.
 
 - **Pierwsze wydanie ma jeden darmowy wariant.** Priorytetem są stabilny
   podgląd, wykrycie z prywatnym zdjęciem i filmem, alert właściciela oraz
   zgłoszenie dla sąsiada. Celem jest publiczna dystrybucja z działaniem
   na Wi-Fi i LTE oraz szeroką obsługą kamer. [Zakres wydania](SafeHood.md)
+- **SafeHood używa w pierwszej kolejności potwierdzonych alarmów kamery.**
+  Test z emulatorem Firestore zapisał callback FunSDK w prywatnej historii
+  bez telefonu i Bridge’a. Android z aktywnym SDK próbuje skonfigurować
+  alarmy również przy przypisanym Bridge’u. Po pierwszym alarmie ONVIF
+  Bridge pomija porównywanie klatek do wykrywania, a po utracie odbioru
+  wraca do tej metody. Próba FunSDK na fizycznym XMeYe pozostaje otwarta.
+  [DVRIP i FunSDK](xm_camera_integration.md)
+- **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
+  przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
+  Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
+  LIVE, zdjęcie i film w czterech wariantach wirtualnych kamer. Porównanie
+  obrazu z go2rtc na fizycznej kamerze `robot…` pozostaje otwarte.
+  [Dodawanie kamer](local_camera_onboarding.md)
 - **Zaliczona próba G08 z symulatorem MJPEG.** Bridge i symulator
   MJPEG działały w systemie Windows z lokalnym Firebase. Po włączeniu Xiaomi
   w historii pojawiło się zdarzenie z godziny wpisania `ruch` w terminalu
@@ -343,8 +352,9 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
 
 1. Domknąć zgodność kreatora i monitoringu dla ONVIF/RTSP oraz HTTP/MJPEG.
    Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
-   Kolejne rodziny, w tym DVRIP/XMeYe, HomeKit i chmury producentów,
-   potrzebują własnych integracji. [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
+   Potwierdzić przygotowane DVRIP/XMeYe na sprzęcie. HomeKit oraz kolejne
+   chmury producentów wymagają własnych integracji.
+   [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
 2. Przygotować backend produkcyjny. Sprawdzić na LTE prywatny podgląd
    klatek z Bridge’a, alert i odtworzenie nagrania. Zmierzyć opóźnienie,
    płynność i transfer podglądu, żeby ocenić zakres potrzebny przy wydaniu.
@@ -363,9 +373,9 @@ to pierwsza próba natywnego alarmu z kamery XMeYe do backendu bez Bridge’a.
 Przed próbą potwierdzamy zgodny egzemplarz, zatwierdzony dostęp do SDK
 oraz publiczny HTTPS dla callbacku. W próbie alarm ma trafić do historii
 przy wyłączonym telefonie i komputerze. [Warunki FunSDK](xm_camera_integration.md#warunki-odbioru)
-**go2rtc** porównujemy z obecną ścieżką obrazu na `robot…` w LAN. Sprawdzamy
-start podglądu, powrót po przerwie i zakres konfiguracji, aby uzasadnić
-ewentualne wykorzystanie w SafeHood. [go2rtc](https://github.com/AlexxIT/go2rtc)
+**go2rtc** jest opcjonalnym źródłem obrazu w kreatorze. Na `robot…` w LAN
+pozostaje porównać start podglądu i powrót po przerwie z dotychczasową
+ścieżką RTSP. [Dodawanie kamer](local_camera_onboarding.md)
 
 Przy dwóch dostępnych kamerach zakres zgodności budujemy na wspólnych
 ścieżkach ONVIF/RTSP i HTTP/MJPEG. `robot…` służy do prób sprzętowych
