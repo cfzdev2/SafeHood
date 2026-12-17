@@ -247,9 +247,18 @@ i wraca do porównywania klatek po utracie odbioru.
 Kreator przyjmuje adres strumienia z działającego go2rtc. W próbie na
 Linuksie Bridge odebrał MJPEG z go2rtc 1.11.0 i wykrył ruch wirtualnej
 kamery. W emulatorach Firebase cztery konfiguracje kamer wirtualnych
-dostarczyły prywatny LIVE, zdjęcie i film. Czekają próby go2rtc na fizycznej
-kamerze w LAN, FunSDK z kontem zatwierdzonym przez producenta oraz LTE.
+dostarczyły prywatny LIVE, zdjęcie i film. Pozostają próby FunSDK z kontem
+zatwierdzonym przez producenta oraz LTE.
 [Stan bieżący](safehood_roadmap.md#stan-bieżący) · [Dodawanie kamer](local_camera_onboarding.md)
+
+### Próba go2rtc na fizycznej kamerze NVT
+
+**17.12.2026.** W próbie na Windows go2rtc 1.11.0 dostarczył obraz i dźwięk
+z kamery `robot…` do dwóch podglądów VLC przez jedno połączenie z kamerą.
+Po odłączeniu zasilania VLC zakończył odtwarzanie. Po powrocie kamery
+użytkownik ponownie otworzył strumień i odzyskał obraz przy działającym
+go2rtc. Kolejna próba dotyczy natywnych alarmów tej kamery.
+[Szczegóły próby](safehood_roadmap.md#stan-bieżący)
 
 ## Próby do domknięcia
 

@@ -8,6 +8,9 @@ Po porównaniu wcześniejszych ustaleń z niezależną konsultacją Maciej
 zaakceptował poniższą kolejność. Zastępuje ona wcześniejszą kolejność
 prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
 
+Krótka próba go2rtc z punktu 1 jest zakończona. Bieżący krok to test
+natywnych alarmów tej samej kamery z punktu 2. [Wynik próby obrazu](#stan-bieżący)
+
 1. **go2rtc na obecnej kamerze NVT (`robot…`).** Krótka próba porównawcza
    z obecnym odtwarzaniem: pierwsza klatka, stabilność, ponowne połączenie,
    liczba sesji i zasoby. Wykorzystać go2rtc tylko tam, gdzie upraszcza
@@ -201,8 +204,9 @@ Stan na 17 grudnia 2026.
   jedno połączenie TCP tego procesu z kamerą. Menedżer zadań w tej próbie
   pokazał chwilowo 0,3% CPU i 8,1 MB pamięci dla procesu go2rtc.
   Użytkownik potwierdził płynny obraz w obu oknach VLC podczas minutowej
-  obserwacji. Do sprawdzenia pozostaje powrót obrazu po utracie połączenia
-  z kamerą.
+  obserwacji. Po odłączeniu zasilania kamery VLC zakończył odtwarzanie.
+  Po ponownym uruchomieniu kamery obraz wrócił po otwarciu strumienia
+  w VLC przy tej samej uruchomionej instancji go2rtc.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
@@ -385,9 +389,10 @@ to pierwsza próba natywnego alarmu z kamery XMeYe do backendu bez Bridge’a.
 Przed próbą potwierdzamy zgodny egzemplarz, zatwierdzony dostęp do SDK
 oraz publiczny HTTPS dla callbacku. W próbie alarm ma trafić do historii
 przy wyłączonym telefonie i komputerze. [Warunki FunSDK](xm_camera_integration.md#warunki-odbioru)
-**go2rtc** jest opcjonalnym źródłem obrazu w kreatorze. Na `robot…` w LAN
-pozostaje porównać start podglądu i powrót po przerwie z dotychczasową
-ścieżką RTSP. [Dodawanie kamer](local_camera_onboarding.md)
+**go2rtc** jest opcjonalnym źródłem obrazu w kreatorze. Wyniki porównania
+na `robot…` dotyczą odtwarzania w VLC. Powrót LIVE w SafeHood po przerwie
+jest osobną próbą niezawodności.
+[Próba go2rtc](#stan-bieżący) · [Dodawanie kamer](local_camera_onboarding.md)
 
 Przy dwóch dostępnych kamerach zakres zgodności budujemy na wspólnych
 ścieżkach ONVIF/RTSP i HTTP/MJPEG. `robot…` służy do prób sprzętowych

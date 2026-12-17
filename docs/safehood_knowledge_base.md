@@ -181,7 +181,7 @@ zmianą. [Model liczby odczytów](safehood_roadmap.md#stan-bieżący)
 | Reolink E1 Pro / E330 | Kreator ma przygotowaną ścieżkę BLE ograniczoną do zgodnego profilu, z weryfikacją UID. | Próba fizycznego modelu od konfiguracji Wi-Fi po LIVE. |
 | DEKCO SafeArk | Przygotowano ekran konta, import i symulację deweloperską. | Integracja rzeczywistego konta i obrazu czeka na oficjalne API lub SDK producenta. |
 | DVRIP/XMeYe | Jest lokalny odbiór alarmów Androida i opcjonalny callback producenta. Aplikacja automatycznie próbuje włączyć alarmy producenta, gdy FunSDK jest aktywny. Test z emulatorem potwierdził przyjęcie callbacku bez odbiornika lokalnego. | Sprawdzić alarm fizycznej kamery przy wyłączonym telefonie i komputerze z zatwierdzonym SDK oraz publicznym HTTPS. |
-| go2rtc | Na Windows go2rtc 1.11.0 dostarczył obraz z fizycznej NVT do dwóch podglądów VLC przez jedno połączenie z kamerą. Bridge wykrył ruch z wirtualnej kamery MJPEG przez go2rtc na Linuksie. | Sprawdzić stabilność, zasoby i powrót po utracie połączenia z fizyczną kamerą. [Wynik próby](safehood_roadmap.md#stan-bieżący) |
+| go2rtc | Na Windows go2rtc 1.11.0 dostarczył obraz z fizycznej NVT do dwóch podglądów VLC przez jedno połączenie z kamerą. Po restarcie kamery ponowne otwarcie strumienia w VLC przywróciło obraz przy tej samej instancji go2rtc. Bridge wykrył ruch z wirtualnej kamery MJPEG przez go2rtc na Linuksie. | Sprawdzić powrót LIVE w SafeHood po przerwie. [Wynik próby](safehood_roadmap.md#stan-bieżący) |
 | HomeKit | Kandydat do rozszerzenia wspólnego kreatora. | Wybrać i potwierdzić integrację. |
 
 Na zgodność składają się osobne wyniki parowania, dostępności, obrazu,
