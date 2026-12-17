@@ -2,7 +2,59 @@
 
 [Założenia i architektura](safehood_knowledge_base.md) · [Historia projektu](safehood_history.md)
 
-## Plan na 17 grudnia 2026 – ustalenia z 16.12
+## Uzgodniony plan działania – 17.12.2026 (aktualny priorytet)
+
+Po porównaniu wcześniejszych ustaleń z niezależną konsultacją Maciej
+zaakceptował poniższą kolejność. Zastępuje ona wcześniejszą kolejność
+prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
+
+1. **go2rtc na obecnej kamerze NVT (`robot…`).** Krótka próba porównawcza
+   z obecnym odtwarzaniem: pierwsza klatka, stabilność, ponowne połączenie,
+   liczba sesji i zasoby. Wykorzystać go2rtc tylko tam, gdzie upraszcza
+   obsługę obrazu; nie dodawać obowiązkowej usługi bez uzasadnienia.
+2. **Natywne wykrycia tej samej kamery.** Sprawdzić dostępne ONVIF/PullPoint
+   lub protokół producenta, odrębnie od transmisji obrazu. Preferować
+   zdarzenia ruchu/osoby/pojazdu z urządzenia i nie dublować ich analizą
+   klatek. Zweryfikować zdjęcie, nagranie, alert oraz działanie bez telefonu.
+3. **Motorola FOCUS72-W, firmware 03.10.34.** Jedna ograniczona czasowo
+   sesja diagnostyczna po Ethernet do routera: dostępne lokalne interfejsy,
+   testy obrazu w VLC/ffprobe, w tym społecznościowe ścieżki
+   `/axis-cgi/mjpg/video.cgi` i `/image.cgi?type=motion`, jeżeli dostępne.
+   Nie cofać firmware, blokować aktualizacji ani obchodzić autoryzacji.
+   Tryb OL Hubble nie dowodzi dostępności obrazu dla aplikacji trzeciej.
+   Jeśli brak bezpośredniego obrazu, zapisać wynik i odłożyć ten model;
+   nie uzależniać wydania od Motoroli.
+4. **Uporządkować istniejące adaptery**, bez przepisywania działającego
+   kodu. Oddzielić obsługę obrazu od zdarzeń i deklaracji możliwości
+   kamery (LIVE, snapshot, alarmy, nagrania, PTZ, audio itd.).
+   Ujednolicić zdarzenia i interfejs. Bridge jest opcjonalnym lokalnym
+   odbiornikiem/Hubem dla urządzeń LAN-only; analiza obrazu to fallback.
+5. **Rozszerzać zgodność**: DVRIP/XMeYe/FunSDK (przy dostępie), Tapo,
+   Reolink, Tuya/Smart Life i kolejne ekosystemy według gotowych,
+   odpowiednio licencjonowanych integracji. Preferować oficjalne API/SDK
+   i chmurę producenta, gdzie pozwalają na niezależny monitoring i LIVE.
+   Wymagana weryfikacja modelu/firmware, nie deklarować wsparcia całej marki.
+6. **Jeden kreator dodawania kamery.** Automatycznie dobierać adapter
+   i wykrywać możliwości, pozostawić ręczny adres jako fallback.
+   Zaplanować opcjonalny raport testu zgodności (model, firmware,
+   potwierdzone funkcje, bez haseł, tokenów i prywatnych adresów).
+7. **Wi-Fi/LTE i niezawodność.** Sprawdzić produkcyjny backend,
+   dostarczanie alertów, historię/zdjęcia/filmy, zdalny LIVE, wznowienie
+   po awarii i koszty, także przy zamkniętej aplikacji.
+8. **Społeczność sąsiedzka.** Dokończyć suwak 1–25 km i próbę dwóch kont
+   (w tym konta bez kamery), uprawnienia, cofnięcie dostępu i powiadomienia.
+9. **Testy pierwszych użytkowników.** Na razie nie kupować kolejnych kamer;
+   używać symulatorów i czasowo dostępnego sprzętu, następnie pozyskać
+   testerów z różnymi urządzeniami. Symulator nie potwierdza zgodności
+   konkretnego modelu. Po stabilnym MVP – anonimowa promocja pod marką
+   SafeHood. Plus pozostaje odłożony do oceny zainteresowania.
+
+To plan, nie lista zrealizowanych prac. Stan wyników testów i wcześniejszy
+research znajdują się poniżej. [go2rtc](https://github.com/AlexxIT/go2rtc) ·
+[Hubble: tryb transmisji](https://www.support.hubbleconnected.com/knowledge-base/what-do-the-details-on-the-right-hand-side-of-the-streaming-screen-mean/) ·
+[iSpy: społecznościowe adresy Hubble](https://www.ispyconnect.com/camera/hubble).
+
+## Poprzedni plan na 17 grudnia 2026 – ustalenia z 16.12
 
 1. **Kamery bez obowiązkowego Bridge’a.** Priorytetem jest wykorzystanie
    oryginalnego wykrywania ruchu, osób i pojazdów w kamerach oraz dostępnych
