@@ -24,14 +24,13 @@
    starszych kont (domyślnie 1 km). Nie ujawniać dokładnych adresów ani
    prywatnych kamer przez zwiększenie promienia.
  
-3. **Motorola FOCUS72-W – priorytet próby sprzętowej na jutro.** Maciejowi
-   szczególnie zależy na uruchomieniu tej kamery w SafeHood. Zacząć od krótkiej
-   analizy nowych tropów Hubble/Orbweb, istniejącego kodu i wyników wcześniejszych
-   prób, bez ponawiania bez powodu nieudanych metod. Pierwszy cel: rzeczywisty
-   bezpośredni LIVE w SafeHood z uprawnionej kamery, bez przechwytywania ekranu
-   Hubble. Następne cele: natywne alarmy, zdjęcia/film i zdalne działanie.
-   Nie obiecywać sukcesu bez próby; jeśli brak dostępnego, stabilnego
-   interfejsu producenta, odnotować blokadę i kontynuować inne integracje.
+3. **Motorola FOCUS72-W – bezpośredni podgląd w SafeHood.** Ustalenie
+   potwierdzone 17.12.2026 zakłada LIVE bez aplikacji, konta i pośrednictwa
+   Hubble. Pierwszy cel to ruchomy obraz z lokalnego źródła. Następne cele
+   to natywne alarmy, zdjęcie, film i działanie zdalne. Próbę Wi-Fi
+   zapisano poniżej. Najbliższa próba Motoroli korzysta z jej połączenia
+   Ethernet z routerem i sprawdza dostępność obrazu w stabilnej sieci LAN.
+   Po próbie zablokowaną ścieżkę odnotować i kontynuować inne integracje.
 
 Wszystkie powyższe zmiany są planowane, nie zostały jeszcze wdrożone. Nadal obowiązuje
 priorytet jednego stabilnego darmowego wydania i próby Wi-Fi/LTE przed premierą.
@@ -106,8 +105,10 @@ autoryzacji lub warunków API producentów.
 8. Motorola FOCUS72-W z firmware `03.10.34`: 17.12.2026 kamera na hotspocie
    Windows odpowiedziała dla `/blinkhd/` kodem HTTP 404 na porcie 8080
    i HTTP 204 (`text/plain`, 0 bajtów) na porcie 80. Obie próby zakończyły
-   się bez obrazu. Kolejna próba sprawdza LIVE na koncie właściciela
-   w oficjalnym Hubble, przy tej samej konfiguracji Wi-Fi. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
+   się bez obrazu. Po próbie użytkownik zgłosił ponowną utratę Wi-Fi.
+   Kolejna próba sprawdza lokalny obraz po przewodowym połączeniu Motoroli
+   z routerem. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
+   Wcześniejszy przegląd Hubble/Orbweb pozostaje materiałem referencyjnym.
    [Hubble](https://hubbleconnected.com/pages/dataprocessors) wymienia
    [Orbweb](https://www.orbweb.com/about/) jako dostawcę LIVE. Kod
    [integracji Hubble dla Home Assistant](https://github.com/jingle-jew/hubble-connected-home-assistant)
