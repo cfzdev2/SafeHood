@@ -225,6 +225,16 @@ w [bazie wiedzy](safehood_knowledge_base.md).
   lokalnego. Wdrożenie w Firebase i próba LTE są kolejnym etapem.
   [Instrukcja uruchomienia](safehood_roadmap.md#uruchomienie-produkcyjnego-firebase)
 
+- **17.12.** Po porównaniu wcześniejszego researchu z niezależną konsultacją
+  Maciej zaakceptował kolejność: najpierw próba go2rtc na NVT, natywne
+  wykrycia, jedna ograniczona próba Motoroli po Ethernet, uporządkowanie
+  adapterów i rozwój kompatybilności, automatyczny kreator, test LTE,
+  społeczność (suwak 1–25 km), pilotaż i anonimowa promocja.
+  Bez zakupu dodatkowych kamer na tym etapie, bez cofania firmware
+  Motoroli i bez obowiązkowego Bridge’a dla urządzeń, które go nie potrzebują.
+  Plus pozostaje odłożony. To decyzja o planie, nie wdrożenie.
+  [Uzgodniony plan](safehood_roadmap.md) · [Zapis decyzji](https://github.com/cfzdev2/SafeHood/commit/b51a040398b53d3a5e1d84953e0173654b77fc49)
+
 ## Próby do domknięcia
 
 Na `robot…` odkładamy próbę powiadomień przy krótkiej serii ruchów (G10)
