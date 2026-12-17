@@ -103,11 +103,10 @@ autoryzacji lub warunków API producentów.
    Xiaomi/ESeeCloud (go2rtc) – źródła eksperymentalne; zweryfikować status,
    autoryzację, stabilność, licencje i zgodę na publiczne użycie; nie przyjmować
    nieoficjalnego rozwiązania jako gwarancji zgodności.
-8. Motorola FOCUS72-W z firmware `03.10.34`: konfiguracja Wi-Fi działała
-   na hotspocie Windows. Kolejna próba korzysta z ekranu **Dodaj kamerę →
-   Opcje zaawansowane → Sprawdź obraz Motoroli** w tej samej sieci co kamera.
-   Próba obejmuje ścieżkę HTTP MJPEG `/blinkhd/` i wymaga zmieniających się
-   klatek do zaliczenia LIVE. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
+8. Motorola FOCUS72-W z firmware `03.10.34`: 17.12.2026 kamera na hotspocie
+   Windows odpowiedziała kodem HTTP 404 dla `/blinkhd/` na porcie 8080.
+   Do sprawdzenia pozostał port 80. Do zaliczenia LIVE potrzebne są
+   zmieniające się klatki w SafeHood. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
    [Hubble](https://hubbleconnected.com/pages/dataprocessors) wymienia
    [Orbweb](https://www.orbweb.com/about/) jako dostawcę LIVE. Kod
    [integracji Hubble dla Home Assistant](https://github.com/jingle-jew/hubble-connected-home-assistant)
