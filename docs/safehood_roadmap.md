@@ -196,8 +196,11 @@ Stan na 17 grudnia 2026.
   próbach obraz pojawił się po około sekundzie bezpośrednio i od razu
   przez go2rtc według oceny użytkownika. Podgląd z go2rtc przywrócił obraz
   i dźwięk po zatrzymaniu odtwarzania w VLC na pięć sekund i ponownym
-  otwarciu strumienia. Do porównania pozostają stabilność, liczba połączeń,
-  zużycie zasobów i powrót obrazu po utracie połączenia z kamerą.
+  otwarciu strumienia. Przy dwóch działających podglądach VLC na Windows
+  pomiar PowerShell wykazał dwa aktywne połączenia TCP z VLC do go2rtc oraz
+  jedno połączenie TCP tego procesu z kamerą. Do sprawdzenia pozostają
+  stabilność dłuższego podglądu, zużycie zasobów i powrót obrazu po utracie
+  połączenia z kamerą.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
