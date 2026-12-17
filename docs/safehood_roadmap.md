@@ -104,9 +104,10 @@ autoryzacji lub warunków API producentów.
    autoryzację, stabilność, licencje i zgodę na publiczne użycie; nie przyjmować
    nieoficjalnego rozwiązania jako gwarancji zgodności.
 8. Motorola FOCUS72-W z firmware `03.10.34`: 17.12.2026 kamera na hotspocie
-   Windows odpowiedziała kodem HTTP 404 dla `/blinkhd/` na porcie 8080.
-   Do sprawdzenia pozostał port 80. Do zaliczenia LIVE potrzebne są
-   zmieniające się klatki w SafeHood. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
+   Windows odpowiedziała dla `/blinkhd/` kodem HTTP 404 na porcie 8080
+   i HTTP 204 (`text/plain`, 0 bajtów) na porcie 80. Obie próby zakończyły
+   się bez obrazu. Kolejna próba sprawdza LIVE na koncie właściciela
+   w oficjalnym Hubble, przy tej samej konfiguracji Wi-Fi. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
    [Hubble](https://hubbleconnected.com/pages/dataprocessors) wymienia
    [Orbweb](https://www.orbweb.com/about/) jako dostawcę LIVE. Kod
    [integracji Hubble dla Home Assistant](https://github.com/jingle-jew/hubble-connected-home-assistant)
