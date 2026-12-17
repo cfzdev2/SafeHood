@@ -306,6 +306,18 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
    Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
 5. Przygotować podpisaną kompilację i publiczną dystrybucję razem z listą
    potwierdzonych kamer oraz instrukcją instalacji Bridge’a.
+Przy dwóch dostępnych kamerach zakres zgodności budujemy na wspólnych
+ścieżkach ONVIF/RTSP i HTTP/MJPEG. `robot…` służy do prób sprzętowych
+monitoringu, powrotu po przerwie i Wi-Fi/LTE. Symulatory służą do kontroli
+różnych sposobów dodawania i odtwarzania, w tym ręcznego adresu strumienia.
+Próba Motoroli dotyczy konkretnego modelu. Równolegle sprawdzamy wspólne
+ścieżki używane przez kamery innych producentów.
+
+Pierwsi kandydaci do krótkiej próby na dodatkowym sprzęcie to Tapo C210
+i Reolink E1 Pro / E330. Producenci dokumentują dla nich ONVIF/RTSP.
+Wystarczy czasowy dostęp do egzemplarza od właściciela. Po próbie dodawania,
+LIVE i pozostałych oferowanych funkcji zapisujemy model, firmware i wynik.
+[Tapo C210](https://www.tp-link.com/pl/home-networking/cloud-camera/tapo-c210/) · [Reolink E1 Pro / E330](https://support.reolink.com/articles/900000617826-Which-Reolink-Products-Support-CGI-RTSP-ONVIF/)
 
 ## Uruchomienie produkcyjnego Firebase
 
