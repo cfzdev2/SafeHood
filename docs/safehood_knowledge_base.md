@@ -15,6 +15,18 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
 
 ## Zasady produktu
 
+- **Adaptery kamer (ustalenie 17.12.2026).** Oddzielić transmisję obrazu,
+  odbieranie zdarzeń i deklarację funkcji konkretnego urządzenia.
+  Użyć istniejącego kodu i gotowych integracji, np. go2rtc jako kandydata
+  do ścieżki mediów, ONVIF i oficjalnych API/SDK do zdarzeń. Nie zakładać,
+  że LIVE oznacza obsługę natywnych alarmów. Preferować natywne zdarzenia,
+  a Bridge/analizę obrazu stosować tylko gdy potrzebne. Nie tworzyć dwóch
+  obowiązkowych usług dla użytkownika ani nie usuwać działającej ścieżki
+  przed porównawczą próbą. Jeden kreator, jeden panel i wspólny format
+  zdarzeń; widoczne funkcje zależą od potwierdzonych możliwości.
+  Opcjonalny raport zgodności bez poświadczeń i prywatnych danych.
+  [Aktualna kolejność prac](safehood_roadmap.md).
+  
 - **Najprostsze skuteczne rozwiązanie najpierw (ustalenie 16.12.2026).**
   Przed dodaniem nowej warstwy, procesu lub własnego mechanizmu sprawdzić,
   czy wymaganie można spełnić istniejącą funkcją kamery, oficjalnym API/SDK,
