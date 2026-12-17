@@ -103,11 +103,17 @@ autoryzacji lub warunków API producentów.
    Xiaomi/ESeeCloud (go2rtc) – źródła eksperymentalne; zweryfikować status,
    autoryzację, stabilność, licencje i zgodę na publiczne użycie; nie przyjmować
    nieoficjalnego rozwiązania jako gwarancji zgodności.
-8. Motorola FOCUS72-W: społecznościowe adresy HTTP/MJPEG już nie zadziałały
-   z naszym firmware. Hubble wymienia Orbweb jako dostawcę LIVE
-   ([Hubble](https://hubbleconnected.com/pages/dataprocessors),
-   [Orbweb](https://www.orbweb.com/about/)); sprawdzić oficjalny dostęp i
-   wskazówki projektu Hubble dla HA, którego kodu nie udało się potwierdzić.
+8. Motorola FOCUS72-W z firmware `03.10.34`: konfiguracja Wi-Fi działała
+   na hotspocie Windows. Kolejna próba korzysta z ekranu **Dodaj kamerę →
+   Opcje zaawansowane → Sprawdź obraz Motoroli** w tej samej sieci co kamera.
+   Próba obejmuje ścieżkę HTTP MJPEG `/blinkhd/` i wymaga zmieniających się
+   klatek do zaliczenia LIVE. [Wyniki sprzętowe](camera_hotspot_pairing.md#when-a-camera-counts-as-supported)
+   [Hubble](https://hubbleconnected.com/pages/dataprocessors) wymienia
+   [Orbweb](https://www.orbweb.com/about/) jako dostawcę LIVE. Kod
+   [integracji Hubble dla Home Assistant](https://github.com/jingle-jew/hubble-connected-home-assistant)
+   jest dostępny. Lista przetestowanych urządzeń obejmuje m.in. 1667, 3667
+   i VM85CONNECT. Ścieżka dla FOCUS72-W nadal wymaga potwierdzenia na sprzęcie
+   i ustalenia dostępu producenta przed wdrożeniem.
    DEKCO SafeArk, V380/Yoosee oraz inne zamknięte ekosystemy: brak potwierdzonej
    publicznej, kompletnej integracji obu funkcji w tym przeglądzie.
 
