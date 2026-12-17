@@ -306,6 +306,15 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
    Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
 5. Przygotować podpisaną kompilację i publiczną dystrybucję razem z listą
    potwierdzonych kamer oraz instrukcją instalacji Bridge’a.
+Prace nad wydaniem obejmują równolegle dwa priorytety z 16.12. **FunSDK**
+to pierwsza próba natywnego alarmu z kamery XMeYe do backendu bez Bridge’a.
+Przed próbą potwierdzamy zgodny egzemplarz, zatwierdzony dostęp do SDK
+oraz publiczny HTTPS dla callbacku. W próbie alarm ma trafić do historii
+przy wyłączonym telefonie i komputerze. [Warunki FunSDK](xm_camera_integration.md#warunki-odbioru)
+**go2rtc** porównujemy z obecną ścieżką obrazu na `robot…` w LAN. Sprawdzamy
+start podglądu, powrót po przerwie i zakres konfiguracji, aby uzasadnić
+ewentualne wykorzystanie w SafeHood. [go2rtc](https://github.com/AlexxIT/go2rtc)
+
 Przy dwóch dostępnych kamerach zakres zgodności budujemy na wspólnych
 ścieżkach ONVIF/RTSP i HTTP/MJPEG. `robot…` służy do prób sprzętowych
 monitoringu, powrotu po przerwie i Wi-Fi/LTE. Symulatory służą do kontroli
