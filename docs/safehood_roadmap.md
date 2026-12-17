@@ -192,10 +192,10 @@ Stan na 17 grudnia 2026.
   [DVRIP i FunSDK](xm_camera_integration.md)
 - **Na fizycznej kamerze NVT `robot…` potwierdzono obraz i dźwięk przez RTSP.**
   17 grudnia w VLC na Windows użytkownik potwierdził obraz i dźwięk
-  bezpośrednio z kamery w LAN oraz przez lokalne go2rtc 1.11.0. W pierwszej
-  próbie z go2rtc obraz pojawił się od razu według użytkownika. Do
-  porównania pozostają czasy startu, stabilność, liczba połączeń, zużycie
-  zasobów i wznowienie podglądu po przerwie.
+  bezpośrednio z kamery w LAN oraz przez lokalne go2rtc 1.11.0. W pojedynczych
+  próbach obraz pojawił się po około sekundzie bezpośrednio i od razu
+  przez go2rtc według oceny użytkownika. Do porównania pozostają stabilność,
+  liczba połączeń, zużycie zasobów i wznowienie podglądu po przerwie.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
