@@ -200,8 +200,9 @@ Stan na 17 grudnia 2026.
   pomiar PowerShell wykazał dwa aktywne połączenia TCP z VLC do go2rtc oraz
   jedno połączenie TCP tego procesu z kamerą. Menedżer zadań w tej próbie
   pokazał chwilowo 0,3% CPU i 8,1 MB pamięci dla procesu go2rtc.
-  Do sprawdzenia pozostają stabilność dłuższego podglądu i powrót obrazu
-  po utracie połączenia z kamerą.
+  Użytkownik potwierdził płynny obraz w obu oknach VLC podczas minutowej
+  obserwacji. Do sprawdzenia pozostaje powrót obrazu po utracie połączenia
+  z kamerą.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
