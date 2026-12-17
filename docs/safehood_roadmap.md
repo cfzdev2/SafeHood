@@ -190,6 +190,11 @@ Stan na 17 grudnia 2026.
   Bridge pomija porównywanie klatek do wykrywania, a po utracie odbioru
   wraca do tej metody. Próba FunSDK na fizycznym XMeYe pozostaje otwarta.
   [DVRIP i FunSDK](xm_camera_integration.md)
+- **Na fizycznej kamerze NVT `robot…` potwierdzono obraz i dźwięk przez RTSP.**
+  17 grudnia użytkownik otworzył bezpośredni strumień w VLC na Windows
+  i potwierdził odtwarzanie obrazu oraz dźwięku w sieci lokalnej. Ten wynik
+  stanowi punkt odniesienia do próby z go2rtc. Do pomiaru pozostają
+  czas do pierwszej klatki i powrót podglądu po przerwie.
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
