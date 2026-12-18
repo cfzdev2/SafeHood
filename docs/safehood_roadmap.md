@@ -207,6 +207,13 @@ Stan na 17 grudnia 2026.
   obserwacji. Po odłączeniu zasilania kamery VLC zakończył odtwarzanie.
   Po ponownym uruchomieniu kamery obraz wrócił po otwarciu strumienia
   w VLC przy tej samej uruchomionej instancji go2rtc.
+- **Próba natywnych alarmów ONVIF na fizycznej kamerze NVT `robot…`.**
+  Windows potwierdził dostępność portu 8899 przed próbą. Osobny klient
+  ONVIF z kodu SafeHood otrzymał adres PullPoint. Pierwsze żądanie
+  odczytu zdarzeń zakończyło się błędem `UND_ERR_SOCKET`, a kolejne
+  próby połączenia z usługą zwracały `ECONNREFUSED`. Próba zakończyła się
+  przed odebraniem alarmu. Następna próba sprawdza dostępność DVRIP dla
+  tego egzemplarza. [Odbiór DVRIP](xm_camera_integration.md)
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
