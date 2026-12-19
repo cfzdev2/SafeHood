@@ -215,8 +215,11 @@ Stan na 17 grudnia 2026.
   przed odebraniem alarmu.
 - **Na `robot…` odpowiadają porty używane przez RTSP i DVRIP.** 19 grudnia
   test TCP z Windows na portach 554 i 34567 zwrócił `True` dla obu.
-  Kolejna próba sprawdza, czy odbiornik DVRIP na Androidzie dostanie
-  z kamery rzeczywisty alarm. [Odbiór DVRIP](xm_camera_integration.md)
+  Po zatrzymaniu lokalnego Bridge’a użytkownik wywołał ruch w otwartym
+  LIVE na Androidzie i zobaczył potwierdzenie zapisu do historii.
+  Status monitoringu na liście kamer pozostawał bez zmian. Kolejna próba
+  sprawdza bezpośrednio, czy kamera dostarczy natywny alarm przez DVRIP.
+  [Odbiór DVRIP](xm_camera_integration.md)
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
