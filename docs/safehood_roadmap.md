@@ -8,8 +8,11 @@ Po porównaniu wcześniejszych ustaleń z niezależną konsultacją Maciej
 zaakceptował poniższą kolejność. Zastępuje ona wcześniejszą kolejność
 prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
 
-Krótka próba go2rtc z punktu 1 jest zakończona. Bieżący krok to test
-natywnych alarmów tej samej kamery z punktu 2. [Wynik próby obrazu](#stan-bieżący)
+Próba go2rtc z punktu 1 potwierdziła obraz i dźwięk. Lokalne próby
+z punktu 2 nie potwierdziły odbioru alarmów ONVIF ani DVRIP na tym
+egzemplarzu. Sprawdzonym wariantem monitoringu tej kamery jest obraz
+RTSP odbierany przez Bridge’a. Następny krok to próba Motoroli po
+Ethernet z punktu 3. [Wyniki prób](#stan-bieżący)
 
 1. **go2rtc na obecnej kamerze NVT (`robot…`).** Krótka próba porównawcza
    z obecnym odtwarzaniem: pierwsza klatka, stabilność, ponowne połączenie,
@@ -225,12 +228,14 @@ Stan na 17 grudnia 2026.
   oraz wersję `V5.00.R02.00030737.10010.349f17..ONVIF 16.12`.
   Katalog urządzeń Onvifer przypisuje ten identyfikator do rodziny
   XMEye. [Katalog modeli](https://www.ipcent.com/mobile/appuserdevices?sSelectedLetter=X)
-- **Kamera `robot…` przyjęła subskrypcję DVRIP.** 20 grudnia na Windows
-  logowanie powiodło się, odczyt potwierdził włączone wykrywanie ruchu,
-  a kamera przyjęła subskrypcję. Użytkownik poruszył się przed kamerą
-  i nie zobaczył alarmu. W następnej próbie diagnostyka odczyta
-  `EventHandler.MsgtoNetEnable` i pokaże typy odebranych zdarzeń.
-  [Odbiór DVRIP](xm_camera_integration.md)
+- **Subskrypcja DVRIP na `robot…` nie dostarczyła zdarzenia w próbie.**
+  20 grudnia na Windows logowanie i subskrypcja powiodły się. Odczyt
+  potwierdził włączone wykrywanie ruchu i `EventHandler.MsgtoNetEnable`.
+  Po ruchu przed kamerą test zgłosił brak odebranych zdarzeń w 45 sekundach
+  nasłuchu. Natywny odbiór alarmów na tym egzemplarzu pozostaje
+  niepotwierdzony. Funkcjonalną próbę FunSDK na sprzęcie wpisano do
+  wykonania po uzyskaniu zatwierdzonego dostępu.
+  [Odbiór DVRIP i warunki FunSDK](xm_camera_integration.md)
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
