@@ -44,7 +44,10 @@ class _Discovery extends CameraDiscoveryService {
   }
 
   @override
-  Future<DetectedCamera?> findLocalCamera(String address) async {
+  Future<DetectedCamera?> findLocalCamera(
+    String address, {
+    bool Function()? isCancelled,
+  }) async {
     searchedAddresses.add(address);
     return saved;
   }
@@ -344,6 +347,133 @@ void main() {
     await tester.pump();
     expect(stopped, [99]);
     expect(find.byType(Texture), findsNothing);
+  });
+
+  testWidgets('looks up a typed IP and waits for video before saving', (
+    tester,
+  ) async {
+    await _largeScreen(tester);
+    final discovery = _Discovery(saved: _nvt);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final stream = Uri.parse('rtsp://192.168.1.9:554/live');
+    final opened = <Uri>[];
+    var rendered = false;
+    LocalCameraRegistration? added;
+    messenger.setMockMethodCallHandler(_player, (call) async {
+      switch (call.method) {
+        case 'resolveOnvif':
+          return stream.toString();
+        case 'open':
+          opened.add(Uri.parse(call.arguments['uri'] as String));
+          return 1;
+        case 'state':
+          return {'rendered': rendered};
+        default:
+          return null;
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_player, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraSetupScreen(
+          discovery: discovery,
+          onSave: (camera) async {
+            added = camera;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Opcje zaawansowane'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mam adres kamery'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '192.168.1.9');
+    await tester.tap(find.text('Sprawdź obraz'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(discovery.searchedAddresses, ['192.168.1.9']);
+    expect(opened, [stream]);
+    final save = find.ancestor(
+      of: find.text('Dodaj kamerę'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(added, isNull);
+
+    rendered = true;
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(added?.camera.connectionType, CameraConnectionType.onvif);
+    expect(added?.connection.rtspUri, stream);
+  });
+
+  testWidgets('rejects a public IP and accepts a known stream after a miss', (
+    tester,
+  ) async {
+    await _largeScreen(tester);
+    final discovery = _Discovery();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_player, (call) async {
+      return switch (call.method) {
+        'open' => 1,
+        'state' => {'rendered': true},
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_player, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalCameraSetupScreen(
+          discovery: discovery,
+          onSave: (_) async => fail('A lookup must not save a camera'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Opcje zaawansowane'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mam adres kamery'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '8.8.8.8');
+    await tester.tap(find.text('Sprawdź obraz'));
+    await tester.pumpAndSettle();
+    expect(discovery.searchedAddresses, isEmpty);
+    expect(
+      find.text('Podaj lokalny adres IP lub pełny adres strumienia.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField), '192.168.1.9');
+    await tester.tap(find.text('Sprawdź obraz'));
+    await tester.pumpAndSettle();
+    expect(discovery.searchedAddresses, ['192.168.1.9']);
+    expect(find.byType(LocalCameraPreview), findsNothing);
+    expect(
+      find.textContaining('Sprawdź IP lub wpisz adres strumienia'),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+
+    final stream = Uri.parse('rtsp://192.168.1.9:8554/stream');
+    await tester.enterText(find.byType(TextField), stream.toString());
+    await tester.tap(find.text('Sprawdź obraz'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<LocalCameraPreview>(find.byType(LocalCameraPreview))
+          .source
+          .uri,
+      stream,
+    );
+    expect(discovery.searchedAddresses, ['192.168.1.9']);
   });
 
   testWidgets('imports the saved stream only after a frame and allows retry', (

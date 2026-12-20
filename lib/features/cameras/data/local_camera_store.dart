@@ -38,6 +38,9 @@ Uri? parseLocalRtsp(String input) {
   }
 }
 
+bool isLocalCameraIpv4(String address) =>
+    parseLocalRtsp('rtsp://$address/')?.host == address;
+
 String normalizeReolinkUid(String text) => text.trim().toUpperCase();
 
 bool isReolinkUid(String text) =>

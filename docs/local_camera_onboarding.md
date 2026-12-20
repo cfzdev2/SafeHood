@@ -11,7 +11,7 @@ i prowadzi przez konfigurację. Rodzaj połączenia wybiera SafeHood.
 | Kamera jest w domowej sieci | SafeHood sprawdza ONVIF i jego profile Media/Media2. Gdy kamera nie poda działającego adresu obrazu, aplikacja kolejno próbuje ograniczonej liczby znanych ścieżek RTSP na tym samym urządzeniu. Prosi o dane kamery przy wymaganym logowaniu lub gdy nie można uruchomić obrazu. |
 | Kamera ma własną sieć na czas konfiguracji | SafeHood sugeruje sieci przypominające kamery. Po wyborze urządzenia sprawdza jego możliwości. Dla znanego profilu `robot…` próbuje najpierw DVRIP i w razie niezgodności sprawdza ONVIF. Po wysłaniu ustawień sam wyszukuje kamerę w domowym Wi‑Fi, także gdy kamera rozłączyła się przed potwierdzeniem. |
 | Kamera ma kod na etykiecie | **Mam kod z etykiety kamery** otwiera wyszukiwanie zgodnej kamery Reolink E1 Pro / E330 z BLE, Android 10+. Aplikacja sprawdza identyfikator przed wysłaniem Wi‑Fi i ponownie przed lokalnym uruchomieniem obrazu. |
-| Użytkownik zna adres strumienia lub potrzebuje integracji producenta | **Opcje zaawansowane** zachowują możliwość użycia pełnego adresu strumienia albo istniejącego konfiguratora producenta. |
+| Użytkownik zna adres IP lub adres strumienia | W **Opcje zaawansowane → Mam adres kamery** można podać lokalny IPv4 lub pełny adres RTSP albo HTTP/MJPEG. Przy samym IP kreator sprawdza wskazane urządzenie i otwiera ten sam podgląd co przy wyborze z listy. |
 
 Zapis jest dostępny po wyrenderowaniu pierwszej klatki. Wpisz nazwę i
 lokalizację, a potem otwórz kamerę z **Moje kamery**. Pełny adres strumienia
@@ -34,7 +34,7 @@ alarmy do SafeHood również przez usługę producenta.
 [Konfiguracja RTSP w Bridge’u](local_camera_compatibility.md#lokalny-rtsp-w-bridgeu) · [DVRIP i FunSDK](xm_camera_integration.md)
 
 Jeśli w sieci działa już go2rtc, użyj **Opcje zaawansowane → Mam adres
-strumienia** i podaj jego adres RTSP albo HTTP/MJPEG, np.
+kamery** i podaj jego adres RTSP albo HTTP/MJPEG, np.
 `http://192.168.1.20:1984/api/stream.mjpeg?src=ogrod`. Dla HTTP/MJPEG wybierz
 w go2rtc źródło z obrazem MJPEG i użyj jego nazwy w parametrze `src`.
 Bridge obsługuje w tym adresie lokalny IPv4, port i nazwę źródła z liter,

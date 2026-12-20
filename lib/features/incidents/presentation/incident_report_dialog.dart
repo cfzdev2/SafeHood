@@ -9,8 +9,8 @@ Future<Incident?> showIncidentReportDialog(
   String? cameraId,
   String? cameraName,
 }) {
-  final service = IncidentService();
-  final requestId = service.newIncidentRequestId();
+  late final service = IncidentService();
+  late final requestId = service.newIncidentRequestId();
   return showDialog<Incident>(
     context: context,
     barrierDismissible: false,

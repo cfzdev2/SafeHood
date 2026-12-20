@@ -230,7 +230,10 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
   Future<void> _manual() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => _ManualLocalCameraScreen(onSave: widget.onSave),
+        builder: (_) => _ManualLocalCameraScreen(
+          discovery: _discovery,
+          onSave: widget.onSave,
+        ),
       ),
     );
     if (saved == true) _done();
@@ -271,7 +274,7 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.link),
-                  title: const Text('Mam adres strumienia'),
+                  title: const Text('Mam adres kamery'),
                   onTap: _manual,
                 ),
                 ListTile(
@@ -329,7 +332,7 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
               Text(
                 _afterPairing
                     ? 'Nie znaleziono kamery po konfiguracji. Sprawdź, czy telefon wrócił do domowego Wi‑Fi, i wybierz „Szukaj ponownie”. Jeśli znasz adres IP kamery, możesz sprawdzić obraz w opcjach zaawansowanych.'
-                    : 'Nie znaleziono kamer. Sprawdź, czy kamera jest włączona.',
+                    : 'Nie znaleziono kamer. Sprawdź zasilanie kamery lub podaj jej adres w opcjach zaawansowanych.',
               ),
             const SizedBox(height: 12),
             if (!_searching)
@@ -350,8 +353,12 @@ class _LocalCameraSetupScreenState extends State<LocalCameraSetupScreen> {
 }
 
 class _ManualLocalCameraScreen extends StatefulWidget {
-  const _ManualLocalCameraScreen({required this.onSave});
+  const _ManualLocalCameraScreen({
+    required this.discovery,
+    required this.onSave,
+  });
 
+  final CameraDiscoveryService discovery;
   final SaveLocalCamera onSave;
 
   @override
@@ -361,6 +368,7 @@ class _ManualLocalCameraScreen extends StatefulWidget {
 
 class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
   final _address = TextEditingController();
+  bool _checking = false;
   String? _problem;
 
   @override
@@ -369,34 +377,78 @@ class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
     super.dispose();
   }
 
+  Future<DetectedCamera?> _findCamera(String address) async {
+    var finished = false;
+    try {
+      return await widget.discovery
+          .findLocalCamera(address, isCancelled: () => finished || !mounted)
+          .timeout(const Duration(seconds: 12));
+    } on Exception {
+      return null;
+    } finally {
+      finished = true;
+    }
+  }
+
   Future<void> _preview() async {
-    final uri = parseLocalRtsp(_address.text) ?? parseLocalMjpeg(_address.text);
-    if (uri == null) {
+    if (_checking) return;
+    final address = _address.text.trim();
+    final stream = parseLocalRtsp(address) ?? parseLocalMjpeg(address);
+    if (stream == null && !isLocalCameraIpv4(address)) {
       setState(
-        () => _problem = 'Podaj lokalny adres obrazu (rtsp:// lub http://).',
+        () => _problem = 'Podaj lokalny adres IP lub pełny adres strumienia.',
       );
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => LocalCameraPreview(
-          source: LocalCameraSource(name: 'Kamera', uri: uri),
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _checking = true;
+      _problem = null;
+    });
+    try {
+      final WidgetBuilder preview;
+      if (stream != null) {
+        preview = (_) => LocalCameraPreview(
+          source: LocalCameraSource(name: 'Kamera', uri: stream),
           onSave: (source, location) => widget.onSave(
             LocalCameraRegistration.fromPreview(
               source: source,
               location: location,
             ),
           ),
-        ),
-      ),
-    );
-    if (saved == true && mounted) Navigator.of(context).pop(true);
+        );
+      } else {
+        final device = await _findCamera(address);
+        if (!mounted) return;
+        if (device == null ||
+            device.ipAddress != address ||
+            !canTryLocalCamera(device)) {
+          setState(() {
+            _problem =
+                'Nie znaleziono kamery. Sprawdź IP lub wpisz adres strumienia.';
+          });
+          return;
+        }
+        preview = (page) => AutomaticLocalCameraConnection(
+          discovery: widget.discovery,
+          device: device,
+          onSave: widget.onSave,
+          onSaved: () => Navigator.of(page).pop(true),
+        );
+      }
+      final saved = await Navigator.of(
+        context,
+      ).push<bool>(MaterialPageRoute<bool>(builder: preview));
+      if (saved == true && mounted) Navigator.of(context).pop(true);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Adres strumienia')),
+      appBar: AppBar(title: const Text('Adres kamery')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -404,26 +456,27 @@ class _ManualLocalCameraScreenState extends State<_ManualLocalCameraScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _address,
+            enabled: !_checking,
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
-              labelText: 'Pełny adres strumienia',
-              hintText: 'rtsp://192.168.1.50:554/live',
+              labelText: 'Adres IP lub pełny adres strumienia',
+              hintText: '192.168.1.50',
               errorText: _problem,
+              errorMaxLines: 2,
             ),
             onChanged: (_) {
               if (_problem != null) setState(() => _problem = null);
             },
             onSubmitted: (_) => _preview(),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Jeśli kamera wymaga logowania, użyj adresu z loginem i hasłem kamery.',
-          ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _preview, child: const Text('Sprawdź obraz')),
+          FilledButton(
+            onPressed: _checking ? null : _preview,
+            child: Text(_checking ? 'Sprawdzam kamerę…' : 'Sprawdź obraz'),
+          ),
         ],
       ),
     );

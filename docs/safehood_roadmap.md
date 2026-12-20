@@ -11,8 +11,9 @@ prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
 Próba go2rtc z punktu 1 potwierdziła obraz i dźwięk. Lokalne próby
 z punktu 2 nie potwierdziły odbioru alarmów ONVIF ani DVRIP na tym
 egzemplarzu. Sprawdzonym wariantem monitoringu tej kamery jest obraz
-RTSP odbierany przez Bridge’a. Następny krok to próba Motoroli po
-Ethernet z punktu 3. [Wyniki prób](#stan-bieżący)
+RTSP odbierany przez Bridge’a. Teraz priorytetem są wspólne dodawanie
+kamer ONVIF/RTSP i HTTP/MJPEG oraz próba LTE. Próbę Motoroli po Ethernet
+odłożono. [Wyniki prób](#stan-bieżący)
 
 1. **go2rtc na obecnej kamerze NVT (`robot…`).** Krótka próba porównawcza
    z obecnym odtwarzaniem: pierwsza klatka, stabilność, ponowne połączenie,
@@ -236,6 +237,17 @@ Stan na 17 grudnia 2026.
   niepotwierdzony. Funkcjonalną próbę FunSDK na sprzęcie wpisano do
   wykonania po uzyskaniu zatwierdzonego dostępu.
   [Odbiór DVRIP i warunki FunSDK](xm_camera_integration.md)
+- **Kreator przyjmuje lokalny adres IP kamery.** W opcjach zaawansowanych
+  można podać IP urządzenia pominiętego w wyszukiwaniu lub pełny adres
+  RTSP albo HTTP/MJPEG. Przy samym IP kreator sprawdza wskazany adres i
+  przechodzi do tego samego podglądu co po wyborze kamery z listy.
+  Potwierdzenie obrazu odblokowuje zapis. 20 grudnia na emulatorach
+  Firebase Bridge zapisał zdjęcie i film z czterech konfiguracji
+  ONVIF, RTSP i MJPEG. Dla każdej potwierdzono klatkę zdalnego LIVE i
+  żądanie FCM. Analiza Darta i 152 testy Fluttera przeszły.
+  Próba na Androidzie i odbiór alertu, nagrania oraz zdalnego LIVE przez
+  LTE pozostają do wykonania.
+  [Kreator](local_camera_onboarding.md) · [Próba LTE](safehood_acceptance_test.md#warunki-publicznego-wydania)
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny

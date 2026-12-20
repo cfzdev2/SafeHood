@@ -134,11 +134,16 @@ class CameraDiscoveryService {
   final List<CameraDiscoveryStrategy> _networkStrategies;
   final CameraDiscoveryStrategy _lanStrategy;
 
-  /// Probe only the address of a camera that was already saved on this phone.
-  Future<DetectedCamera?> findLocalCamera(String address) async {
-    final local = parseLocalRtsp('rtsp://$address/');
-    if (local == null || local.host != address || local.hasPort) return null;
-    final found = await ActiveLanCameraProbeStrategy()._scanHost(address);
+  /// Probe one private IPv4 address supplied by the user or a saved camera.
+  Future<DetectedCamera?> findLocalCamera(
+    String address, {
+    bool Function()? isCancelled,
+  }) async {
+    if (!isLocalCameraIpv4(address)) return null;
+    final found = await ActiveLanCameraProbeStrategy()._scanHost(
+      address,
+      isCancelled: isCancelled,
+    );
     return found == null ? null : VendorCameraRecognizer.enrich(found);
   }
 

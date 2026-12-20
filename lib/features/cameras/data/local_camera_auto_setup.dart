@@ -18,7 +18,7 @@ String localCameraDisplayName(DetectedCamera device) {
 bool canTryLocalCamera(DetectedCamera device) {
   final address = device.ipAddress;
   return address != null &&
-      parseLocalRtsp('rtsp://$address/')?.host == address &&
+      isLocalCameraIpv4(address) &&
       (device.connectionType == CameraConnectionType.onvif ||
           device.connectionType == CameraConnectionType.rtsp ||
           device.connectionType == CameraConnectionType.mjpeg ||
