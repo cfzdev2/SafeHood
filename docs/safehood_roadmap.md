@@ -219,13 +219,18 @@ Stan na 17 grudnia 2026.
   LIVE na Androidzie i zobaczył potwierdzenie zapisu do historii.
   Status monitoringu na liście kamer pozostawał bez zmian. Osobna próba
   DVRIP na Windows zakończyła się błędem logowania `cameraAuth`, przed
-  subskrypcją zdarzeń. Do próby natywnego alarmu potrzebne są potwierdzone
-  dane lokalnego konta kamery. [Odbiór DVRIP](xm_camera_integration.md)
+  subskrypcją zdarzeń. [Odbiór DVRIP](xm_camera_integration.md)
 - **Identyfikacja `robot…` przez ONVIF.** 20 grudnia odczyt danych
   urządzenia zwrócił producenta `H264`, model `XM530_R80X50-PQ_8M`
   oraz wersję `V5.00.R02.00030737.10010.349f17..ONVIF 16.12`.
   Katalog urządzeń Onvifer przypisuje ten identyfikator do rodziny
   XMEye. [Katalog modeli](https://www.ipcent.com/mobile/appuserdevices?sSelectedLetter=X)
+- **Kamera `robot…` przyjęła subskrypcję DVRIP.** 20 grudnia na Windows
+  logowanie powiodło się, odczyt potwierdził włączone wykrywanie ruchu,
+  a kamera przyjęła subskrypcję. Użytkownik poruszył się przed kamerą
+  i nie zobaczył alarmu. W następnej próbie diagnostyka odczyta
+  `EventHandler.MsgtoNetEnable` i pokaże typy odebranych zdarzeń.
+  [Odbiór DVRIP](xm_camera_integration.md)
 - **Kreator przyjmuje strumień z go2rtc.** go2rtc 1.11.0 na Linuksie
   przekazał obraz wirtualnej kamery MJPEG do Bridge’a, który wykrył ruch.
   Test z procesem Bridge’a, FFmpeg i emulatorami Firebase potwierdził prywatny
