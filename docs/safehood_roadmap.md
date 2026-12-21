@@ -46,11 +46,12 @@ odłożono. [Kolejność przed wydaniem](#kolejność-przed-publicznym-wydaniem)
    i wykrywać możliwości, pozostawić ręczny adres jako fallback.
    Zaplanować opcjonalny raport testu zgodności (model, firmware,
    potwierdzone funkcje, bez haseł, tokenów i prywatnych adresów).
-7. **Wi-Fi/LTE i niezawodność.** Sprawdzić produkcyjny backend,
-   dostarczanie alertów, historię/zdjęcia/filmy, zdalny LIVE, wznowienie
-   po awarii i koszty, także przy zamkniętej aplikacji.
-8. **Społeczność sąsiedzka.** Dokończyć suwak 1–25 km i próbę dwóch kont
-   (w tym konta bez kamery), uprawnienia, cofnięcie dostępu i powiadomienia.
+7. **Społeczność sąsiedzka.** Dokończyć suwak 1–25 km oraz lokalną
+   próbę dwóch kont, w tym konta bez kamery. Sprawdzić uprawnienia,
+   cofnięcie dostępu i wybór odbiorców powiadomień.
+8. **Wi-Fi/LTE i niezawodność.** Po próbach lokalnych uruchomić
+   produkcyjny backend i sprawdzić dostarczanie alertów, zdjęcia, filmy,
+   zdalny LIVE, wznowienie po awarii oraz zużycie usług chmurowych.
 9. **Testy pierwszych użytkowników.** Na razie nie kupować kolejnych kamer;
    używać symulatorów i czasowo dostępnego sprzętu, następnie pozyskać
    testerów z różnymi urządzeniami. Symulator nie potwierdza zgodności
@@ -421,8 +422,9 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
    Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
    Na `robot…` pozostają agregacja ruchu (G10), wznowienie monitoringu
    po przerwie zasilania lub Wi-Fi (G15), płynność LIVE przy większym
-   ruchu (G04) i wpis bez dostępnego materiału (G09).
-   [Rejestr prób na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+   ruchu (G04) i wpis bez dostępnego materiału (G09). Zakres dalszych prób
+   DVRIP/XMeYe, HomeKit i integracji producentów opisuje baza zgodności.
+   [Rejestr prób na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie) · [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
 3. Przygotować podpisaną kompilację, listę potwierdzonych funkcji kamer
    oraz instrukcję instalacji Bridge’a.
 4. Po zamknięciu prac lokalnych włączyć Blaze i wdrożyć Functions oraz
