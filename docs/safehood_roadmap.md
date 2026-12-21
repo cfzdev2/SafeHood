@@ -330,6 +330,9 @@ Stan na 17 grudnia 2026.
   [Próby na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
 - **Uruchamianie Bridge’a w produkcyjnym Firebase.** Polecenia dla
   `safehood-security-app` zapisują osobne parowanie i lokalne adresy RTSP.
+  21 grudnia żądanie GET do chmurowej funkcji `getBridgeConfiguration`
+  zwróciło HTTP 404. Przed próbą LTE trzeba potwierdzić dostęp do Storage
+  i wdrożenie Functions w tym projekcie.
   [Instrukcja uruchomienia](#uruchomienie-produkcyjnego-firebase)
 - Próba LTE wymaga produkcyjnej lub testowej konfiguracji chmurowej.
   Właściciel ma odebrać alert, zobaczyć nagranie i uruchomić zdalny LIVE.
