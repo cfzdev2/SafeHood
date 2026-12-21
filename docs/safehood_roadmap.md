@@ -11,9 +11,10 @@ prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
 Próba go2rtc z punktu 1 potwierdziła obraz i dźwięk. Lokalne próby
 z punktu 2 nie potwierdziły odbioru alarmów ONVIF ani DVRIP na tym
 egzemplarzu. Sprawdzonym wariantem monitoringu tej kamery jest obraz
-RTSP odbierany przez Bridge’a. Teraz priorytetem są wspólne dodawanie
-kamer ONVIF/RTSP i HTTP/MJPEG oraz próba LTE. Próbę Motoroli po Ethernet
-odłożono. [Wyniki prób](#stan-bieżący)
+RTSP odbierany przez Bridge’a. Najbliższe prace obejmują zasięg zgłoszeń
+sąsiedzkich i lokalne próby kamer. Blaze włączamy po pracach lokalnych,
+na końcową próbę LTE przed publikacją. Próbę Motoroli po Ethernet
+odłożono. [Kolejność przed wydaniem](#kolejność-przed-publicznym-wydaniem)
 
 1. **go2rtc na obecnej kamerze NVT (`robot…`).** Krótka próba porównawcza
    z obecnym odtwarzaniem: pierwsza klatka, stabilność, ponowne połączenie,
@@ -410,24 +411,27 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność przed publicznym wydaniem
 
-1. Domknąć zgodność kreatora i monitoringu dla ONVIF/RTSP oraz HTTP/MJPEG.
+1. Dokończyć suwak zasięgu 1–25 km i sprawdzić dobór sąsiadów na
+   lokalnych emulatorach Firebase. Na dwóch kontach wykonać lokalną
+   część G11–G14. Właściciel tworzy zgłoszenie z prywatnego wykrycia,
+   a uprawniony sąsiad bez kamery odczytuje udostępnione materiały
+   i może wysłać ręczne zgłoszenie. Sprawdzić cofnięcie dostępu do filmu
+   i LIVE oraz wybór adresata alertu.
+2. Domknąć lokalne próby kreatora i monitoringu ONVIF/RTSP i HTTP/MJPEG.
    Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
-   Potwierdzić przygotowane DVRIP/XMeYe na sprzęcie. HomeKit oraz kolejne
-   chmury producentów wymagają własnych integracji.
-   [Zgodność kamer](safehood_knowledge_base.md#kamery-i-potwierdzony-zakres)
-2. Przygotować backend produkcyjny. Sprawdzić na LTE prywatny podgląd
-   klatek z Bridge’a, alert i odtworzenie nagrania. Zmierzyć opóźnienie,
-   płynność i transfer podglądu, żeby ocenić zakres potrzebny przy wydaniu.
-3. Ręczne próby kamer i alertów wykonać w sesji odbioru. Na `robot…`
-   pozostają liczba powiadomień po krótkiej serii ruchu (G10), wznowienie
-   monitoringu po przerwie zasilania lub Wi-Fi (G15), płynność LIVE przy
-   większym ruchu (G04) i wpis bez dostępnego materiału (G09).
-4. Na dwóch kontach wykonać G11–G14. Właściciel publikuje prywatne wykrycie
-   jako zgłoszenie. Uprawniony sąsiad bez kamery dostaje jeden alert,
-   otwiera dołączone materiały i ma dostęp do LIVE wyłącznie w czasie zgody.
-   Sąsiad tworzy też ręczne zgłoszenie z zakładki „Zgłoszenia”.
-5. Przygotować podpisaną kompilację i publiczną dystrybucję razem z listą
-   potwierdzonych kamer oraz instrukcją instalacji Bridge’a.
+   Na `robot…` pozostają agregacja ruchu (G10), wznowienie monitoringu
+   po przerwie zasilania lub Wi-Fi (G15), płynność LIVE przy większym
+   ruchu (G04) i wpis bez dostępnego materiału (G09).
+   [Rejestr prób na sprzęcie](safehood_acceptance_test.md#rejestr-prób-na-sprzęcie)
+3. Przygotować podpisaną kompilację, listę potwierdzonych funkcji kamer
+   oraz instrukcję instalacji Bridge’a.
+4. Po zamknięciu prac lokalnych włączyć Blaze i wdrożyć Functions oraz
+   reguły Firestore i Storage. Najpierw wykonać próbę jednej kamery na
+   Xiaomi przez LTE. Sprawdzić alert (G07), zdjęcie, nagranie, zdalny
+   podgląd i dostarczenie powiadomienia do sąsiada. Zmierzyć zużycie
+   Firestore i Storage oraz transfer podczas podglądu.
+   [Wdrożenie Firebase](#uruchomienie-produkcyjnego-firebase)
+5. Opublikować aplikację po zaliczeniu prób na urządzeniach.
 Prace nad wydaniem obejmują równolegle dwa priorytety z 16.12. **FunSDK**
 to pierwsza próba natywnego alarmu z kamery XMeYe do backendu bez Bridge’a.
 Przed próbą potwierdzamy zgodny egzemplarz, zatwierdzony dostęp do SDK
