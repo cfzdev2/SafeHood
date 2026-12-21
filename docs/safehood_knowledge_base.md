@@ -69,6 +69,12 @@ kamer i pilotaż LTE skupiają się obecnie na Androidzie i Xiaomi.
   zgłoszenia na zweryfikowanym koncie. Backend dobiera sąsiadów na podstawie
   lokalizacji zapisanej w profilu. Ponowienie tego samego formularza
   zachowuje jedno zgłoszenie. [Plan produktu](safehood_roadmap.md)
+- **Zasięg odbioru zgłoszeń.** W ustawieniach konta użytkownik wybiera
+  promień 1–25 km wokół zapisanej lokalizacji. Domyślne 1 km działa
+  również na starszych kontach. Nowy formularz dobiera odbiorców na
+  podstawie ich promieni. Zmiana zasięgu działa dla kolejnych zgłoszeń,
+  a aktualne uprawnienia wynikają z listy uczestników zapisanej przy
+  publikacji. [Decyzja i próby](safehood_history.md#zasięg-odbioru-zgłoszeń)
 - **Jedno darmowe wydanie.** Obejmuje ruch, osoby i pojazdy tam, gdzie
   jest potwierdzone źródło ich rozpoznania, historię z mediami, alerty
   i zgłoszenia. Celem jest publiczna aplikacja działająca na Wi-Fi i LTE.
@@ -131,12 +137,15 @@ po przełączeniu na LTE. [Założenia pilotażu](safehood_pilot.md)
    10 s po nim. Brak gotowego filmu jest widoczny jako oczekiwanie albo
    brak materiału. [Klipy](ai_event_recordings.md) · [Metadane wykrycia](ai_event_metadata.md)
 4. **Dostęp.** Prywatne dane profilu są w `users`. W `communityProfiles`
-   są imię, preferencja powiadomień i znacznik aktualizacji. Backend wyznacza
-   sąsiadów na podstawie geohasha i odległości do 1 km. W regułach Firestore
-   prywatne wykrycia należą do właściciela, a zgłoszenie, reakcje i czat
-   do uprawnionych uczestników. Dostęp do kontaktu i materiałów w zgłoszeniu
-   obsługują osobne funkcje backendu. Zdjęcia i klipy właściciela są w
-   chronionym Storage.
+   są imię, preferencja powiadomień i znacznik aktualizacji. Lista sąsiadów
+   obejmuje 1 km wokół zapisanej lokalizacji. Przy publikacji zgłoszenia
+   szersze zapytanie uwzględnia wyłącznie profile zapisane w indeksie
+   `geo.geohash` i `incidentRadiusKm`. Pole promienia jest zapisywane
+   w prywatnym profilu dla wartości powyżej 1 km. Backend sprawdza
+   rzeczywistą odległość i usuwa powtórzenia z nakładających się obszarów.
+   Prywatne wykrycia należą do właściciela, a zgłoszenie, reakcje i czat
+   do uprawnionych uczestników. Dostęp do kontaktu i materiałów obsługują
+   osobne funkcje backendu. Zdjęcia i klipy właściciela są w chronionym Storage.
 5. **Powiadomienie i LIVE.** FCM korzysta z zarejestrowanych urządzeń oraz
    ustawień właściciela i sąsiadów. Po zgodzie autora przekaźnik LIVE w
    zgłoszeniu wysyła pojedyncze klatki JPEG bez dźwięku, najwyżej przez

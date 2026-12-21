@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../auth/data/auth_service.dart';
 import '../data/user_profile_service.dart';
 import '../domain/app_user.dart';
+import 'widgets/incident_radius_setting.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -409,21 +410,37 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       'Włącz, aby zezwolić na lokalną analizę obrazu przez Bridge.';
                 }
 
-                return Card(
-                  child: SwitchListTile(
-                    secondary: isAiSaving
-                        ? const SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.psychology_outlined),
-                    title: const Text('Lokalna analiza AI'),
-                    subtitle: Text(subtitle),
-                    value: localAiEnabled,
-                    onChanged: profile == null || isAiSaving
-                        ? null
-                        : setLocalAiEnabled,
-                  ),
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (profile != null)
+                      IncidentRadiusSetting(
+                        key: ValueKey(profile.id),
+                        radiusKm: profile.incidentRadiusKm,
+                        onSave: (radius) => profileService.setIncidentRadiusKm(
+                          profile.id,
+                          radius,
+                        ),
+                      ),
+                    Card(
+                      child: SwitchListTile(
+                        secondary: isAiSaving
+                            ? const SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.psychology_outlined),
+                        title: const Text('Lokalna analiza AI'),
+                        subtitle: Text(subtitle),
+                        value: localAiEnabled,
+                        onChanged: profile == null || isAiSaving
+                            ? null
+                            : setLocalAiEnabled,
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

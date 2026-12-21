@@ -82,11 +82,19 @@ aplikację Android `com.safehood.securityapp.pilot`. Jej plik
 `google-services.json` umieść w `android/app/` tylko w katalogu pilotażu.
 Ustaw zmienną `PILOT` na rzeczywisty Project ID. Polecenie `check` sprawdza
 lokalne pliki, projekt i adresy usług. Po akceptacji lokalnej i przygotowaniu
-rozliczeń można wdrożyć Functions i reguły z konta administratora projektu.
+rozliczeń można wdrożyć reguły, indeksy i Functions z konta administratora
+projektu.
 
 ```bash
 node tools/pilot_bridge.cjs "$PILOT" check &&
-firebase deploy --project "$PILOT" --only functions,firestore:rules,storage &&
+firebase deploy --project "$PILOT" --only firestore,storage
+```
+
+Gdy indeks `users` dla `geo.geohash` i `incidentRadiusKm` będzie gotowy,
+wdrożenie Functions i uruchomienie aplikacji można wykonać poniżej.
+
+```bash
+firebase deploy --project "$PILOT" --only functions &&
 flutter run --debug --dart-define="SAFEHOOD_PILOT_PROJECT=$PILOT"
 ```
 

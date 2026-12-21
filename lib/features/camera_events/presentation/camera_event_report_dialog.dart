@@ -117,8 +117,9 @@ class _CameraEventReportDialogState extends State<CameraEventReportDialog> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Uczestnicy zgłoszenia zobaczą zdjęcie i nagranie z tego '
-              'wykrycia, jeśli są dostępne. Obraz na żywo udostępnisz osobno.',
+              'Zgłoszenie zobaczą osoby, których zasięg obejmuje Twoją '
+              'okolicę. Uczestnicy mogą wyświetlić Twój numer telefonu oraz '
+              'dostępne zdjęcie i nagranie. Obraz na żywo udostępnisz osobno.',
             ),
           ],
         ),

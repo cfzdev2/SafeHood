@@ -213,6 +213,7 @@ class IncidentService {
       'title': title,
       'description':
           description?.trim() ?? '',
+      'useRecipientRadius': true,
     });
 
     final rawData = result.data;

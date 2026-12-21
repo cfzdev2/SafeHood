@@ -49,12 +49,38 @@ class UserProfileService {
       geoData = geoPoint.data;
     }
 
+    // Account edits and report-radius changes can come from different devices.
+    final details = profile.toMap()..remove('incidentRadiusKm');
     await _userDocument(profile.id).set({
-      ...profile.toMap(),
+      ...details,
       'email': firebaseUser.email,
       'geo': geoData,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+  }
+
+  Future<void> setIncidentRadiusKm(String uid, int radius) async {
+    if (radius < AppUser.minIncidentRadiusKm ||
+        radius > AppUser.maxIncidentRadiusKm) {
+      throw RangeError.range(
+        radius,
+        AppUser.minIncidentRadiusKm,
+        AppUser.maxIncidentRadiusKm,
+        'radius',
+      );
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user?.uid != uid) {
+      throw StateError('Zaloguj się ponownie, aby zmienić zasięg.');
+    }
+
+    await _userDocument(uid).update({
+      'incidentRadiusKm': radius == AppUser.minIncidentRadiusKm
+          ? FieldValue.delete()
+          : radius,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> setLocalAiEnabled(bool enabled) async {

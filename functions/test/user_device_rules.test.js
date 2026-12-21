@@ -18,6 +18,7 @@ const {
 
 const {
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -234,6 +235,33 @@ test(
       );
     },
 );
+
+test("właściciel zapisuje promień zgłoszeń i wraca do domyślnego 1 km",
+    async () => {
+      const owner = doc(firestoreFor(ownerId), "users", ownerId);
+      for (const radius of [2, 25]) {
+        await assertSucceeds(updateDoc(owner, {
+          incidentRadiusKm: radius, updatedAt: serverTimestamp(),
+        }));
+      }
+      await assertSucceeds(updateDoc(owner, {
+        incidentRadiusKm: deleteField(), updatedAt: serverTimestamp(),
+      }));
+    });
+
+test("reguły odrzucają niepoprawne promienie i zapis cudzego ustawienia",
+    async () => {
+      const owner = doc(firestoreFor(ownerId), "users", ownerId);
+      for (const radius of [0, 1, 2.5, 26, "12", null]) {
+        await assertFails(updateDoc(owner, {
+          incidentRadiusKm: radius, updatedAt: serverTimestamp(),
+        }));
+      }
+      const other = doc(firestoreFor(strangerId), "users", ownerId);
+      await assertFails(updateDoc(other, {
+        incidentRadiusKm: 12, updatedAt: serverTimestamp(),
+      }));
+    });
 
 test(
     "profil odrzuca nieprawidłowy typ ustawienia AI",

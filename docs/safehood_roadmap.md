@@ -11,8 +11,8 @@ prób, ale nie zmienia celu jednej stabilnej darmowej aplikacji.
 Próba go2rtc z punktu 1 potwierdziła obraz i dźwięk. Lokalne próby
 z punktu 2 nie potwierdziły odbioru alarmów ONVIF ani DVRIP na tym
 egzemplarzu. Sprawdzonym wariantem monitoringu tej kamery jest obraz
-RTSP odbierany przez Bridge’a. Najbliższe prace obejmują zasięg zgłoszeń
-sąsiedzkich i lokalne próby kamer. Blaze włączamy po pracach lokalnych,
+RTSP odbierany przez Bridge’a. Suwak 1–25 km i dobór odbiorców są gotowe
+do próby na Xiaomi z lokalnym Firebase. Blaze włączamy po pracach lokalnych,
 na końcową próbę LTE przed publikacją. Próbę Motoroli po Ethernet
 odłożono. [Kolejność przed wydaniem](#kolejność-przed-publicznym-wydaniem)
 
@@ -46,9 +46,9 @@ odłożono. [Kolejność przed wydaniem](#kolejność-przed-publicznym-wydaniem)
    i wykrywać możliwości, pozostawić ręczny adres jako fallback.
    Zaplanować opcjonalny raport testu zgodności (model, firmware,
    potwierdzone funkcje, bez haseł, tokenów i prywatnych adresów).
-7. **Społeczność sąsiedzka.** Dokończyć suwak 1–25 km oraz lokalną
-   próbę dwóch kont, w tym konta bez kamery. Sprawdzić uprawnienia,
-   cofnięcie dostępu i wybór odbiorców powiadomień.
+7. **Społeczność sąsiedzka.** Sprawdzić suwak 1–25 km na Xiaomi oraz
+   wykonać lokalną próbę dwóch kont, w tym konta bez kamery. Potwierdzić
+   uprawnienia, cofnięcie dostępu i wybór odbiorców powiadomień.
 8. **Wi-Fi/LTE i niezawodność.** Po próbach lokalnych uruchomić
    produkcyjny backend i sprawdzić dostarczanie alertów, zdjęcia, filmy,
    zdalny LIVE, wznowienie po awarii oraz zużycie usług chmurowych.
@@ -75,15 +75,14 @@ research znajdują się poniżej. [go2rtc](https://github.com/AlexxIT/go2rtc) ·
    bez dostępnej zdalnej integracji (również jako lekki odbiornik natywnych
    alarmów); własna analiza obrazu jest rozwiązaniem zapasowym. Automatyczny
    wybór odbiornika i test backendu są opisane w stanie bieżącym.
-2. **Regulowany promień zgłoszeń sąsiedzkich.** Zamiast stałego 1 km
-   użytkownik chce suwak w ustawieniach, np. 1–25 km. Proponowane ustawienia:
-   domyślnie 1 km, krok 1 km, zapis preferencji na koncie. Do potwierdzenia
-   semantyka: promień odbioru zgłoszeń względem okolicy zapisanej w profilu
-   użytkownika, a nie automatyczne rozszerzenie publicznego zasięgu jego
-   własnych zgłoszeń. Zmiana wymaga obsługi po stronie backendu i testów
-   doboru odbiorców, prywatności, braku duplikatów, kosztów zapytań i zgodności
-   starszych kont (domyślnie 1 km). Nie ujawniać dokładnych adresów ani
-   prywatnych kamer przez zwiększenie promienia.
+2. **Regulowany promień zgłoszeń sąsiedzkich.** Ustawienia konta pozwalają
+   wybrać promień odbioru nowych zgłoszeń od 1 do 25 km, co 1 km,
+   wokół lokalizacji zapisanej w profilu. Domyślne 1 km obowiązuje także
+   na starszych kontach. Preferencja jest zapisywana po zatwierdzeniu.
+   Adres i dane dostępu do kamer pozostają w prywatnych dokumentach.
+   Dodatkowe zapytania o szerszy zasięg są wykonywane przy publikacji
+   zgłoszenia i dotyczą kont z ustawionym promieniem powyżej 1 km.
+   [Dobór odbiorców i wyniki prób](safehood_history.md#zasięg-odbioru-zgłoszeń)
  
 3. **Motorola FOCUS72-W – bezpośredni podgląd w SafeHood.** Ustalenie
    potwierdzone 17.12.2026 zakłada LIVE bez aplikacji, konta i pośrednictwa
@@ -412,12 +411,13 @@ punktem wyjścia do ustalenia retencji. Limity ustalimy po pomiarze użycia.
 
 ## Kolejność przed publicznym wydaniem
 
-1. Dokończyć suwak zasięgu 1–25 km i sprawdzić dobór sąsiadów na
-   lokalnych emulatorach Firebase. Na dwóch kontach wykonać lokalną
-   część G11–G14. Właściciel tworzy zgłoszenie z prywatnego wykrycia,
-   a uprawniony sąsiad bez kamery odczytuje udostępnione materiały
-   i może wysłać ręczne zgłoszenie. Sprawdzić cofnięcie dostępu do filmu
-   i LIVE oraz wybór adresata alertu.
+1. Sprawdzić suwak zasięgu 1–25 km na Xiaomi z lokalnym Firebase.
+   Dobór odbiorców i reguły dostępu przeszły próby na emulatorach.
+   Na dwóch kontach wykonać lokalną część G11–G14. Właściciel tworzy
+   zgłoszenie z prywatnego wykrycia, a uprawniony sąsiad bez kamery
+   odczytuje udostępnione materiały i może wysłać ręczne zgłoszenie.
+   Sprawdzić cofnięcie dostępu do filmu i LIVE oraz wybór adresata alertu.
+   [Wynik testów zasięgu](safehood_history.md#zasięg-odbioru-zgłoszeń)
 2. Domknąć lokalne próby kreatora i monitoringu ONVIF/RTSP i HTTP/MJPEG.
    Potwierdzać możliwości oddzielnie dla modelu i wersji oprogramowania.
    Na `robot…` pozostają agregacja ruchu (G10), wznowienie monitoringu
@@ -477,10 +477,17 @@ LIVE i pozostałych oferowanych funkcji zapisujemy model, firmware i wynik.
    ```
 
 3. Gdy na liście jest właściwy projekt i działa jego Storage, wgraj
-   Functions oraz reguły Firestore i Storage z repozytorium.
+   reguły Firestore i Storage oraz indeksy z repozytorium.
 
    ```bash
-   firebase deploy --project safehood-security-app --only "functions,firestore:rules,storage"
+   firebase deploy --project safehood-security-app --only firestore,storage
+   ```
+
+   Gdy indeks `users` dla `geo.geohash` i `incidentRadiusKm` będzie
+   gotowy w konsoli Firestore, wgraj Functions.
+
+   ```bash
+   firebase deploy --project safehood-security-app --only functions
    ```
 
 4. Uruchom aplikację Android poleceniem `flutter run` z wybranym telefonem.

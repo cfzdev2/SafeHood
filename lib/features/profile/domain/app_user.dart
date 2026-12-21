@@ -1,4 +1,7 @@
 class AppUser {
+  static const minIncidentRadiusKm = 1;
+  static const maxIncidentRadiusKm = 25;
+
   final String id;
   final String firstName;
   final String phoneNumber;
@@ -7,6 +10,7 @@ class AppUser {
   final double? longitude;
   final bool notificationsEnabled;
   final bool localAiEnabled;
+  final int incidentRadiusKm;
 
   const AppUser({
     required this.id,
@@ -17,6 +21,7 @@ class AppUser {
     this.longitude,
     this.notificationsEnabled = true,
     this.localAiEnabled = false,
+    this.incidentRadiusKm = minIncidentRadiusKm,
   });
 
   Map<String, dynamic> toMap() {
@@ -28,10 +33,13 @@ class AppUser {
       'longitude': longitude,
       'notificationsEnabled': notificationsEnabled,
       'localAiEnabled': localAiEnabled,
+      if (incidentRadiusKm > minIncidentRadiusKm)
+        'incidentRadiusKm': incidentRadiusKm,
     };
   }
 
   factory AppUser.fromMap(String id, Map<String, dynamic> map) {
+    final radius = map['incidentRadiusKm'];
     return AppUser(
       id: id,
       firstName: map['firstName'] as String? ?? '',
@@ -41,6 +49,12 @@ class AppUser {
       longitude: (map['longitude'] as num?)?.toDouble(),
       notificationsEnabled: map['notificationsEnabled'] as bool? ?? true,
       localAiEnabled: map['localAiEnabled'] == true,
+      incidentRadiusKm:
+          radius is int &&
+              radius >= minIncidentRadiusKm &&
+              radius <= maxIncidentRadiusKm
+          ? radius
+          : minIncidentRadiusKm,
     );
   }
 }

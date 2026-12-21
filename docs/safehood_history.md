@@ -260,6 +260,24 @@ użytkownik ponownie otworzył strumień i odzyskał obraz przy działającym
 go2rtc. Kolejna próba dotyczy natywnych alarmów tej kamery.
 [Szczegóły próby](safehood_roadmap.md#stan-bieżący)
 
+### Zasięg odbioru zgłoszeń
+
+**21.12.2026.** Dodaliśmy ustawienie promienia 1–25 km dla odbiorcy
+nowych zgłoszeń. Domyślne 1 km korzysta z braku pola w profilu, a szerszy
+zasięg zapisuje się po zatwierdzeniu ustawienia. Wysłanie zgłoszenia ze
+zaktualizowanego formularza dobiera odbiorców według ich promieni.
+Formularz informuje o udostępnieniu kontaktu uczestnikom. Wcześniejsze
+klienty zachowują publikację w promieniu 1 km, a istniejące zgłoszenia
+zachowują zapisaną listę uczestników.
+
+Na emulatorach Firestore i Storage sprawdzono zgłoszenie ręczne
+i zgłoszenie z wykrycia, odbiór w rozszerzonym zasięgu, granicę 25 km
+oraz powtórzenie publikacji bez dodatkowego alertu. Próby reguł
+potwierdziły zapis ustawienia wyłącznie przez właściciela konta (84/84).
+Przeszedł też pełny zestaw testów Fluttera (155/155). Próba na Xiaomi
+pozostaje w planie testu dwóch kont.
+[Zasady produktu](safehood_knowledge_base.md#zasady-produktu)
+
 ## Próby do domknięcia
 
 Na `robot…` odkładamy próbę powiadomień przy krótkiej serii ruchów (G10)

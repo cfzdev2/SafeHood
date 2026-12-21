@@ -229,6 +229,8 @@ class _AccountSetupScreenState
             widget.initialUser
                     ?.notificationsEnabled ??
                 true,
+        incidentRadiusKm:
+            widget.initialUser?.incidentRadiusKm ?? AppUser.minIncidentRadiusKm,
       );
 
       debugPrint(

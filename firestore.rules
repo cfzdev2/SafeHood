@@ -69,6 +69,14 @@ service cloud.firestore {
           || request.resource.data.localAiEnabled
             is bool
         )
+        && (
+          !('incidentRadiusKm' in request.resource.data)
+          || (
+            request.resource.data.incidentRadiusKm is int
+            && request.resource.data.incidentRadiusKm >= 2
+            && request.resource.data.incidentRadiusKm <= 25
+          )
+        )
         && request.resource.data.updatedAt
            == request.time;
   }
@@ -99,7 +107,8 @@ service cloud.firestore {
       'email',
       'geo',
       'updatedAt',
-      'localAiEnabled'
+      'localAiEnabled',
+      'incidentRadiusKm'
     ])
     && isValidUserProfile();
 
@@ -118,6 +127,7 @@ service cloud.firestore {
            'email',
            'geo',
            'localAiEnabled',
+           'incidentRadiusKm',
            'updatedAt'
          ])
     && isValidUserProfile();

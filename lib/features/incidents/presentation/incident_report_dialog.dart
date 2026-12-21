@@ -132,8 +132,9 @@ class _IncidentReportDialogState extends State<IncidentReportDialog> {
                 ),
               ),
               const Text(
-                'Zgłoszenie trafi do sąsiadów w okolicy zapisanej w Twoim '
-                'profilu i będzie aktywne przez godzinę.',
+                'Zgłoszenie będzie aktywne przez godzinę. Zobaczą je osoby, '
+                'których zasięg obejmuje Twoją okolicę. Mogą wtedy wyświetlić '
+                'Twój numer telefonu.',
               ),
               if (_errorMessage case final message?) ...[
                 const SizedBox(height: 12),

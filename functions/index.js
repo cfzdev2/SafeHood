@@ -98,7 +98,8 @@ initializeApp();
 
 const db = getFirestore();
 
-const radiusInM = 1000;
+const defaultIncidentRadiusKm = 1;
+const maxIncidentRadiusKm = 25;
 
 const allowedIncidentTypes =
     new Set([
@@ -379,14 +380,40 @@ function formatBridgePairingCode(code) {
   );
 }
 /**
- * Pobiera użytkownika oraz osoby
- * znajdujące się maksymalnie 1 km od niego.
+ * Sprawdza współrzędne zapisanej okolicy.
+ * @param {Object} profile Prywatny profil użytkownika.
+ * @return {?Array<number>} Współrzędne do zapytania geograficznego.
+ */
+function profileCoordinates(profile) {
+  const {latitude, longitude} = profile.geo?.geopoint || {};
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+    return null;
+  }
+  return [latitude, longitude];
+}
+
+/**
+ * Ogranicza zapytanie do przedziałów geohasha.
+ * @param {Object} query Zapytanie sortowane według geohasha.
+ * @param {number[]} center Środek w kolejności szerokość, długość.
+ * @param {number} radiusKm Promień w kilometrach.
+ * @return {Object[]} Zapytania do sąsiednich obszarów.
+ */
+function nearbyQueries(query, center, radiusKm) {
+  return geofire.geohashQueryBounds(center, radiusKm * 1000)
+      .map(([start, end]) => query.startAt(start).endAt(end));
+}
+
+/**
+ * Pobiera sąsiadów z okolicy lub odbiorców nowego zgłoszenia.
  *
  * @param {string} uid UID użytkownika.
- * @return {Promise<Object>} Dane użytkownika
- * i pobliskich osób.
+ * @param {Object} [options] Parametry doboru odbiorców.
+ * @param {boolean} [options.useRecipientRadius] Stosuj promień odbiorcy.
+ * @return {Promise<Object>} Profil autora i uprawnieni sąsiedzi.
  */
-async function getNearbyContext(uid) {
+async function getNearbyContext(uid, {useRecipientRadius = false} = {}) {
   const currentUserSnapshot =
       await db
           .collection("users")
@@ -403,45 +430,23 @@ async function getNearbyContext(uid) {
   const currentUser =
       currentUserSnapshot.data();
 
-  const currentGeo =
-      currentUser.geo;
-
-  if (!currentGeo ||
-      !currentGeo.geopoint) {
+  const center = profileCoordinates(currentUser);
+  if (center === null) {
     throw new HttpsError(
         "failed-precondition",
         "Profil nie ma zapisanej lokalizacji.",
     );
   }
 
-  const currentPoint =
-      currentGeo.geopoint;
-
-  const center = [
-    currentPoint.latitude,
-    currentPoint.longitude,
-  ];
-
-  const bounds =
-      geofire.geohashQueryBounds(
-          center,
-          radiusInM,
-      );
-
-  const queries =
-      bounds.map((bound) => {
-        return db
-            .collection("users")
-            .orderBy("geo.geohash")
-            .startAt(bound[0])
-            .endAt(bound[1])
-            .get();
-      });
-
-  const snapshots =
-      await Promise.all(
-          queries,
-      );
+  const usersByGeohash = db.collection("users").orderBy("geo.geohash");
+  const queries = nearbyQueries(
+      usersByGeohash, center, defaultIncidentRadiusKm);
+  if (useRecipientRadius) {
+    // Ordering by the optional field selects only accounts with a wider range.
+    queries.push(...nearbyQueries(usersByGeohash.orderBy("incidentRadiusKm"),
+        center, maxIncidentRadiusKm));
+  }
+  const snapshots = await Promise.all(queries.map((query) => query.get()));
 
   const nearbyDistances =
       new Map();
@@ -449,44 +454,24 @@ async function getNearbyContext(uid) {
   for (const snapshot of snapshots) {
     for (const document of
       snapshot.docs) {
-      if (document.id === uid) {
+      if (document.id === uid || nearbyDistances.has(document.id)) {
         continue;
       }
 
-      const userData =
-          document.data();
-
-      const geo =
-          userData.geo;
-
-      if (!geo ||
-          !geo.geopoint) {
+      const userData = document.data();
+      const point = profileCoordinates(userData);
+      if (point === null) {
         continue;
       }
 
-      const point =
-          geo.geopoint;
-
-      const distanceInKm =
-          geofire.distanceBetween(
-              [
-                point.latitude,
-                point.longitude,
-              ],
-              center,
-          );
-
-      const distanceInM =
-          Math.round(
-              distanceInKm * 1000,
-          );
-
-      if (distanceInM <=
-          radiusInM) {
-        nearbyDistances.set(
-            document.id,
-            distanceInM,
-        );
+      const configuredRadius = userData.incidentRadiusKm;
+      const radius = useRecipientRadius && Number.isInteger(configuredRadius) &&
+          configuredRadius > defaultIncidentRadiusKm &&
+          configuredRadius <= maxIncidentRadiusKm ?
+          configuredRadius : defaultIncidentRadiusKm;
+      const distance = geofire.distanceBetween(point, center);
+      if (distance <= radius) {
+        nearbyDistances.set(document.id, Math.round(distance * 1000));
       }
     }
   }
@@ -1000,7 +985,10 @@ exports.createIncident = onCall(
         cameraName = camera.name || "Kamera";
       }
 
-      const {currentUser, nearbyUsers} = await getNearbyContext(uid);
+      const {currentUser, nearbyUsers} = await getNearbyContext(uid, {
+        useRecipientRadius: data.useRecipientRadius === true &&
+            token?.email_verified === true,
+      });
       const reporterName = currentUser.firstName || "Użytkownik";
       const nowMillis = Date.now();
       const incidents = db.collection("incidents");
@@ -1209,10 +1197,10 @@ exports.escalateCameraEvent = onCall(
         await prepareGrant(request, initialEvent, eventId,
             getStorage().bucket(), HttpsError) : null;
 
-      const nearbyContext =
-          await getNearbyContext(
-              uid,
-          );
+      const nearbyContext = await getNearbyContext(uid, {
+        useRecipientRadius: data.useRecipientRadius === true &&
+            request.auth.token?.email_verified === true,
+      });
 
       const currentUser =
           nearbyContext.currentUser;

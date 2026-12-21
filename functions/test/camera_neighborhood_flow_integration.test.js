@@ -6,7 +6,8 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {createHash, randomUUID} = require("node:crypto");
 const {deleteApp, getApp} = require("firebase-admin/app");
-const {getFirestore, GeoPoint, Timestamp} = require("firebase-admin/firestore");
+const {getFirestore, FieldValue, GeoPoint, Timestamp} =
+  require("firebase-admin/firestore");
 const {getMessaging} = require("firebase-admin/messaging");
 const {initializeTestEnvironment, assertFails} =
   require("@firebase/rules-unit-testing");
@@ -501,5 +502,92 @@ test("prywatne wykrycie i jedno zgłoszenie do sąsiada", {
         const original = await callAs(functions.createIncident, ownerId, draft);
         assert.equal(original.cameraId, cameraId);
         assert.equal(original.cameraName, "Kamera testowa");
+      });
+
+  await t.test("o odbiorze nowego zgłoszenia decyduje promień sąsiada",
+      async () => {
+        const widerId = `wider-${runId}`;
+        const limitedId = `limited-${runId}`;
+        const legacyId = `legacy-${runId}`;
+        const within25Id = `within25-${runId}`;
+        const beyond25Id = `beyond25-${runId}`;
+        const profiles = db.batch();
+        profiles.update(db.doc(`users/${ownerId}`), {incidentRadiusKm: 25});
+        profiles.update(db.doc(`users/${neighborId}`), {incidentRadiusKm: 25});
+        for (const [uid, latitude, radius] of [
+          [widerId, 52.09, 15],
+          [limitedId, 52.08, 3],
+          [legacyId, 52.04, null],
+          [within25Id, 52.224, 25],
+          [beyond25Id, 52.225, 25],
+        ]) {
+          profiles.set(db.doc(`users/${uid}`), {
+            firstName: "Test",
+            geo: {
+              geopoint: new GeoPoint(latitude, 19),
+              geohash: geohashForLocation([latitude, 19]),
+            },
+            ...(radius === null ? {} : {incidentRadiusKm: radius}),
+          });
+          profiles.set(db.doc(`communityProfiles/${uid}`), {
+            firstName: "Test", notificationsEnabled: true,
+          });
+          profiles.set(db.doc(`users/${uid}/devices/phone`), {
+            notificationsAllowed: true, fcmToken: tokenFor(uid),
+          });
+        }
+        await profiles.commit();
+
+        const defaultParticipants = [ownerId, neighborId, mutedId];
+        const {users} = await callAs(functions.getNearbyUsers, ownerId);
+        assert.deepEqual(users.map((user) => user.id), [neighborId, mutedId]);
+        const create = (data) =>
+          callAs(functions.createIncident, ownerId, data);
+        const title = "Nietypowa aktywność";
+        const legacy = await create({title});
+        assert.deepEqual(legacy.participantIds, defaultParticipants);
+
+        const pushStart = pushes.length;
+        const draft = {
+          title, requestId: randomUUID(), useRecipientRadius: true,
+        };
+        const report = await create(draft);
+        const participantIds = [...defaultParticipants, widerId, within25Id];
+        const alertTokens = [neighborId, widerId, within25Id].map(tokenFor);
+        assert.deepEqual(report.participantIds, participantIds);
+        assert.deepEqual(pushes.slice(pushStart).map((push) => push.token),
+            alertTokens);
+        assert.equal((await getDoc(doc(signedIn(widerId).firestore(),
+            "incidents", report.id))).exists(), true);
+        for (const uid of [limitedId, legacyId, beyond25Id]) {
+          await assertFails(getDoc(doc(signedIn(uid).firestore(),
+              "incidents", report.id)));
+        }
+
+        const eventId = `radius-event-${runId}`;
+        await db.doc(`cameraEvents/${eventId}`).set({
+          ownerId, cameraId, status: "new", type: "motion",
+          createdAt: Timestamp.now(),
+        });
+        const escalationStart = pushes.length;
+        const cameraReport = await callAs(functions.escalateCameraEvent,
+            ownerId, {eventId, title, useRecipientRadius: true});
+        assert.deepEqual(cameraReport.participantIds, participantIds);
+        const cameraAlertTokens = pushes.slice(escalationStart)
+            .map((push) => push.token);
+        assert.deepEqual(cameraAlertTokens, alertTokens);
+        await assertFails(getDoc(doc(signedIn(widerId).firestore(),
+            "cameraEvents", eventId)));
+
+        await db.doc(`users/${widerId}`).update({
+          incidentRadiusKm: FieldValue.delete(),
+        });
+        const retry = await create(draft);
+        assert.equal(retry.id, report.id);
+        assert.deepEqual(retry.participantIds, participantIds);
+        assert.equal(pushes.length, escalationStart + alertTokens.length);
+        const next = await create({...draft, requestId: randomUUID()});
+        assert.deepEqual(next.participantIds,
+            [...defaultParticipants, within25Id]);
       });
 });

@@ -306,6 +306,7 @@ class CameraEventService {
       'title': title.trim(),
       'description': description.trim(),
       'shareEventMedia': true,
+      'useRecipientRadius': true,
     });
 
     final data = response.data;
